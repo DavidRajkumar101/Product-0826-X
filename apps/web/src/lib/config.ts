@@ -1,15 +1,17 @@
 /**
  * Runtime API target resolution.
  *
- * On the web build the app is served behind a dev proxy (or from the same
- * origin), so an empty base means "same origin". Inside the native Android
- * shell there is no proxy, so we default to the emulator's host loopback
- * (10.0.2.2) and let the user override it with a LAN address for a physical
- * device.
+ * - Web dev (`vite`, port 5173): the dev server proxies /api and /socket.io,
+ *   so an empty origin means "same origin".
+ * - Static host (IIS, nginx, `vite preview`, …): there is no proxy, so we
+ *   derive the API from the page's own origin, pointing at port 3000 on the
+ *   same host (the Node API listens on 0.0.0.0:3000 with CORS wide open).
+ * - Native Android shell: emulator loopback, overridable for a physical device.
  */
 
 const STORAGE_KEY = "nego.apiBase";
 const EMULATOR_HOST = "http://10.0.2.2:3000";
+const API_PORT = 3000;
 
 declare global {
   interface Window {
@@ -23,6 +25,10 @@ function isNative(): boolean {
   return typeof window.Capacitor?.isNativePlatform === "function" && window.Capacitor.isNativePlatform();
 }
 
+function isViteDev(): boolean {
+  return window.location.port === "5173";
+}
+
 function stripSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
@@ -34,7 +40,9 @@ export function apiOrigin(): string {
   const override = readOverride();
   if (override) return override;
   if (isNative()) return EMULATOR_HOST;
-  return "";
+  if (isViteDev()) return "";
+  const protocol = window.location.protocol === "https:" ? "https" : "http";
+  return `${protocol}://${window.location.hostname}:${API_PORT}`;
 }
 
 export function apiBase(): string {
@@ -42,9 +50,10 @@ export function apiBase(): string {
   return `${origin}/api/v1`;
 }
 
-export function socketUrl(): string | undefined {
+/** Socket.IO namespace URL: `/rt` same-origin, or `<origin>/rt` cross-origin. */
+export function socketEndpoint(): string {
   const origin = apiOrigin();
-  return origin === "" ? undefined : origin;
+  return origin === "" ? "/rt" : `${origin}/rt`;
 }
 
 function readOverride(): string {

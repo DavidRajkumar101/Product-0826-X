@@ -66,6 +66,20 @@ The native app resolves the API origin at runtime (`apps/web/src/lib/config.ts`)
 the Android emulator uses host loopback `10.0.2.2:3000`; a physical device sets
 its computer's LAN address in **You → Connection**.
 
+## IIS hosting
+
+The production web build is a static site that talks to the Node API directly
+(CORS is enabled), so no reverse proxy is needed.
+
+```bash
+npm run build -w @nego/web       # produces apps/web/dist (includes web.config)
+powershell -ExecutionPolicy Bypass -File infrastructure\iis\deploy-iis.ps1
+```
+
+The script (self-elevating) creates the `nego` app pool + site on `:8080` with
+SPA fallback. The app targets the API at `http://<same-host>:3000`, so start the
+API first (`npm run dev:api`) and keep it running.
+
 ## Principles (from the master plan)
 
 - Bidding is optional; fixed-price shopping stays easy.
