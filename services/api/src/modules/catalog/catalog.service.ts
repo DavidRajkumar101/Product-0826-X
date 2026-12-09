@@ -1,0 +1,458 @@
+import { Injectable } from "@nestjs/common";
+import { computeLandedCost, type LandedCostBreakdown } from "@nego/domain";
+import { AppError } from "../../common/errors";
+import { Settings } from "../../common/settings.service";
+import { AppConfig } from "../../config/app-config";
+import { Db } from "../../db/db.service";
+
+export interface ShopRow {
+  id: string;
+  owner_user_id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  phone: string | null;
+  address_line: string;
+  area: string | null;
+  city: string;
+  pincode: string | null;
+  lat: number;
+  lng: number;
+  status: string;
+  is_active: boolean;
+  is_open: boolean;
+  opens_at: string;
+  closes_at: string;
+  rating: string | number;
+  rating_count: number;
+  prep_time_minutes: number;
+  delivery_fee_paise: number;
+  min_order_paise: number;
+  distance_m?: number;
+}
+
+export interface ListingRow {
+  id: string;
+  shop_id: string;
+  product_id: string;
+  price_paise: number;
+  mrp_paise: number;
+  min_price_paise: number;
+  stock_qty: number;
+  is_available: boolean;
+  name: string;
+  brand: string | null;
+  unit: string;
+  pack_size: string | null;
+  image_url: string | null;
+  category_id: string | null;
+}
+
+export interface BasketLine {
+  shopProductId: string;
+  quantity: number;
+}
+
+@Injectable()
+export class CatalogService {
+  constructor(
+    private readonly db: Db,
+    private readonly settings: Settings,
+    private readonly config: AppConfig,
+  ) {}
+
+  async categories() {
+    const rows = await this.db.query<{
+      id: string;
+      parent_id: string | null;
+      name: string;
+      slug: string;
+      sort_order: number;
+    }>("SELECT id, parent_id, name, slug, sort_order FROM categories WHERE is_active ORDER BY sort_order, name");
+    const byParent = new Map<string | null, typeof rows>();
+    for (const row of rows) {
+      const list = byParent.get(row.parent_id) ?? [];
+      list.push(row);
+      byParent.set(row.parent_id, list);
+    }
+    const build = (parentId: string | null): unknown[] =>
+      (byParent.get(parentId) ?? []).map((row) => ({ ...row, children: build(row.id) }));
+    return build(null);
+  }
+
+  async products(query: { q?: string; categoryId?: string; limit: number; offset: number }) {
+    const params: unknown[] = [];
+    const where: string[] = ["p.is_active"];
+    if (query.q) {
+      params.push(`%${query.q.trim()}%`);
+      where.push(`(p.name ILIKE $${params.length} OR coalesce(p.brand,'') ILIKE $${params.length})`);
+    }
+    if (query.categoryId) {
+      params.push(query.categoryId);
+      where.push(`p.category_id = $${params.length}`);
+    }
+    params.push(query.limit, query.offset);
+    const rows = await this.db.query(
+      `SELECT p.id, p.name, p.brand, p.unit, p.pack_size, p.image_url, p.category_id,
+              (SELECT min(sp.price_paise) FROM shop_products sp
+                JOIN shops s ON s.id = sp.shop_id
+               WHERE sp.product_id = p.id AND sp.is_available AND sp.stock_qty > 0
+                 AND s.status = 'APPROVED' AND s.is_active AND s.is_open) AS best_price_paise,
+              (SELECT count(DISTINCT sp.shop_id) FROM shop_products sp
+                JOIN shops s ON s.id = sp.shop_id
+               WHERE sp.product_id = p.id AND sp.is_available AND sp.stock_qty > 0
+                 AND s.status = 'APPROVED' AND s.is_active AND s.is_open) AS shop_count
+         FROM products p
+        WHERE ${where.join(" AND ")}
+        ORDER BY p.name
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    return { items: rows, limit: query.limit, offset: query.offset };
+  }
+
+  async product(id: string) {
+    const row = await this.db.one(
+      `SELECT id, name, brand, unit, pack_size, description, image_url, category_id
+         FROM products WHERE id = $1 AND is_active`,
+      [id],
+    );
+    if (!row) throw AppError.notFound("product_not_found", "Product not found");
+    return row;
+  }
+
+  async shop(id: string) {
+    const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [id]);
+    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+    const categories = await this.db.query(
+      `SELECT c.id, c.name, count(*)::int AS product_count
+         FROM shop_products sp
+         JOIN products p ON p.id = sp.product_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE sp.shop_id = $1 AND sp.is_available AND p.is_active
+        GROUP BY c.id, c.name ORDER BY c.name NULLS LAST`,
+      [id],
+    );
+    return { ...this.presentShop(shop), categories };
+  }
+
+  async listings(shopId: string, categoryId?: string) {
+    const params: unknown[] = [shopId];
+    let categoryFilter = "";
+    if (categoryId) {
+      params.push(categoryId);
+      categoryFilter = `AND p.category_id = $${params.length}`;
+    }
+    const rows = await this.db.query<ListingRow>(
+      `SELECT sp.id, sp.shop_id, sp.product_id, sp.price_paise, sp.mrp_paise, sp.min_price_paise,
+              sp.stock_qty, sp.is_available, p.name, p.brand, p.unit, p.pack_size, p.image_url,
+              p.category_id
+         FROM shop_products sp
+         JOIN products p ON p.id = sp.product_id
+        WHERE sp.shop_id = $1 AND p.is_active ${categoryFilter}
+        ORDER BY p.name`,
+      params,
+    );
+    return rows.map((row) => ({
+      ...row,
+      inStock: row.is_available && row.stock_qty > 0,
+      discountPct:
+        row.mrp_paise > row.price_paise
+          ? Math.round(((row.mrp_paise - row.price_paise) / row.mrp_paise) * 100)
+          : 0,
+    }));
+  }
+
+  /** Cart preview for fixed-price shopping: shows the real landed cost. */
+  async quoteForBasket(shopId: string, lines: BasketLine[]): Promise<LandedCostBreakdown> {
+    if (lines.length === 0) throw AppError.badRequest("empty_basket", "Basket is empty");
+    const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [shopId]);
+    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+
+    const ids = lines.map((line) => line.shopProductId);
+    const listings = await this.db.query<{ id: string; price_paise: number; stock_qty: number; is_available: boolean; name: string }>(
+      "SELECT sp.id, sp.price_paise, sp.stock_qty, sp.is_available, p.name FROM shop_products sp JOIN products p ON p.id = sp.product_id WHERE sp.id = ANY($1::uuid[]) AND sp.shop_id = $2",
+      [ids, shopId],
+    );
+    const byId = new Map(listings.map((listing) => [listing.id, listing]));
+
+    const platformFee = await this.settings.number("platform_fee_paise", this.config.platformFeePaise);
+    const taxBps = await this.settings.number("tax_bps", this.config.taxBps);
+
+    return computeLandedCost({
+      items: lines.map((line) => {
+        const listing = byId.get(line.shopProductId);
+        if (!listing) {
+          throw AppError.badRequest("listing_not_in_shop", "A basket item does not belong to this shop", {
+            shopProductId: line.shopProductId,
+          });
+        }
+        if (!listing.is_available || listing.stock_qty < line.quantity) {
+          throw AppError.conflict("insufficient_stock", `Not enough stock for ${listing.name}`, {
+            shopProductId: listing.id,
+            available: listing.stock_qty,
+            requested: line.quantity,
+          });
+        }
+        return { unitPricePaise: listing.price_paise, quantity: line.quantity };
+      }),
+      deliveryFeePaise: shop.delivery_fee_paise,
+      platformFeePaise: platformFee,
+      taxBps,
+    });
+  }
+
+  // ----------------------------------------------------------- merchant
+
+  async createShop(
+    ownerUserId: string,
+    input: {
+      name: string;
+      description?: string;
+      phone?: string;
+      addressLine: string;
+      area?: string;
+      pincode?: string;
+      lat: number;
+      lng: number;
+      deliveryFeePaise?: number;
+      minOrderPaise?: number;
+      prepTimeMinutes?: number;
+    },
+  ) {
+    const existing = await this.db.one<{ count: string }>(
+      "SELECT count(*)::text AS count FROM shops WHERE owner_user_id = $1",
+      [ownerUserId],
+    );
+    if (Number(existing?.count ?? 0) >= 5) {
+      throw AppError.conflict("shop_limit_reached", "A merchant can own at most 5 shops");
+    }
+    const slugBase = input.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40);
+    const slug = `${slugBase || "shop"}-${Math.random().toString(36).slice(2, 7)}`;
+
+    return this.db
+      .one<ShopRow>(
+        `INSERT INTO shops (owner_user_id, name, slug, description, phone, address_line, area, pincode,
+                          lat, lng, delivery_fee_paise, min_order_paise, prep_time_minutes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+        [
+          ownerUserId,
+          input.name,
+          slug,
+          input.description ?? null,
+          input.phone ?? null,
+          input.addressLine,
+          input.area ?? null,
+          input.pincode ?? null,
+          input.lat,
+          input.lng,
+          input.deliveryFeePaise ?? 2000,
+          input.minOrderPaise ?? 0,
+          input.prepTimeMinutes ?? 15,
+        ],
+      )
+      .then((shop) => {
+        if (!shop) throw AppError.internal("shop_create_failed", "Shop could not be created");
+        return shop;
+      });
+  }
+
+  async myShops(ownerUserId: string) {
+    const rows = await this.db.query<ShopRow>(
+      "SELECT * FROM shops WHERE owner_user_id = $1 ORDER BY created_at",
+      [ownerUserId],
+    );
+    return rows.map((shop) => this.presentShop(shop));
+  }
+
+  async updateShop(
+    ownerUserId: string,
+    shopId: string,
+    patch: Partial<{
+      name: string;
+      description: string;
+      isOpen: boolean;
+      isActive: boolean;
+      deliveryFeePaise: number;
+      minOrderPaise: number;
+      prepTimeMinutes: number;
+      opensAt: string;
+      closesAt: string;
+    }>,
+  ) {
+    const shop = await this.assertOwnedShop(ownerUserId, shopId);
+    const updated = await this.db.one<ShopRow>(
+      `UPDATE shops SET
+         name = COALESCE($3, name),
+         description = COALESCE($4, description),
+         is_open = COALESCE($5, is_open),
+         is_active = COALESCE($6, is_active),
+         delivery_fee_paise = COALESCE($7, delivery_fee_paise),
+         min_order_paise = COALESCE($8, min_order_paise),
+         prep_time_minutes = COALESCE($9, prep_time_minutes),
+         opens_at = COALESCE($10::time, opens_at),
+         closes_at = COALESCE($11::time, closes_at)
+       WHERE id = $1 AND owner_user_id = $2
+       RETURNING *`,
+      [
+        shop.id,
+        ownerUserId,
+        patch.name ?? null,
+        patch.description ?? null,
+        patch.isOpen ?? null,
+        patch.isActive ?? null,
+        patch.deliveryFeePaise ?? null,
+        patch.minOrderPaise ?? null,
+        patch.prepTimeMinutes ?? null,
+        patch.opensAt ?? null,
+        patch.closesAt ?? null,
+      ],
+    );
+    return this.presentShop(updated!);
+  }
+
+  async assertOwnedShop(ownerUserId: string, shopId?: string): Promise<ShopRow> {
+    const shop = shopId
+      ? await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1 AND owner_user_id = $2", [
+          shopId,
+          ownerUserId,
+        ])
+      : await this.db.one<ShopRow>(
+          "SELECT * FROM shops WHERE owner_user_id = $1 ORDER BY created_at LIMIT 1",
+          [ownerUserId],
+        );
+    if (!shop) throw AppError.forbidden("shop_not_owned", "No shop is linked to this account");
+    return shop;
+  }
+
+  async requireApprovedShop(ownerUserId: string, shopId?: string): Promise<ShopRow> {
+    const shop = await this.assertOwnedShop(ownerUserId, shopId);
+    if (shop.status !== "APPROVED") {
+      throw AppError.forbidden("shop_not_approved", `Shop is ${shop.status.toLowerCase()}`);
+    }
+    if (!shop.is_active) throw AppError.forbidden("shop_inactive", "Shop is deactivated");
+    return shop;
+  }
+
+  async upsertListing(
+    shop: ShopRow,
+    input: {
+      productId: string;
+      pricePaise: number;
+      mrpPaise?: number;
+      minPricePaise?: number;
+      stockQty: number;
+      isAvailable?: boolean;
+    },
+  ) {
+    const product = await this.db.one("SELECT id, name FROM products WHERE id = $1", [
+      input.productId,
+    ]);
+    if (!product) throw AppError.notFound("product_not_found", "Product not found");
+    if (input.pricePaise <= 0) {
+      throw AppError.badRequest("invalid_price", "pricePaise must be positive");
+    }
+    const minPrice = input.minPricePaise ?? Math.floor(input.pricePaise * 0.8);
+    if (minPrice > input.pricePaise) {
+      throw AppError.badRequest("invalid_min_price", "minPricePaise cannot exceed pricePaise");
+    }
+    const mrp = input.mrpPaise ?? input.pricePaise;
+
+    return this.db.one(
+      `INSERT INTO shop_products (shop_id, product_id, price_paise, mrp_paise, min_price_paise, stock_qty, is_available)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (shop_id, product_id) DO UPDATE SET
+         price_paise = EXCLUDED.price_paise,
+         mrp_paise = EXCLUDED.mrp_paise,
+         min_price_paise = EXCLUDED.min_price_paise,
+         stock_qty = EXCLUDED.stock_qty,
+         is_available = EXCLUDED.is_available,
+         updated_at = now()
+       RETURNING *`,
+      [
+        shop.id,
+        input.productId,
+        input.pricePaise,
+        mrp,
+        minPrice,
+        input.stockQty,
+        input.isAvailable ?? true,
+      ],
+    );
+  }
+
+  async updateListing(
+    shop: ShopRow,
+    listingId: string,
+    patch: Partial<{ pricePaise: number; minPricePaise: number; stockQty: number; isAvailable: boolean }>,
+  ) {
+    const updated = await this.db.one(
+      `UPDATE shop_products SET
+         price_paise = COALESCE($3, price_paise),
+         min_price_paise = LEAST(COALESCE($4, min_price_paise), COALESCE($3, price_paise)),
+         stock_qty = COALESCE($5, stock_qty),
+         is_available = COALESCE($6, is_available),
+         updated_at = now()
+       WHERE id = $1 AND shop_id = $2
+       RETURNING *`,
+      [
+        listingId,
+        shop.id,
+        patch.pricePaise ?? null,
+        patch.minPricePaise ?? null,
+        patch.stockQty ?? null,
+        patch.isAvailable ?? null,
+      ],
+    );
+    if (!updated) throw AppError.notFound("listing_not_found", "Listing not found in this shop");
+    return updated;
+  }
+
+  async proposeProduct(ownerUserId: string, input: {
+    name: string;
+    brand?: string;
+    unit?: string;
+    packSize?: string;
+    categoryId?: string;
+  }) {
+    void ownerUserId;
+    return this.db.one(
+      `INSERT INTO products (name, brand, unit, pack_size, category_id, is_active)
+       VALUES ($1,$2,$3,$4,$5,false) RETURNING id, name, brand, unit, pack_size, is_active`,
+      [input.name, input.brand ?? null, input.unit ?? "pc", input.packSize ?? null, input.categoryId ?? null],
+    );
+  }
+
+  presentShop(shop: ShopRow) {
+    return {
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+      description: shop.description,
+      phone: shop.phone,
+      address: {
+        line: shop.address_line,
+        area: shop.area,
+        city: shop.city,
+        pincode: shop.pincode,
+        lat: shop.lat,
+        lng: shop.lng,
+      },
+      status: shop.status,
+      isActive: shop.is_active,
+      isOpen: shop.is_open,
+      isAcceptingOrders: shop.status === "APPROVED" && shop.is_active && shop.is_open,
+      hours: { opensAt: shop.opens_at, closesAt: shop.closes_at },
+      rating: Number(shop.rating),
+      ratingCount: shop.rating_count,
+      prepTimeMinutes: shop.prep_time_minutes,
+      deliveryFeePaise: shop.delivery_fee_paise,
+      minOrderPaise: shop.min_order_paise,
+      ...(shop.distance_m !== undefined ? { distanceM: Math.round(shop.distance_m) } : {}),
+    };
+  }
+}

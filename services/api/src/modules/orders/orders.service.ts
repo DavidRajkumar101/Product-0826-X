@@ -1,0 +1,883 @@
+import { Injectable } from "@nestjs/common";
+import {
+  assertTransition,
+  computeLandedCost,
+  percentOf,
+  transitionActors,
+  type OrderStatus,
+  type Role,
+} from "@nego/domain";
+import type { PoolClient } from "pg";
+import {
+  generateDeliveryCode,
+  generateOrderCode,
+  hashSecret,
+  verifySecret,
+} from "../../common/crypto";
+import { AppError } from "../../common/errors";
+import { RealtimeGateway } from "../../common/realtime.gateway";
+import { Settings } from "../../common/settings.service";
+import { AppConfig } from "../../config/app-config";
+import { Db } from "../../db/db.service";
+import { CatalogService, type ShopRow } from "../catalog/catalog.service";
+import { LedgerService } from "../ledger/ledger.service";
+
+export interface CheckoutInput {
+  offerId?: string;
+  shopId?: string;
+  items?: { shopProductId: string; quantity: number }[];
+  addressId?: string;
+  paymentMethod?: "COD" | "UPI" | "CARD";
+}
+
+interface OrderRow {
+  id: string;
+  code: string;
+  customer_id: string;
+  shop_id: string;
+  offer_id: string | null;
+  address_id: string | null;
+  status: OrderStatus;
+  mode: string;
+  items_total_paise: number;
+  delivery_fee_paise: number;
+  platform_fee_paise: number;
+  tax_paise: number;
+  discount_paise: number;
+  total_paise: number;
+  commission_paise: number;
+  rider_payout_paise: number;
+  payment_method: string;
+  payment_status: string;
+  pickup_otp_hash: string | null;
+  delivery_otp_hash: string | null;
+  placed_at: Date;
+  confirmed_at: Date | null;
+  delivered_at: Date | null;
+  cancelled_at: Date | null;
+  cancellation_reason: string | null;
+}
+
+interface CheckoutLine {
+  shopProductId: string;
+  productId: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  unitPricePaise: number;
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private readonly db: Db,
+    private readonly settings: Settings,
+    private readonly catalog: CatalogService,
+    private readonly ledger: LedgerService,
+    private readonly realtime: RealtimeGateway,
+    private readonly config: AppConfig,
+  ) {}
+
+  // ------------------------------------------------------------ checkout
+
+  async checkout(customerId: string, input: CheckoutInput) {
+    if (input.offerId) return this.checkoutOffer(customerId, input);
+    return this.checkoutFixed(customerId, input);
+  }
+
+  private async checkoutOffer(customerId: string, input: CheckoutInput) {
+    const outcome = await this.db.tx(async (client) => {
+      const offerRow = await client.query<{
+        id: string;
+        request_id: string;
+        shop_id: string;
+        status: string;
+        items_total_paise: number;
+        delivery_fee_paise: number;
+        platform_fee_paise: number;
+        tax_paise: number;
+        total_paise: number;
+        distance_m: number;
+        expires_at: Date;
+        customer_id: string;
+        mode: string;
+        address_id: string | null;
+      }>(
+        `SELECT o.*, pr.customer_id, pr.mode, pr.address_id
+           FROM shop_offers o JOIN price_requests pr ON pr.id = o.request_id
+          WHERE o.id = $1 FOR UPDATE OF o, pr`,
+        [input.offerId],
+      );
+      const offer = offerRow.rows[0];
+      if (!offer) throw AppError.notFound("offer_not_found", "Offer not found");
+      if (offer.customer_id !== customerId) {
+        throw AppError.forbidden("offer_not_yours", "This offer belongs to another customer");
+      }
+      if (offer.expires_at.getTime() <= Date.now()) {
+        throw AppError.conflict("offer_expired", "This offer has expired");
+      }
+
+      const selectable = ["ACCEPTED_AT_TARGET", "COUNTERED"].includes(offer.status);
+      if (offer.status !== "SELECTED" && !selectable) {
+        throw AppError.conflict("offer_not_checkoutable", `Offer is ${offer.status.toLowerCase()}`, {
+          status: offer.status,
+        });
+      }
+      if (selectable) {
+        await client.query("UPDATE shop_offers SET status = 'SELECTED' WHERE id = $1", [offer.id]);
+        await client.query(
+          `UPDATE shop_offers SET status = 'INVALIDATED'
+            WHERE request_id = $1 AND id <> $2 AND status IN ('SUBMITTED','ACCEPTED_AT_TARGET','COUNTERED')`,
+          [offer.request_id, offer.id],
+        );
+        await client.query("UPDATE price_requests SET status = 'SELECTED' WHERE id = $1", [
+          offer.request_id,
+        ]);
+      }
+
+      const linesResult = await client.query<{
+        shop_product_id: string;
+        product_id: string;
+        name: string;
+        unit: string;
+        quantity: number;
+        unit_price_paise: number;
+        stock_qty: number;
+      }>(
+        `SELECT oi.shop_product_id, sp.product_id, p.name, p.unit, oi.quantity, oi.unit_price_paise, sp.stock_qty
+           FROM offer_items oi
+           JOIN shop_products sp ON sp.id = oi.shop_product_id
+           JOIN products p ON p.id = sp.product_id
+          WHERE oi.offer_id = $1
+          ORDER BY p.name
+          FOR UPDATE OF sp`,
+        [offer.id],
+      );
+      if (linesResult.rowCount === 0) {
+        throw AppError.conflict("offer_empty", "This offer has no items");
+      }
+      const lines: CheckoutLine[] = linesResult.rows.map((row) => ({
+        shopProductId: row.shop_product_id,
+        productId: row.product_id,
+        name: row.name,
+        unit: row.unit,
+        quantity: row.quantity,
+        unitPricePaise: row.unit_price_paise,
+      }));
+
+      const order = await this.createOrderTx(client, {
+        customerId,
+        shopId: offer.shop_id,
+        offerId: offer.id,
+        addressId: input.addressId ?? offer.address_id,
+        mode: offer.mode === "FIXED" ? "FIXED" : offer.mode,
+        lines,
+        deliveryFeePaise: offer.delivery_fee_paise,
+        platformFeePaise: offer.platform_fee_paise,
+        taxPaise: offer.tax_paise,
+        distanceM: offer.distance_m,
+        paymentMethod: input.paymentMethod ?? "COD",
+      });
+
+      return order;
+    });
+
+    return this.afterCheckout(outcome);
+  }
+
+  private async checkoutFixed(customerId: string, input: CheckoutInput) {
+    if (!input.shopId || !input.items || input.items.length === 0) {
+      throw AppError.badRequest(
+        "checkout_input_required",
+        "Provide offerId, or shopId with items for fixed-price checkout",
+      );
+    }
+    const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [input.shopId]);
+    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+    if (shop.status !== "APPROVED" || !shop.is_active || !shop.is_open) {
+      throw AppError.conflict("shop_unavailable", "This shop is not accepting orders");
+    }
+
+    const platformFee = await this.settings.number("platform_fee_paise", this.config.platformFeePaise);
+    const taxBps = await this.settings.number("tax_bps", this.config.taxBps);
+    const addressId =
+      input.addressId ??
+      (
+        await this.db.one<{ id: string }>(
+          "SELECT id FROM addresses WHERE customer_id = $1 ORDER BY is_default DESC, created_at LIMIT 1",
+          [customerId],
+        )
+      )?.id ??
+      null;
+
+    const outcome = await this.db.tx(async (client) => {
+      const ids = input.items!.map((item) => item.shopProductId);
+      const listings = await client.query<{
+        id: string;
+        product_id: string;
+        price_paise: number;
+        stock_qty: number;
+        is_available: boolean;
+        name: string;
+        unit: string;
+      }>(
+        `SELECT sp.id, sp.product_id, sp.price_paise, sp.stock_qty, sp.is_available, p.name, p.unit
+           FROM shop_products sp JOIN products p ON p.id = sp.product_id
+          WHERE sp.id = ANY($1::uuid[]) AND sp.shop_id = $2
+          FOR UPDATE OF sp`,
+        [ids, shop.id],
+      );
+      const byId = new Map(listings.rows.map((row) => [row.id, row]));
+
+      const lines: CheckoutLine[] = input.items!.map((item) => {
+        const listing = byId.get(item.shopProductId);
+        if (!listing) {
+          throw AppError.badRequest("listing_not_in_shop", "An item does not belong to this shop");
+        }
+        if (!listing.is_available || listing.stock_qty < item.quantity) {
+          throw AppError.conflict("insufficient_stock", `Not enough stock for ${listing.name}`, {
+            shopProductId: listing.id,
+            available: listing.stock_qty,
+            requested: item.quantity,
+          });
+        }
+        return {
+          shopProductId: listing.id,
+          productId: listing.product_id,
+          name: listing.name,
+          unit: listing.unit,
+          quantity: item.quantity,
+          unitPricePaise: listing.price_paise,
+        };
+      });
+
+      const breakdown = computeLandedCost({
+        items: lines.map((line) => ({ unitPricePaise: line.unitPricePaise, quantity: line.quantity })),
+        deliveryFeePaise: shop.delivery_fee_paise,
+        platformFeePaise: platformFee,
+        taxBps,
+      });
+      const distance = await client.query<{ distance_m: number }>(
+        `SELECT COALESCE(earth_distance(ll_to_earth(s.lat, s.lng),
+                 ll_to_earth(a.lat, a.lng)), 0) AS distance_m
+           FROM shops s LEFT JOIN addresses a ON a.id = $2
+          WHERE s.id = $1`,
+        [shop.id, addressId],
+      );
+
+      return this.createOrderTx(client, {
+        customerId,
+        shopId: shop.id,
+        offerId: null,
+        addressId,
+        mode: "FIXED",
+        lines,
+        deliveryFeePaise: breakdown.deliveryFeePaise,
+        platformFeePaise: breakdown.platformFeePaise,
+        taxPaise: breakdown.taxPaise,
+        distanceM: Math.round(distance.rows[0]?.distance_m ?? 1000),
+        paymentMethod: input.paymentMethod ?? "COD",
+      });
+    });
+
+    return this.afterCheckout(outcome);
+  }
+
+  /** Shared order creation: reserves stock, creates the job, records events. */
+  private async createOrderTx(
+    client: PoolClient,
+    input: {
+      customerId: string;
+      shopId: string;
+      offerId: string | null;
+      addressId: string | null;
+      mode: string;
+      lines: CheckoutLine[];
+      deliveryFeePaise: number;
+      platformFeePaise: number;
+      taxPaise: number;
+      distanceM: number;
+      paymentMethod: "COD" | "UPI" | "CARD";
+    },
+  ) {
+    const itemsTotal = input.lines.reduce(
+      (total, line) => total + line.unitPricePaise * line.quantity,
+      0,
+    );
+    const total = itemsTotal + input.deliveryFeePaise + input.platformFeePaise + input.taxPaise;
+
+    const commissionBps = await this.settings.number("commission_bps", this.config.commissionBps);
+    const commission = percentOf(itemsTotal, commissionBps);
+    const basePayout = await this.settings.number(
+      "rider_payout_base_paise",
+      this.config.riderPayoutBasePaise,
+    );
+    const perKm = await this.settings.number(
+      "rider_payout_per_km_paise",
+      this.config.riderPayoutPerKmPaise,
+    );
+    const riderPayout = basePayout + Math.round((input.distanceM / 1000) * perKm);
+
+    const paymentStatus = input.paymentMethod === "COD" ? "COD_DUE" : "PENDING";
+    const initialStatus: OrderStatus =
+      input.paymentMethod === "COD" ? "CONFIRMED" : "AWAITING_PAYMENT";
+
+    const pickupCode = generateDeliveryCode();
+    const deliveryCode = generateDeliveryCode();
+
+    let order: OrderRow | undefined;
+    for (let attempt = 0; attempt < 5 && !order; attempt += 1) {
+      try {
+        const result = await client.query<OrderRow>(
+          `INSERT INTO orders (code, customer_id, shop_id, offer_id, address_id, status, mode,
+                               items_total_paise, delivery_fee_paise, platform_fee_paise, tax_paise,
+                               total_paise, commission_paise, rider_payout_paise, payment_method,
+                               payment_status, pickup_otp_hash, delivery_otp_hash, confirmed_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+                   CASE WHEN $6 = 'CONFIRMED' THEN now() ELSE NULL END)
+           RETURNING *`,
+          [
+            generateOrderCode(),
+            input.customerId,
+            input.shopId,
+            input.offerId,
+            input.addressId,
+            initialStatus,
+            input.mode,
+            itemsTotal,
+            input.deliveryFeePaise,
+            input.platformFeePaise,
+            input.taxPaise,
+            total,
+            commission,
+            riderPayout,
+            input.paymentMethod,
+            paymentStatus,
+            hashSecret(pickupCode),
+            hashSecret(deliveryCode),
+          ],
+        );
+        order = result.rows[0];
+      } catch (error) {
+        if ((error as { code?: string }).code !== "23505") throw error;
+      }
+    }
+    if (!order) throw new AppError("order_code_collision", "Could not allocate an order code", 500);
+
+    for (const line of input.lines) {
+      const reserved = await client.query(
+        `UPDATE shop_products SET stock_qty = stock_qty - $2, updated_at = now()
+          WHERE id = $1 AND stock_qty >= $2 RETURNING stock_qty`,
+        [line.shopProductId, line.quantity],
+      );
+      if (reserved.rowCount === 0) {
+        throw AppError.conflict("insufficient_stock", `Stock changed for ${line.name}`, {
+          shopProductId: line.shopProductId,
+        });
+      }
+      await client.query(
+        `INSERT INTO order_items (order_id, product_id, shop_product_id, name_snapshot, unit_snapshot,
+                                  quantity, unit_price_paise, line_total_paise)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          order.id,
+          line.productId,
+          line.shopProductId,
+          line.name,
+          line.unit,
+          line.quantity,
+          line.unitPricePaise,
+          line.unitPricePaise * line.quantity,
+        ],
+      );
+      await client.query(
+        `INSERT INTO inventory_reservations (order_id, shop_product_id, quantity)
+         VALUES ($1,$2,$3)`,
+        [order.id, line.shopProductId, line.quantity],
+      );
+      await client.query(
+        `INSERT INTO inventory_movements (shop_product_id, delta, reason, order_id)
+         VALUES ($1,$2,'ORDER_RESERVED',$3)`,
+        [line.shopProductId, -line.quantity, order.id],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+       VALUES ($1, NULL, $2, $3, 'CUSTOMER')`,
+      [order.id, initialStatus, input.customerId],
+    );
+
+    await client.query(
+      `INSERT INTO payments (order_id, provider, method, amount_paise, status)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        order.id,
+        input.paymentMethod === "COD" ? "cash" : "razorpay-stub",
+        input.paymentMethod,
+        total,
+        input.paymentMethod === "COD" ? "COD_DUE" : "PENDING",
+      ],
+    );
+
+    if (initialStatus === "CONFIRMED") {
+      await client.query(
+        `INSERT INTO delivery_jobs (order_id, status, payout_paise, distance_m, offered_at)
+         VALUES ($1, 'OFFERED', $2, $3, now())`,
+        [order.id, riderPayout, input.distanceM],
+      );
+    }
+
+    return {
+      order,
+      pickupCode,
+      deliveryCode,
+      lines: input.lines,
+      commission,
+      riderPayout,
+    };
+  }
+
+  private async afterCheckout(outcome: {
+    order: OrderRow;
+    pickupCode: string;
+    deliveryCode: string;
+    lines: CheckoutLine[];
+    commission: number;
+    riderPayout: number;
+  }) {
+    const { order } = outcome;
+    this.realtime.emitToCustomer(order.customer_id, "order.confirmed", {
+      orderId: order.id,
+      code: order.code,
+      status: order.status,
+      totalPaise: order.total_paise,
+    });
+    this.realtime.emitToShop(order.shop_id, "order.created", {
+      orderId: order.id,
+      code: order.code,
+      itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
+      totalPaise: order.total_paise,
+    });
+    if (order.status === "CONFIRMED") {
+      this.realtime.emitToRole("RIDER", "rider.job.offered", {
+        orderId: order.id,
+        payoutPaise: order.rider_payout_paise,
+        distanceM: 0,
+      });
+    }
+
+    return {
+      ...(await this.orderDetail(order.id, { id: order.customer_id, role: "CUSTOMER" })),
+      // The delivery code belongs to the customer; the pickup code goes to the shop.
+      deliveryCode: outcome.deliveryCode,
+    };
+  }
+
+  // --------------------------------------------------------------- reads
+
+  async listCustomerOrders(customerId: string, limit = 20) {
+    const rows = await this.db.query<OrderRow & { shop_name: string }>(
+      `SELECT o.*, s.name AS shop_name
+         FROM orders o JOIN shops s ON s.id = o.shop_id
+        WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT $2`,
+      [customerId, limit],
+    );
+    return rows.map((row) => this.presentOrder(row));
+  }
+
+  async listMerchantOrders(shopId: string, status?: string) {
+    const rows = await this.db.query<OrderRow>(
+      `SELECT * FROM orders WHERE shop_id = $1
+        ${status ? "AND status = $3" : ""}
+        ORDER BY created_at DESC LIMIT $2`,
+      status ? [shopId, 50, status] : [shopId, 50],
+    );
+    return rows.map((row) => this.presentOrder(row));
+  }
+
+  async listRiderOrders(riderId: string) {
+    const rows = await this.db.query<OrderRow & { job_status: string; payout_paise: number }>(
+      `SELECT o.*, j.status AS job_status, j.payout_paise
+         FROM delivery_jobs j JOIN orders o ON o.id = j.order_id
+        WHERE j.rider_id = $1 AND j.status NOT IN ('DELIVERED','CANCELLED')
+        ORDER BY j.created_at DESC`,
+      [riderId],
+    );
+    return rows.map((row) => ({ ...this.presentOrder(row), jobStatus: row.job_status, payoutPaise: row.payout_paise }));
+  }
+
+  async orderDetail(
+    orderId: string,
+    actor: { id: string; role: Role },
+  ): Promise<Record<string, unknown>> {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    if (!order) throw AppError.notFound("order_not_found", "Order not found");
+
+    let allowed = actor.role === "ADMIN" || order.customer_id === actor.id;
+    if (!allowed && actor.role === "MERCHANT") {
+      const owned = await this.db.one(
+        "SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2",
+        [order.shop_id, actor.id],
+      );
+      allowed = Boolean(owned);
+    }
+    if (!allowed && actor.role === "RIDER") {
+      const assigned = await this.db.one(
+        "SELECT 1 FROM delivery_jobs WHERE order_id = $1 AND rider_id = $2",
+        [orderId, actor.id],
+      );
+      allowed = Boolean(assigned);
+    }
+    if (!allowed) throw AppError.forbidden("order_not_yours", "You cannot view this order");
+
+    const items = await this.db.query(
+      "SELECT * FROM order_items WHERE order_id = $1 ORDER BY name_snapshot",
+      [orderId],
+    );
+    const events = await this.db.query(
+      "SELECT from_status, to_status, actor_role, created_at FROM order_events WHERE order_id = $1 ORDER BY created_at",
+      [orderId],
+    );
+    const job = await this.db.one<{ id: string; status: string; rider_id: string | null; payout_paise: number }>(
+      "SELECT id, status, rider_id, payout_paise FROM delivery_jobs WHERE order_id = $1",
+      [orderId],
+    );
+    const shop = await this.db.one("SELECT id, name, area, lat, lng, phone FROM shops WHERE id = $1", [
+      order.shop_id,
+    ]);
+    const address = order.address_id
+      ? await this.db.one("SELECT * FROM addresses WHERE id = $1", [order.address_id])
+      : null;
+
+    const canSeePickupCode = actor.role === "MERCHANT" || actor.role === "ADMIN";
+    const canSeeDeliveryCode = order.customer_id === actor.id || actor.role === "ADMIN";
+
+    return {
+      ...this.presentOrder(order),
+      shop,
+      address,
+      items,
+      timeline: events,
+      delivery: job,
+      codeAccess: { pickup: canSeePickupCode, delivery: canSeeDeliveryCode },
+      payment: { method: order.payment_method, status: order.payment_status },
+    };
+  }
+
+  /** Rotates and returns a code to the party allowed to see it. */
+  async revealCode(orderId: string, actor: { id: string; role: Role }, kind: "pickup" | "delivery") {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    if (!order) throw AppError.notFound("order_not_found", "Order not found");
+    if (order.status === "CANCELLED" || order.status === "REFUNDED") {
+      throw AppError.conflict("order_closed", "This order is closed");
+    }
+    const code = generateDeliveryCode();
+    if (kind === "pickup") {
+      if (actor.role !== "ADMIN") {
+        const owned = await this.db.one("SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2", [
+          order.shop_id,
+          actor.id,
+        ]);
+        if (!owned) throw AppError.forbidden("not_shop_owner", "Only the shop can reveal the pickup code");
+      }
+      if (!["READY_FOR_PICKUP", "RIDER_ASSIGNED", "PICKED_UP"].includes(order.status)) {
+        throw AppError.conflict("pickup_code_unavailable", "Pickup code is available once the order is ready");
+      }
+      await this.db.query("UPDATE orders SET pickup_otp_hash = $2 WHERE id = $1", [
+        orderId,
+        hashSecret(code),
+      ]);
+      return { kind, orderId, code };
+    }
+    if (order.customer_id !== actor.id && actor.role !== "ADMIN") {
+      throw AppError.forbidden("not_customer", "Only the customer can reveal the delivery code");
+    }
+    if (!["PICKED_UP", "OUT_FOR_DELIVERY", "ARRIVED_AT_CUSTOMER"].includes(order.status)) {
+      throw AppError.conflict(
+        "delivery_code_unavailable",
+        "Delivery code is available once the rider has picked up the order",
+      );
+    }
+    await this.db.query("UPDATE orders SET delivery_otp_hash = $2 WHERE id = $1", [
+      orderId,
+      hashSecret(code),
+    ]);
+    return { kind, orderId, code };
+  }
+
+  async verifyPickupCode(orderId: string, code: string): Promise<boolean> {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    return Boolean(order && verifySecret(code, order.pickup_otp_hash));
+  }
+
+  async verifyDeliveryCode(orderId: string, code: string): Promise<boolean> {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    return Boolean(order && verifySecret(code, order.delivery_otp_hash));
+  }
+
+  // ------------------------------------------------------------ lifecycle
+
+  async updateStatus(
+    orderId: string,
+    actor: { id: string; role: Role },
+    to: string,
+    reason?: string,
+  ) {
+    const outcome = await this.db.tx(async (client) => {
+      const current = await client.query<OrderRow>(
+        "SELECT * FROM orders WHERE id = $1 FOR UPDATE",
+        [orderId],
+      );
+      const order = current.rows[0];
+      if (!order) throw AppError.notFound("order_not_found", "Order not found");
+
+      if (actor.role === "MERCHANT") {
+        const owned = await client.query("SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2", [
+          order.shop_id,
+          actor.id,
+        ]);
+        if (owned.rowCount === 0) throw AppError.forbidden("not_shop_owner", "Order belongs to another shop");
+      }
+      if (actor.role === "RIDER") {
+        const assigned = await client.query(
+          "SELECT 1 FROM delivery_jobs WHERE order_id = $1 AND rider_id = $2",
+          [orderId, actor.id],
+        );
+        if (assigned.rowCount === 0) throw AppError.forbidden("not_assigned_rider", "You are not on this order");
+      }
+
+      try {
+        assertTransition("order", order.status, to, actor.role);
+      } catch (error) {
+        throw AppError.conflict("invalid_transition", (error as Error).message, {
+          from: order.status,
+          to,
+        });
+      }
+
+      const updated = await client.query<OrderRow>(
+        `UPDATE orders SET status = $2,
+                           cancellation_reason = COALESCE($3, cancellation_reason),
+                           cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN now() ELSE cancelled_at END,
+                           delivered_at = CASE WHEN $2 = 'DELIVERED' THEN now() ELSE delivered_at END
+          WHERE id = $1 RETURNING *`,
+        [orderId, to, reason ?? null],
+      );
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [orderId, order.status, to, actor.id, actor.role],
+      );
+
+      if (to === "CANCELLED") {
+        await this.releaseStock(client, order.id);
+      }
+
+      return { before: order, after: updated.rows[0]! };
+    });
+
+    const { after } = outcome;
+    this.realtime.emitToCustomer(after.customer_id, "order.updated", {
+      orderId: after.id,
+      status: after.status,
+    });
+    this.realtime.emitToShop(after.shop_id, "order.updated", {
+      orderId: after.id,
+      status: after.status,
+    });
+
+    if (after.status === "COMPLETED" || after.status === "DELIVERED") {
+      await this.ledger.postOrderSettlement(after.id);
+    }
+    return this.orderDetail(after.id, actor);
+  }
+
+  /**
+   * Demo payment confirmation for the UPI stub. A real integration would call
+   * this from the gateway webhook after signature verification; here the
+   * customer confirms explicitly so the whole order flow can be exercised.
+   */
+  async markPaid(orderId: string, customerId: string) {
+    const base = await this.settings.number("rider_payout_base_paise", this.config.riderPayoutBasePaise);
+    const perKm = await this.settings.number(
+      "rider_payout_per_km_paise",
+      this.config.riderPayoutPerKmPaise,
+    );
+
+    const outcome = await this.db.tx(async (client) => {
+      const result = await client.query<OrderRow>(
+        `UPDATE orders SET status = 'CONFIRMED', payment_status = 'PAID', confirmed_at = now(), updated_at = now()
+          WHERE id = $1 AND customer_id = $2 AND status = 'AWAITING_PAYMENT'
+          RETURNING *`,
+        [orderId, customerId],
+      );
+      const order = result.rows[0];
+      if (!order) {
+        const existing = await client.query(
+          "SELECT 1 FROM orders WHERE id = $1 AND customer_id = $2",
+          [orderId, customerId],
+        );
+        if (existing.rowCount === 0) throw AppError.notFound("order_not_found", "Order not found");
+        throw AppError.conflict("not_awaiting_payment", "This order is not waiting for payment");
+      }
+
+      await client.query("UPDATE payments SET status = 'PAID', updated_at = now() WHERE order_id = $1", [
+        orderId,
+      ]);
+
+      const distance = await client.query<{ distance_m: number | null }>(
+        `SELECT round(earth_distance(ll_to_earth(a.lat, a.lng), ll_to_earth(s.lat, s.lng)))::int AS distance_m
+           FROM shops s LEFT JOIN addresses a ON a.id = $2
+          WHERE s.id = $1`,
+        [order.shop_id, order.address_id],
+      );
+      const distanceM = distance.rows[0]?.distance_m ?? 1000;
+      const payout = base + Math.round((distanceM / 1000) * perKm);
+
+      await client.query(
+        `INSERT INTO delivery_jobs (order_id, status, payout_paise, distance_m, offered_at)
+         VALUES ($1, 'OFFERED', $2, $3, now())`,
+        [order.id, payout, distanceM],
+      );
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+         VALUES ($1, 'AWAITING_PAYMENT', 'CONFIRMED', $2, 'CUSTOMER')`,
+        [order.id, customerId],
+      );
+      return { order, payout };
+    });
+
+    this.realtime.emitToCustomer(outcome.order.customer_id, "order.confirmed", {
+      orderId: outcome.order.id,
+      code: outcome.order.code,
+      status: "CONFIRMED",
+      totalPaise: outcome.order.total_paise,
+    });
+    this.realtime.emitToShop(outcome.order.shop_id, "order.created", {
+      orderId: outcome.order.id,
+      code: outcome.order.code,
+      totalPaise: outcome.order.total_paise,
+    });
+    this.realtime.emitToRole("RIDER", "rider.job.offered", {
+      orderId: outcome.order.id,
+      payoutPaise: outcome.payout,
+    });
+
+    return this.orderDetail(outcome.order.id, { id: customerId, role: "CUSTOMER" });
+  }
+
+  async cancelOrder(orderId: string, actor: { id: string; role: Role }, reason: string) {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    if (!order) throw AppError.notFound("order_not_found", "Order not found");
+    if (order.customer_id !== actor.id && actor.role !== "ADMIN") {
+      throw AppError.forbidden("not_customer", "Only the customer can cancel this order");
+    }
+    const target = transitionActors("order", order.status, "CANCELLED").includes(actor.role)
+      ? "CANCELLED"
+      : "CANCELLATION_REQUESTED";
+    return this.updateStatus(orderId, actor, target, reason);
+  }
+
+  async tracking(orderId: string, actor: { id: string; role: Role }) {
+    const detail = await this.orderDetail(orderId, actor);
+    const job = detail.delivery as { id: string; status: string; rider_id: string | null } | null;
+    let rider: unknown = null;
+    if (job?.rider_id) {
+      rider = await this.db.one(
+        `SELECT rp.display_name, rp.vehicle_type, rp.rating,
+                CASE WHEN $2 IN ('PICKED_UP','HEADING_TO_CUSTOMER','ARRIVED_AT_CUSTOMER')
+                     THEN rp.current_lat ELSE NULL END AS lat,
+                CASE WHEN $2 IN ('PICKED_UP','HEADING_TO_CUSTOMER','ARRIVED_AT_CUSTOMER')
+                     THEN rp.current_lng ELSE NULL END AS lng
+           FROM rider_profiles rp WHERE rp.user_id = $1`,
+        [job.rider_id, job.status],
+      );
+    }
+    return { order: detail, rider, trackingAvailable: Boolean(rider) };
+  }
+
+  private async releaseStock(client: PoolClient, orderId: string): Promise<void> {
+    const reservations = await client.query<{ id: string; shop_product_id: string; quantity: number }>(
+      "SELECT id, shop_product_id, quantity FROM inventory_reservations WHERE order_id = $1 AND released_at IS NULL",
+      [orderId],
+    );
+    for (const reservation of reservations.rows) {
+      await client.query("UPDATE shop_products SET stock_qty = stock_qty + $2 WHERE id = $1", [
+        reservation.shop_product_id,
+        reservation.quantity,
+      ]);
+      await client.query(
+        `INSERT INTO inventory_movements (shop_product_id, delta, reason, order_id)
+         VALUES ($1,$2,'ORDER_CANCELLED',$3)`,
+        [reservation.shop_product_id, reservation.quantity, orderId],
+      );
+      await client.query("UPDATE inventory_reservations SET released_at = now() WHERE id = $1", [
+        reservation.id,
+      ]);
+    }
+    await client.query("UPDATE delivery_jobs SET status = 'CANCELLED' WHERE order_id = $1 AND status <> 'DELIVERED'", [
+      orderId,
+    ]);
+  }
+
+  /** Marks a delivered order complete and settles money. Idempotent. */
+  async completeDelivered(orderId: string) {
+    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+    if (!order) throw AppError.notFound("order_not_found", "Order not found");
+
+    await this.db.tx(async (client) => {
+      const updated = await client.query(
+        "UPDATE orders SET status = 'COMPLETED' WHERE id = $1 AND status = 'DELIVERED' RETURNING id",
+        [orderId],
+      );
+      if ((updated.rowCount ?? 0) > 0) {
+        await client.query(
+          `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+           VALUES ($1,'DELIVERED','COMPLETED','SYSTEM')`,
+          [orderId],
+        );
+      }
+    });
+
+    await this.ledger.postOrderSettlement(orderId);
+    if (order.payment_method === "COD") {
+      await this.db.query(
+        "UPDATE orders SET payment_status = 'PAID' WHERE id = $1 AND payment_status = 'COD_DUE'",
+        [orderId],
+      );
+      await this.db.query(
+        "UPDATE payments SET status = 'PAID' WHERE order_id = $1 AND status = 'COD_DUE'",
+        [orderId],
+      );
+    }
+    return this.orderDetail(orderId, { id: order.customer_id, role: "CUSTOMER" });
+  }
+
+  presentOrder(order: OrderRow & { shop_name?: string }) {
+    return {
+      id: order.id,
+      code: order.code,
+      status: order.status,
+      mode: order.mode,
+      shopId: order.shop_id,
+      ...(order.shop_name ? { shopName: order.shop_name } : {}),
+      customerId: order.customer_id,
+      totals: {
+        itemsTotalPaise: order.items_total_paise,
+        deliveryFeePaise: order.delivery_fee_paise,
+        platformFeePaise: order.platform_fee_paise,
+        taxPaise: order.tax_paise,
+        discountPaise: order.discount_paise,
+        totalPaise: order.total_paise,
+      },
+      commissionPaise: order.commission_paise,
+      riderPayoutPaise: order.rider_payout_paise,
+      payment: { method: order.payment_method, status: order.payment_status },
+      placedAt: order.placed_at,
+      confirmedAt: order.confirmed_at,
+      deliveredAt: order.delivered_at,
+      cancelledAt: order.cancelled_at,
+    };
+  }
+}

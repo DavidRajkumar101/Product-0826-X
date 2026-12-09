@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: nego
+      POSTGRES_PASSWORD: nego
+      POSTGRES_DB: nego
+    ports:
+      - "5433:5432"
+    volumes:
+      - nego_pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nego -d nego"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  nego_pgdata:

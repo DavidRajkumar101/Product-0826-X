@@ -1,0 +1,39 @@
+import { Module, ValidationPipe } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, APP_PIPE } from "@nestjs/core";
+import { AllExceptionsFilter } from "./common/exception.filter";
+import { JwtAuthGuard, RolesGuard } from "./common/auth";
+import { CoreModule } from "./common/core.module";
+import { AdminModule } from "./modules/admin/admin.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { BiddingModule } from "./modules/bidding/bidding.module";
+import { CatalogModule } from "./modules/catalog/catalog.module";
+import { DeliveryModule } from "./modules/delivery/delivery.module";
+import { DiscoveryModule } from "./modules/discovery/discovery.module";
+import { HealthModule } from "./modules/health/health.module";
+import { LedgerModule } from "./modules/ledger/ledger.module";
+import { OrdersModule } from "./modules/orders/orders.module";
+
+@Module({
+  imports: [
+    CoreModule,
+    LedgerModule,
+    AuthModule,
+    CatalogModule,
+    DiscoveryModule,
+    BiddingModule,
+    OrdersModule,
+    DeliveryModule,
+    AdminModule,
+    HealthModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    {
+      provide: APP_PIPE,
+      useValue: new ValidationPipe({ whitelist: true, transform: true, stopAtFirstError: false }),
+    },
+  ],
+})
+export class AppModule {}

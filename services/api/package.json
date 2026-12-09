@@ -1,0 +1,39 @@
+{
+  "name": "@nego/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "nego marketplace API (NestJS modular monolith)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "start:dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "migrate": "node dist/scripts/migrate.js",
+    "seed": "node dist/scripts/seed.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo \"see npm run verify\" && exit 0",
+    "verify": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.11",
+    "@nestjs/core": "^11.0.11",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.11",
+    "@nestjs/platform-socket.io": "^11.0.11",
+    "@nestjs/websockets": "^11.0.11",
+    "@nego/domain": "0.1.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "pg": "^8.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "socket.io-client": "^4.8.1",
+    "typescript": "^5.7.2"
+  }
+}

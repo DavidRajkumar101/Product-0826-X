@@ -1,0 +1,23 @@
+{
+  "name": "nego",
+  "private": true,
+  "version": "0.1.0",
+  "description": "nego - hyperlocal marketplace with customer-driven price discovery",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @nego/domain && npm run build -w @nego/api",
+    "test": "npm test -w @nego/domain",
+    "typecheck": "npm run typecheck -w @nego/domain && npm run typecheck -w @nego/api",
+    "verify": "npm run verify -w @nego/api",
+    "db:migrate": "npm run migrate -w @nego/api",
+    "db:seed": "npm run seed -w @nego/api",
+    "dev:api": "npm run build -w @nego/domain && npm run build -w @nego/api && npm run start -w @nego/api"
+  }
+}

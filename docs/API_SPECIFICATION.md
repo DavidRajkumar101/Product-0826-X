@@ -1,0 +1,129 @@
+# API specification
+
+Base path `/api/v1`. JSON only. Bearer JWT on everything except the public
+endpoints noted below. Mutating endpoints accept an `Idempotency-Key` header and
+return the original result on replay (a conflicting body returns `409`).
+
+Error envelope:
+
+```json
+{ "error": { "code": "offer_expired", "message": "...", "details": { "offerId": "..." } } }
+```
+
+## Auth
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/auth/otp/request` | `{ phone, role }` → `{ requestId, expiresAt }`; dev mode adds `devCode` |
+| POST | `/auth/otp/verify` | `{ requestId, code }` → `{ accessToken, refreshToken, user }` |
+| POST | `/auth/refresh` | `{ refreshToken }` → new pair (old refresh is revoked) |
+| POST | `/auth/logout` | revoke refresh token |
+| GET | `/auth/me` | public user + role profile (customer/addresses, merchant/shops, rider) |
+
+## Discovery (public)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/discovery/shops?lat&lng&radiusM&limit` | approved, open shops inside radius ordered by distance |
+| GET | `/discovery/serviceability?lat&lng&radiusM` | `{ serviceable, shopCount, radiusM }` |
+
+## Catalogue
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/catalog/categories` | tree (public) |
+| GET | `/catalog/products?q&categoryId&limit&offset` | master catalogue (public) |
+| GET | `/catalog/products/:id` | product detail (public) |
+| GET | `/shops/:id` | shop detail + categories (public) |
+| GET | `/shops/:id/products` | listings (public) |
+| POST | `/shops/:id/quote` | basket quote → landed-cost breakdown (public) |
+| GET | `/catalog/shops` | merchant's own shops |
+| POST | `/catalog/shop` | merchant: create shop |
+| PATCH | `/catalog/shops/:shopId` | merchant: update shop |
+| GET/POST | `/catalog/shop/products` | merchant: list / add listings |
+| PATCH | `/catalog/shop-products/:id` | merchant: price/stock |
+| POST | `/catalog/products` | create master product |
+
+## Bidding
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/bids` | create request (`mode`: `BID` or `QUOTE`); `lat`/`lng` or `addressId` |
+| GET | `/bids` | customer's requests (with items + offer count) |
+| GET | `/bids/:id` | request detail + items + offers |
+| POST | `/bids/:id/cancel` | customer |
+| GET | `/bids/:id/offers` | ranked offers (weighted score, factors included) |
+| POST | `/bids/:id/select` | customer selects one offer (locks request) |
+| GET | `/merchant/bids` | open requests for the calling shop |
+| POST | `/merchant/bids/:id/offers` | accept-at-target / counter |
+| POST | `/merchant/bids/:id/reject` | decline |
+
+## Orders
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/orders/checkout` | `{ offerId }` (after selection) or `{ shopId, items[] }` (fixed) |
+| GET | `/orders` / `/orders/:id` | customer |
+| GET | `/orders/:id/tracking` | timeline + rider position when permitted |
+| POST | `/orders/:id/pay` | demo UPI confirm: `AWAITING_PAYMENT → CONFIRMED` |
+| POST | `/orders/:id/cancel` | customer requests cancellation |
+| GET | `/merchant/orders` | shop queue |
+| GET | `/merchant/orders/:id` | shop view |
+| PATCH | `/merchant/orders/:id/status` | `SHOP_ACCEPTED → PREPARING → READY_FOR_PICKUP`, or `CANCELLED` |
+
+Payment methods: `COD` goes straight to `CONFIRMED`. `UPI` creates the order in
+`AWAITING_PAYMENT` (gateway stub); the shop is not notified and no job is
+created until `/orders/:id/pay` simulates the gateway callback.
+
+## Order codes
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/order-codes/:id/pickup/reveal` | shop reveals pickup OTP (rotates) |
+| POST | `/order-codes/:id/delivery/reveal` | customer reveals delivery OTP (rotates) |
+
+## Delivery
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| PATCH | `/riders/availability` | `{ isOnline }` |
+| POST | `/riders/location` | `{ lat, lng }` → broadcast to customer |
+| GET | `/riders/earnings` | lifetime/today/week + recent payouts |
+| GET | `/delivery/jobs` | `{ available, active }` |
+| GET | `/delivery/jobs/:id` | job detail |
+| POST | `/delivery/jobs/:id/accept` | atomic CAS; 409 if taken |
+| POST | `/delivery/jobs/:id/arrive` | at shop |
+| POST | `/delivery/jobs/:id/pickup` | `{ otp }` pickup code |
+| POST | `/delivery/jobs/:id/start` | `PICKED_UP → OUT_FOR_DELIVERY` |
+| POST | `/delivery/jobs/:id/deliver` | `{ otp }` delivery code → settle |
+
+Rider job state machine: `OFFERED → HEADING_TO_SHOP → ARRIVED_AT_SHOP →
+PICKED_UP → HEADING_TO_CUSTOMER → ARRIVED_AT_CUSTOMER → DELIVERED`. `deliver`
+auto-chains the arrival steps when the rider has not sent them.
+
+## Admin
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/admin/dashboard` | today/live/lifetime + config |
+| GET | `/admin/shops` / `PATCH /admin/shops/:id` | approve / suspend |
+| GET | `/admin/orders` | order list |
+| GET | `/admin/requests` | price requests |
+| GET/PATCH | `/admin/config` | read / update tunables |
+| GET | `/admin/ledger/:orderId` | settlement rows |
+| GET | `/admin/audit` | audit log |
+| GET | `/admin/riders` | rider list |
+| PATCH | `/admin/products/:id` | product moderation |
+
+## Realtime
+
+Socket.IO (`/rt` namespace), authenticated with the same access token. Rooms:
+`user:<id>`, `shop:<id>`, `rider:<id>`, `role:<role>`.
+
+Emitted: `bid.request.created`, `bid.request.cancelled`, `bid.offer.created`,
+`bid.offer.selected`, `bid.offer.expired`, `order.created`, `order.confirmed`,
+`order.updated`, `rider.job.offered`, `rider.job.accepted`, `order.picked_up`,
+`order.out_for_delivery`, `order.delivered`, `rider.location.updated`.
+
+Events are notifications of state change, never the source of truth — clients
+refetch after reconnect.

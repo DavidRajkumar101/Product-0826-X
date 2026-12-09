@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+
+export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [nonce, setNonce] = useState(0);
+
+  const reload = useCallback(() => setNonce((value) => value + 1), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    loader()
+      .then((value) => {
+        if (!cancelled) setData(value);
+      })
+      .catch((cause: Error) => {
+        if (!cancelled) setError(cause.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, nonce]);
+
+  return { data, error, loading, reload, setData };
+}
+
+export function Money({ paise, className }: { paise: number | null | undefined; className?: string }) {
+  const value = paise ?? 0;
+  return <span className={className}>₹{(value / 100).toLocaleString("en-IN")}</span>;
+}
+
+export function StatusBadge({ status, label }: { status: string; label: string }) {
+  const tone = ["CANCELLED", "EXPIRED", "REFUNDED", "FAILED"].includes(status)
+    ? "danger"
+    : ["READY_FOR_PICKUP", "PICKED_UP", "OUT_FOR_DELIVERY", "RIDER_ASSIGNED"].includes(status)
+      ? "accent"
+      : ["COMPLETED", "DELIVERED", "SELECTED"].includes(status)
+        ? "default"
+        : "neutral";
+  return <span className={`badge ${tone === "default" ? "" : tone}`}>{label}</span>;
+}
+
+export function Empty({ glyph, title, hint }: { glyph: string; title: string; hint?: string }) {
+  return (
+    <div className="empty">
+      <div className="glyph">{glyph}</div>
+      <strong>{title}</strong>
+      {hint ? <p className="small">{hint}</p> : null}
+    </div>
+  );
+}
+
+export function Skeleton({ height = 72 }: { height?: number }) {
+  return <div className="skeleton" style={{ height }} />;
+}
+
+export function Toast({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <div className="toast">{message}</div>;
+}
+
+export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2>{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      {children}
+      {hint ? <span className="hint">{hint}</span> : null}
+    </div>
+  );
+}

@@ -1,0 +1,111 @@
+import { Logger } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import {
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  WebSocketGateway,
+  WebSocketServer,
+} from "@nestjs/websockets";
+import type { Server, Socket } from "socket.io";
+import { Db } from "../db/db.service";
+import type { Role } from "./auth";
+
+interface SocketAuth {
+  sub?: string;
+  id?: string;
+  phone?: string;
+  role?: Role;
+  typ?: string;
+}
+
+/**
+ * Realtime is notification-only. Clients use events as a hint to refetch;
+ * state is always recoverable over HTTP.
+ */
+@WebSocketGateway({ namespace: "/rt", cors: { origin: true, credentials: true } })
+export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  private readonly logger = new Logger(RealtimeGateway.name);
+
+  @WebSocketServer()
+  private server!: Server;
+
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly db: Db,
+  ) {}
+
+  async handleConnection(client: Socket): Promise<void> {
+    const token =
+      (client.handshake.auth?.token as string | undefined) ??
+      (typeof client.handshake.query.token === "string" ? client.handshake.query.token : undefined);
+    if (!token) {
+      client.disconnect(true);
+      return;
+    }
+    try {
+      const payload = await this.jwt.verifyAsync<SocketAuth>(token);
+      const userId = payload.sub ?? payload.id;
+      const role = payload.role;
+      if (!userId || !role) {
+        client.disconnect(true);
+        return;
+      }
+      await client.join(`user:${userId}`);
+      await client.join(`role:${role}`);
+
+      if (role === "CUSTOMER") await client.join(`customer:${userId}`);
+      if (role === "RIDER") await client.join(`rider:${userId}`);
+      if (role === "MERCHANT") {
+        const shops = await this.db.query<{ id: string }>(
+          "SELECT id FROM shops WHERE owner_user_id = $1",
+          [userId],
+        );
+        for (const shop of shops) await client.join(`shop:${shop.id}`);
+      }
+    } catch (error) {
+      this.logger.warn(`socket auth failed: ${(error as Error).message}`);
+      client.disconnect(true);
+    }
+  }
+
+  handleDisconnect(): void {
+    // Rooms are cleaned up by Socket.IO.
+  }
+
+  emitToCustomer(customerId: string, event: string, payload: unknown): void {
+    this.server?.to(`customer:${customerId}`).emit(event, payload);
+  }
+
+  emitToShop(shopId: string, event: string, payload: unknown): void {
+    this.server?.to(`shop:${shopId}`).emit(event, payload);
+    // The owner's personal room also receives it, so a merchant with several
+    // shops does not need one socket per shop.
+    void this.db
+      .one<{ owner_user_id: string }>("SELECT owner_user_id FROM shops WHERE id = $1", [shopId])
+      .then((row) => {
+        if (row) this.server?.to(`user:${row.owner_user_id}`).emit(event, payload);
+      })
+      .catch(() => undefined);
+  }
+
+  emitToRider(riderId: string, event: string, payload: unknown): void {
+    this.server?.to(`rider:${riderId}`).emit(event, payload);
+  }
+
+  emitToUser(userId: string, event: string, payload: unknown): void {
+    this.server?.to(`user:${userId}`).emit(event, payload);
+  }
+
+  emitToAdmins(event: string, payload: unknown): void {
+    this.server?.to("role:ADMIN").emit(event, payload);
+  }
+
+  emitToRole(role: Role, event: string, payload: unknown): void {
+    this.server?.to(`role:${role}`).emit(event, payload);
+  }
+
+  /** Test helper: how many sockets are currently in a room. */
+  async roomSize(room: string): Promise<number> {
+    return this.server?.in(room).fetchSockets().then((sockets) => sockets.length) ?? 0;
+  }
+}

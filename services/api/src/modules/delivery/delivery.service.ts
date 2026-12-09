@@ -1,0 +1,383 @@
+import { Injectable } from "@nestjs/common";
+import { assertTransition, canTransition, type Role } from "@nego/domain";
+import { AppError } from "../../common/errors";
+import { RealtimeGateway } from "../../common/realtime.gateway";
+import { Db } from "../../db/db.service";
+import { LedgerService } from "../ledger/ledger.service";
+import { OrdersService } from "../orders/orders.service";
+
+interface JobRow {
+  id: string;
+  order_id: string;
+  status: string;
+  rider_id: string | null;
+  payout_paise: number;
+  distance_m: number;
+  accepted_at: Date | null;
+  picked_up_at: Date | null;
+  delivered_at: Date | null;
+}
+
+const ACTIVE_JOB_STATUSES = [
+  "HEADING_TO_SHOP",
+  "ARRIVED_AT_SHOP",
+  "PICKED_UP",
+  "HEADING_TO_CUSTOMER",
+  "ARRIVED_AT_CUSTOMER",
+] as const;
+
+@Injectable()
+export class DeliveryService {
+  constructor(
+    private readonly db: Db,
+    private readonly orders: OrdersService,
+    private readonly ledger: LedgerService,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  async setAvailability(riderId: string, isOnline: boolean) {
+    const updated = await this.db.one(
+      `UPDATE rider_profiles SET is_online = $2 WHERE user_id = $1 RETURNING user_id, is_online`,
+      [riderId, isOnline],
+    );
+    if (!updated) throw AppError.notFound("rider_profile_missing", "Rider profile not found");
+    return updated;
+  }
+
+  async availableJobs(riderId: string) {
+    const rows = await this.db.query(
+      `SELECT j.id, j.payout_paise, j.distance_m, j.status, j.created_at,
+              o.id AS order_id, o.code, o.total_paise, o.items_total_paise,
+              s.name AS shop_name, s.area AS shop_area, s.lat AS shop_lat, s.lng AS shop_lng,
+              a.area AS drop_area, a.lat AS drop_lat, a.lng AS drop_lng,
+              (SELECT count(*)::int FROM order_items oi WHERE oi.order_id = o.id) AS item_count
+         FROM delivery_jobs j
+         JOIN orders o ON o.id = j.order_id
+         JOIN shops s ON s.id = o.shop_id
+         LEFT JOIN addresses a ON a.id = o.address_id
+        WHERE j.status = 'OFFERED'
+          AND j.rider_id IS NULL
+          AND o.status IN ('CONFIRMED','SHOP_ACCEPTED','PREPARING','READY_FOR_PICKUP')
+        ORDER BY j.payout_paise DESC, j.created_at ASC
+        LIMIT 30`,
+      [],
+    );
+    const mine = await this.db.query(
+      `SELECT j.id, j.status, j.payout_paise, j.distance_m, o.id AS order_id, o.code, o.status AS order_status,
+              s.name AS shop_name, a.area AS drop_area
+         FROM delivery_jobs j
+         JOIN orders o ON o.id = j.order_id
+         JOIN shops s ON s.id = o.shop_id
+         LEFT JOIN addresses a ON a.id = o.address_id
+        WHERE j.rider_id = $1 AND j.status = ANY($2::text[])
+        ORDER BY j.created_at DESC`,
+      [riderId, [...ACTIVE_JOB_STATUSES]],
+    );
+    return { available: rows, active: mine };
+  }
+
+  async acceptJob(jobId: string, riderId: string) {
+    const outcome = await this.db.tx(async (client) => {
+      const rider = await client.query<{ is_online: boolean }>(
+        "SELECT is_online FROM rider_profiles WHERE user_id = $1 FOR UPDATE",
+        [riderId],
+      );
+      if (rider.rowCount === 0) {
+        throw AppError.forbidden("rider_profile_missing", "Complete rider onboarding first");
+      }
+      const active = await client.query(
+        "SELECT 1 FROM delivery_jobs WHERE rider_id = $1 AND status = ANY($2::text[])",
+        [riderId, [...ACTIVE_JOB_STATUSES]],
+      );
+      if (active.rowCount && active.rowCount > 0) {
+        throw AppError.conflict(
+          "active_job_exists",
+          "Finish your current delivery before accepting another",
+        );
+      }
+
+      const job = await client.query<JobRow>(
+        `UPDATE delivery_jobs
+            SET status = 'HEADING_TO_SHOP', rider_id = $2, accepted_at = now(), updated_at = now()
+          WHERE id = $1 AND status = 'OFFERED' AND rider_id IS NULL
+          RETURNING *`,
+        [jobId, riderId],
+      );
+      if (job.rowCount === 0) {
+        throw AppError.conflict("job_unavailable", "This job was already taken");
+      }
+      const accepted = job.rows[0]!;
+
+      const order = await client.query<{ id: string; customer_id: string; shop_id: string; status: string }>(
+        "SELECT id, customer_id, shop_id, status FROM orders WHERE id = $1 FOR UPDATE",
+        [accepted.order_id],
+      );
+      const row = order.rows[0]!;
+      if (canTransition("order", row.status, "RIDER_ASSIGNED")) {
+        await client.query("UPDATE orders SET status = 'RIDER_ASSIGNED' WHERE id = $1", [row.id]);
+        await client.query(
+          `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+           VALUES ($1,$2,'RIDER_ASSIGNED',$3,'SYSTEM')`,
+          [row.id, row.status, riderId],
+        );
+      }
+      return { job: accepted, order: row };
+    });
+
+    this.realtime.emitToCustomer(outcome.order.customer_id, "rider.job.accepted", {
+      orderId: outcome.order.id,
+      jobId: outcome.job.id,
+      status: "HEADING_TO_SHOP",
+    });
+    this.realtime.emitToShop(outcome.order.shop_id, "rider.job.accepted", {
+      orderId: outcome.order.id,
+      jobId: outcome.job.id,
+    });
+    return { job: outcome.job, orderId: outcome.order.id };
+  }
+
+  async arriveAtShop(jobId: string, riderId: string) {
+    const job = await this.assertOwnedJob(jobId, riderId);
+    if (!canTransition("delivery", job.status, "ARRIVED_AT_SHOP")) {
+      throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
+    }
+    await this.db.query(
+      "UPDATE delivery_jobs SET status = 'ARRIVED_AT_SHOP' WHERE id = $1",
+      [jobId],
+    );
+    return this.jobDetail(jobId);
+  }
+
+  async pickup(jobId: string, riderId: string, otp: string) {
+    const job = await this.assertOwnedJob(jobId, riderId);
+    if (!["ACCEPTED", "HEADING_TO_SHOP", "ARRIVED_AT_SHOP"].includes(job.status)) {
+      throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
+    }
+    const valid = await this.orders.verifyPickupCode(job.order_id, otp);
+    if (!valid) throw AppError.badRequest("pickup_otp_invalid", "Pickup code does not match");
+
+    const order = await this.db.tx(async (client) => {
+      const orderResult = await client.query<{
+        id: string;
+        customer_id: string;
+        shop_id: string;
+        status: string;
+      }>("SELECT id, customer_id, shop_id, status FROM orders WHERE id = $1 FOR UPDATE", [
+        job.order_id,
+      ]);
+      const row = orderResult.rows[0];
+      if (!row) throw AppError.notFound("order_not_found", "Order not found");
+
+      // The rider may reach the shop before the merchant marks the order ready.
+      // In that case the system tightly chains READY_FOR_PICKUP -> RIDER_ASSIGNED
+      // -> PICKED_UP so the recorded timeline still follows the state machine.
+      if (row.status === "READY_FOR_PICKUP") {
+        assertTransition("order", row.status, "RIDER_ASSIGNED", "SYSTEM");
+        await client.query("UPDATE orders SET status = 'RIDER_ASSIGNED' WHERE id = $1", [row.id]);
+        await client.query(
+          `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+           VALUES ($1,'READY_FOR_PICKUP','RIDER_ASSIGNED','SYSTEM')`,
+          [row.id],
+        );
+      } else if (row.status !== "RIDER_ASSIGNED") {
+        throw AppError.conflict(
+          "order_not_ready",
+          `The shop has not released this order yet (${row.status.toLowerCase()})`,
+        );
+      }
+
+      assertTransition("order", "RIDER_ASSIGNED", "PICKED_UP", "RIDER");
+      await client.query(
+        "UPDATE delivery_jobs SET status = 'PICKED_UP', picked_up_at = now() WHERE id = $1",
+        [jobId],
+      );
+      await client.query("UPDATE orders SET status = 'PICKED_UP' WHERE id = $1", [row.id]);
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+         VALUES ($1,'RIDER_ASSIGNED','PICKED_UP',$2,'RIDER')`,
+        [row.id, riderId],
+      );
+      return { ...row, status: "PICKED_UP" };
+    });
+
+    this.realtime.emitToCustomer(order.customer_id, "order.picked_up", {
+      orderId: order.id,
+      status: "PICKED_UP",
+    });
+    this.realtime.emitToShop(order.shop_id, "order.picked_up", { orderId: order.id });
+    return this.jobDetail(jobId);
+  }
+
+  /** Rider leaves the shop: PICKED_UP -> OUT_FOR_DELIVERY. */
+  async startDelivery(jobId: string, riderId: string) {
+    const job = await this.assertOwnedJob(jobId, riderId);
+    if (job.status !== "PICKED_UP") {
+      throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
+    }
+
+    const order = await this.db.tx(async (client) => {
+      const orderResult = await client.query<{
+        id: string;
+        customer_id: string;
+        shop_id: string;
+      }>(
+        `UPDATE orders SET status = 'OUT_FOR_DELIVERY', updated_at = now()
+          WHERE id = $1 AND status = 'PICKED_UP' RETURNING id, customer_id, shop_id`,
+        [job.order_id],
+      );
+      const row = orderResult.rows[0];
+      if (!row) throw AppError.conflict("invalid_order_state", "Order is not picked up");
+      assertTransition("order", "PICKED_UP", "OUT_FOR_DELIVERY", "RIDER");
+      assertTransition("delivery", "PICKED_UP", "HEADING_TO_CUSTOMER", "RIDER");
+      await client.query(
+        "UPDATE delivery_jobs SET status = 'HEADING_TO_CUSTOMER' WHERE id = $1",
+        [jobId],
+      );
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+         VALUES ($1,'PICKED_UP','OUT_FOR_DELIVERY',$2,'RIDER')`,
+        [row.id, riderId],
+      );
+      return row;
+    });
+
+    this.realtime.emitToCustomer(order.customer_id, "order.out_for_delivery", {
+      orderId: order.id,
+      status: "OUT_FOR_DELIVERY",
+    });
+    return this.jobDetail(jobId);
+  }
+
+  async deliver(jobId: string, riderId: string, otp: string) {
+    const job = await this.assertOwnedJob(jobId, riderId);
+    if (!["HEADING_TO_CUSTOMER", "ARRIVED_AT_CUSTOMER"].includes(job.status)) {
+      throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
+    }
+    const valid = await this.orders.verifyDeliveryCode(job.order_id, otp);
+    if (!valid) throw AppError.badRequest("delivery_otp_invalid", "Delivery code does not match");
+
+    const order = await this.db.tx(async (client) => {
+      const orderResult = await client.query<{
+        id: string;
+        customer_id: string;
+        shop_id: string;
+      }>(
+        `UPDATE orders SET status = 'DELIVERED', delivered_at = now(), updated_at = now()
+          WHERE id = $1 AND status = 'OUT_FOR_DELIVERY' RETURNING id, customer_id, shop_id`,
+        [job.order_id],
+      );
+      const row = orderResult.rows[0];
+      if (!row) throw AppError.conflict("invalid_order_state", "Order is not out for delivery");
+
+      assertTransition("order", "OUT_FOR_DELIVERY", "DELIVERED", "RIDER");
+      if (job.status === "HEADING_TO_CUSTOMER") {
+        assertTransition("delivery", "HEADING_TO_CUSTOMER", "ARRIVED_AT_CUSTOMER", "RIDER");
+      }
+      assertTransition("delivery", "ARRIVED_AT_CUSTOMER", "DELIVERED", "RIDER");
+
+      await client.query(
+        `UPDATE delivery_jobs SET status = 'DELIVERED', delivered_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [jobId],
+      );
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
+         VALUES ($1,'OUT_FOR_DELIVERY','DELIVERED',$2,'RIDER')`,
+        [row.id, riderId],
+      );
+      return row;
+    });
+
+    this.realtime.emitToCustomer(order.customer_id, "order.delivered", {
+      orderId: order.id,
+      status: "DELIVERED",
+    });
+    this.realtime.emitToShop(order.shop_id, "order.delivered", { orderId: order.id });
+
+    await this.orders.completeDelivered(order.id);
+    return this.jobDetail(jobId);
+  }
+
+  async updateLocation(riderId: string, lat: number, lng: number) {
+    await this.db.query(
+      `UPDATE rider_profiles
+          SET current_lat = $2, current_lng = $3, last_location_at = now()
+        WHERE user_id = $1`,
+      [riderId, lat, lng],
+    );
+    const active = await this.db.one<{ order_id: string; customer_id: string; job_id: string; status: string }>(
+      `SELECT j.id AS job_id, j.order_id, o.customer_id, j.status
+         FROM delivery_jobs j JOIN orders o ON o.id = j.order_id
+        WHERE j.rider_id = $1 AND j.status = ANY($2::text[])
+        ORDER BY j.created_at DESC LIMIT 1`,
+      [riderId, ["PICKED_UP", "HEADING_TO_CUSTOMER", "ARRIVED_AT_CUSTOMER"]],
+    );
+    if (active) {
+      this.realtime.emitToCustomer(active.customer_id, "rider.location.updated", {
+        orderId: active.order_id,
+        jobId: active.job_id,
+        lat,
+        lng,
+      });
+    }
+    return { ok: true, tracking: Boolean(active) };
+  }
+
+  async earnings(riderId: string) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const weekStart = new Date(today.getTime() - 6 * 86_400_000);
+    const [all, todayRows, weekRows] = await Promise.all([
+      this.ledger.riderEarnings(riderId),
+      this.ledger.riderEarnings(riderId, today.toISOString()),
+      this.ledger.riderEarnings(riderId, weekStart.toISOString()),
+    ]);
+    return {
+      lifetimePaise: all.totalPaise,
+      jobs: all.jobCount,
+      todayPaise: todayRows.totalPaise,
+      todayJobs: todayRows.jobCount,
+      weekPaise: weekRows.totalPaise,
+      weekJobs: weekRows.jobCount,
+      recent: all.entries.slice(0, 20),
+    };
+  }
+
+  async jobDetail(jobId: string) {
+    const job = await this.db.one(
+      `SELECT j.*, o.code AS order_code, o.status AS order_status, o.total_paise,
+              s.name AS shop_name, s.address_line AS shop_address, s.area AS shop_area,
+              a.line1 AS drop_line, a.area AS drop_area, a.lat AS drop_lat, a.lng AS drop_lng
+         FROM delivery_jobs j
+         JOIN orders o ON o.id = j.order_id
+         JOIN shops s ON s.id = o.shop_id
+         LEFT JOIN addresses a ON a.id = o.address_id
+        WHERE j.id = $1`,
+      [jobId],
+    );
+    if (!job) throw AppError.notFound("job_not_found", "Delivery job not found");
+    return job;
+  }
+
+  private async assertOwnedJob(jobId: string, riderId: string): Promise<JobRow> {
+    const job = await this.db.one<JobRow>("SELECT * FROM delivery_jobs WHERE id = $1", [jobId]);
+    if (!job) throw AppError.notFound("job_not_found", "Delivery job not found");
+    if (job.rider_id !== riderId) {
+      throw AppError.forbidden("job_not_yours", "This delivery is assigned to another rider");
+    }
+    return job;
+  }
+
+  /** Used by the admin dashboard. */
+  async activeJobCount(): Promise<number> {
+    const row = await this.db.one<{ count: string }>(
+      "SELECT count(*)::text AS count FROM delivery_jobs WHERE status = ANY($1::text[])",
+      [[...ACTIVE_JOB_STATUSES]],
+    );
+    return Number(row?.count ?? 0);
+  }
+
+  roleFor(): Role {
+    return "RIDER";
+  }
+}

@@ -1,0 +1,45 @@
+import { Injectable } from "@nestjs/common";
+
+function num(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`invalid number for ${name}: ${raw}`);
+  return value;
+}
+
+function bool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  return raw === "1" || raw.toLowerCase() === "true";
+}
+
+@Injectable()
+export class AppConfig {
+  readonly nodeEnv = process.env.NODE_ENV ?? "development";
+  readonly port = num("PORT", 3000);
+  readonly databaseUrl =
+    process.env.DATABASE_URL ?? "postgresql://nego:nego@localhost:5433/nego";
+  readonly redisUrl = process.env.REDIS_URL ?? "";
+  readonly jwtSecret = process.env.JWT_SECRET ?? "dev-only-change-me";
+  readonly accessTtlSeconds = num("JWT_ACCESS_TTL_MINUTES", 15) * 60;
+  readonly refreshTtlDays = num("JWT_REFRESH_TTL_DAYS", 30);
+  readonly otpDevMode = bool("OTP_DEV_MODE", true);
+  readonly otpDevCode = process.env.OTP_DEV_CODE ?? "123456";
+  readonly otpTtlSeconds = num("OTP_TTL_SECONDS", 300);
+  readonly otpMaxAttempts = num("OTP_MAX_ATTEMPTS", 5);
+  readonly isTest = this.nodeEnv === "test";
+
+  // Marketplace defaults; can be overridden at runtime by platform_config.
+  readonly shopDiscoveryRadiusM = num("SHOP_DISCOVERY_RADIUS_M", 1000);
+  readonly biddingWindowSeconds = num("BIDDING_WINDOW_SECONDS", 120);
+  readonly offerValiditySeconds = num("OFFER_VALIDITY_SECONDS", 120);
+  readonly platformFeePaise = num("PLATFORM_FEE_PAISE", 300);
+  readonly commissionBps = num("COMMISSION_BPS", 600);
+  readonly taxBps = num("TAX_BPS", 500);
+  readonly maxOpenRequests = num("MAX_OPEN_REQUESTS", 3);
+  readonly maxQuantityPerItem = num("MAX_QUANTITY_PER_ITEM", 20);
+  readonly requestCooldownSeconds = num("REQUEST_COOLDOWN_SECONDS", 10);
+  readonly riderPayoutBasePaise = num("RIDER_PAYOUT_BASE_PAISE", 2000);
+  readonly riderPayoutPerKmPaise = num("RIDER_PAYOUT_PER_KM_PAISE", 500);
+}

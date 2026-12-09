@@ -1,0 +1,376 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { clockTime, rupees, statusLabel, timeAgo } from "../lib/format";
+import { useSocketEvent } from "../lib/socket";
+import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
+
+interface OrderSummary {
+  id: string;
+  code: string;
+  shopName?: string;
+  status: string;
+  mode: string;
+  shopId: string;
+  totals: { totalPaise: number; itemsTotalPaise: number; deliveryFeePaise: number };
+  payment: { method: string; status: string };
+  placedAt: string;
+}
+
+export function OrdersList() {
+  const { token, ready } = useAuth();
+  const [orders, setOrders] = useState<OrderSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!token) return;
+    api<OrderSummary[]>("/orders", { token })
+      .then(setOrders)
+      .catch((cause: Error) => setError(cause.message));
+  }, [token]);
+
+  useEffect(load, [load]);
+  useSocketEvent(token, "order.updated", load);
+  useSocketEvent(token, "order.confirmed", load);
+
+  if (ready && !token) {
+    return <Empty glyph="🔐" title="Sign in to see your orders" hint="Your basket and history live with your number." />;
+  }
+
+  return (
+    <div className="page">
+      <div className="section-head">
+        <h2>Orders</h2>
+        <Link className="link-quiet" to="/bids">
+          Price requests →
+        </Link>
+      </div>
+      {error ? <Empty glyph="⚠️" title="Could not load orders" hint={error} /> : null}
+      {!orders && !error ? <Skeleton height={96} /> : null}
+      {orders && orders.length === 0 ? (
+        <Empty glyph="📦" title="No orders yet" hint="Start with a nearby shop or name your price." />
+      ) : null}
+      {orders?.map((order) => (
+        <Link className="list-card" key={order.id} to={`/orders/${order.id}`}>
+          <div className="list-head">
+            <div>
+              <h4>
+                {order.code}
+                {order.shopName ? ` · ${order.shopName}` : ""}
+              </h4>
+              <p>
+                {timeAgo(order.placedAt)} · {order.mode} · {order.payment.method}
+              </p>
+            </div>
+            <div style={{ textAlign: "right", display: "grid", gap: 6 }}>
+              <StatusBadge status={order.status} label={statusLabel(order.status)} />
+              <strong>{rupees(order.totals.totalPaise)}</strong>
+            </div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+interface OrderDetail {
+  id: string;
+  code: string;
+  status: string;
+  mode: string;
+  shopId: string;
+  totals: {
+    itemsTotalPaise: number;
+    deliveryFeePaise: number;
+    platformFeePaise: number;
+    taxPaise: number;
+    totalPaise: number;
+  };
+  payment: { method: string; status: string };
+  placedAt: string;
+  shop: { id: string; name: string; area: string; lat: number; lng: number; phone: string | null } | null;
+  address: { line1: string; area: string; city: string; lat: number; lng: number } | null;
+  items: {
+    name_snapshot: string;
+    quantity: number;
+    unit_price_paise: number;
+    line_total_paise: number;
+  }[];
+  timeline: { from_status: string | null; to_status: string; actor_role: string; created_at: string }[];
+  delivery: { id: string; status: string; rider_id: string | null; payout_paise: number } | null;
+  codeAccess: { pickup: boolean; delivery: boolean };
+}
+
+interface Tracking {
+  rider: { display_name: string; vehicle_type: string; rating: number; lat: number | null; lng: number | null } | null;
+  trackingAvailable: boolean;
+}
+
+const FLOW = [
+  "CONFIRMED",
+  "SHOP_ACCEPTED",
+  "PREPARING",
+  "READY_FOR_PICKUP",
+  "RIDER_ASSIGNED",
+  "PICKED_UP",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "COMPLETED",
+];
+
+export function OrderDetailPage() {
+  const { id = "" } = useParams();
+  const { token } = useAuth();
+  const navigate = useNavigate();
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [tracking, setTracking] = useState<Tracking | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState<{ kind: string; code: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (!token) return;
+    api<OrderDetail>(`/orders/${id}`, { token })
+      .then(setOrder)
+      .catch((cause: Error) => setError(cause.message));
+    api<Tracking>(`/orders/${id}/tracking`, { token })
+      .then(setTracking)
+      .catch(() => undefined);
+  }, [id, token]);
+
+  useEffect(load, [load]);
+  useSocketEvent(token, "order.updated", load);
+  useSocketEvent(token, "order.picked_up", load);
+  useSocketEvent(token, "order.out_for_delivery", load);
+  useSocketEvent(token, "order.delivered", load);
+  useSocketEvent(token, "rider.job.accepted", load);
+  useSocketEvent(token, "rider.location.updated", (payload: { lat: number; lng: number }) => {
+    setTracking((current) =>
+      current?.rider
+        ? { ...current, rider: { ...current.rider, lat: payload.lat, lng: payload.lng }, trackingAvailable: true }
+        : current,
+    );
+  });
+
+  async function reveal(kind: "delivery") {
+    if (!token) return;
+    setBusy(true);
+    try {
+      const response = await api<{ code: string }>(`/order-codes/${id}/${kind}/reveal`, {
+        method: "POST",
+        token,
+      });
+      setCode({ kind, code: response.code });
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!token) return;
+    setBusy(true);
+    try {
+      await api(`/orders/${id}/cancel`, {
+        method: "POST",
+        token,
+        body: { reason: "Changed my mind" },
+      });
+      setToast("Cancellation requested");
+      load();
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pay() {
+    if (!token) return;
+    setBusy(true);
+    try {
+      await api(`/orders/${id}/pay`, { method: "POST", token });
+      setToast("Payment confirmed (demo gateway)");
+      load();
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeIndex = useMemo(() => {
+    if (!order) return -1;
+    const index = FLOW.indexOf(order.status);
+    if (index >= 0) return index;
+    if (order.status === "CANCELLED" || order.status === "CANCELLATION_REQUESTED") return -1;
+    return 0;
+  }, [order]);
+
+  if (error) return <Empty glyph="⚠️" title="Order unavailable" hint={error} />;
+  if (!order) return <div className="page"><Skeleton height={160} /></div>;
+
+  const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
+  const rider = tracking?.rider;
+
+  return (
+    <div className="page">
+      <div className="row">
+        <button className="btn ghost sm" onClick={() => navigate("/orders")}>
+          ← Orders
+        </button>
+        <div className="spacer" />
+        <span className="mono small muted">{order.code}</span>
+      </div>
+
+      <section className="panel stack">
+        <div className="row wrap">
+          <div style={{ flex: 1 }}>
+            <h2>{order.shop?.name ?? "Order"}</h2>
+            <p className="small muted">
+              {order.shop?.area} · placed {clockTime(order.placedAt)}
+            </p>
+          </div>
+          <StatusBadge status={order.status} label={statusLabel(order.status)} />
+        </div>
+
+        <div className="map-stub">
+          <div
+            className="map-pin"
+            style={{ left: "38%", top: "52%" }}
+          >
+            🏪 {order.shop?.name?.split(" ")[0] ?? "Shop"}
+          </div>
+          <div className="map-pin rider" style={{ left: "66%", top: rider?.lat ? "38%" : "62%" }}>
+            🛵{" "}
+            {rider?.lat != null && rider?.lng != null
+              ? `${rider.lat.toFixed(4)}, ${rider.lng.toFixed(4)}`
+              : "rider en route"}
+          </div>
+          <div style={{ position: "absolute", left: 12, bottom: 10 }} className="hint">
+            Live rider position after pickup
+          </div>
+        </div>
+
+        {order.status === "COMPLETED" || order.status === "DELIVERED" ? null : (
+          <div className="timeline">
+            {FLOW.slice(0, 9).map((status, index) => (
+              <div
+                key={status}
+                className={`tl-step ${index < activeIndex ? "done" : ""} ${index === activeIndex ? "current" : ""}`}
+              >
+                <div className="tl-rail">
+                  <div className="tl-dot" />
+                  {index < 8 ? <div className="tl-line" /> : null}
+                </div>
+                <div className="tl-body">
+                  <strong>{statusLabel(status)}</strong>
+                  {order.timeline.find((event) => event.to_status === status) ? (
+                    <p>{clockTime(order.timeline.find((event) => event.to_status === status)!.created_at)}</p>
+                  ) : (
+                    <p className="muted">pending</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {order.status === "CANCELLED" ? (
+          <div className="code-card" style={{ borderColor: "var(--danger)", background: "var(--danger-soft)" }}>
+            <p>This order was cancelled. Any payment is refunded to source.</p>
+          </div>
+        ) : null}
+      </section>
+
+      {rider ? (
+        <section className="panel stack">
+          <h2 style={{ fontSize: 17 }}>Your rider</h2>
+          <div className="row">
+            <div className="shop-avatar">🛵</div>
+            <div>
+              <strong>{rider.display_name}</strong>
+              <p className="small muted">
+                {rider.vehicle_type} · ★ {Number(rider.rating).toFixed(1)}
+              </p>
+            </div>
+            <div className="spacer" />
+            <span className="badge accent">{tracking?.trackingAvailable ? "On the way" : "Assigned"}</span>
+          </div>
+        </section>
+      ) : null}
+
+      {order.codeAccess.delivery && ["PICKED_UP", "OUT_FOR_DELIVERY"].includes(order.status) ? (
+        <section className="panel stack">
+          <h2 style={{ fontSize: 17 }}>Delivery code</h2>
+          <p className="small muted">Share this with the rider at your door. It rotates each time you open it.</p>
+          {code ? (
+            <div className="code-card">
+              <div className="code">{code.code}</div>
+              <p>Read it out, then the rider closes the order.</p>
+            </div>
+          ) : (
+            <button className="btn" disabled={busy} onClick={() => reveal("delivery")}>
+              {busy ? "Fetching…" : "Show delivery code"}
+            </button>
+          )}
+        </section>
+      ) : null}
+
+      <section className="panel stack">
+        <h2 style={{ fontSize: 17 }}>Bill</h2>
+        {order.items.map((item, index) => (
+          <div className="summary-row" key={`${item.name_snapshot}-${index}`}>
+            <span>
+              {item.quantity} × {item.name_snapshot}
+            </span>
+            <span>{rupees(item.line_total_paise)}</span>
+          </div>
+        ))}
+        <div className="divider" />
+        <div className="summary-row">
+          <span>Delivery</span>
+          <span>{rupees(order.totals.deliveryFeePaise)}</span>
+        </div>
+        <div className="summary-row">
+          <span>Platform fee</span>
+          <span>{rupees(order.totals.platformFeePaise)}</span>
+        </div>
+        <div className="summary-row">
+          <span>Taxes</span>
+          <span>{rupees(order.totals.taxPaise)}</span>
+        </div>
+        <div className="summary-row total">
+          <span>Total</span>
+          <span>{rupees(order.totals.totalPaise)}</span>
+        </div>
+        <p className="hint">
+          {order.payment.method === "COD" ? "Cash on delivery" : "UPI"} · {order.payment.status.replaceAll("_", " ").toLowerCase()}
+        </p>
+      </section>
+
+      {order.status === "AWAITING_PAYMENT" ? (
+        <section className="panel stack" style={{ borderColor: "var(--accent)" }}>
+          <h2 style={{ fontSize: 17 }}>Payment pending</h2>
+          <p className="small muted">
+            UPI is stubbed in this build. Confirming here simulates a successful gateway callback and
+            releases the order to the shop.
+          </p>
+          <button className="btn accent" disabled={busy} onClick={pay}>
+            {busy ? "Confirming…" : "Confirm UPI payment (demo)"}
+          </button>
+        </section>
+      ) : null}
+
+      {canCancel ? (
+        <button className="btn danger" disabled={busy} onClick={cancel} style={{ justifySelf: "start" }}>
+          Cancel order
+        </button>
+      ) : null}
+      <Toast message={toast} />
+    </div>
+  );
+}

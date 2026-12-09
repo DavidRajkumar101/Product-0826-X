@@ -1,0 +1,606 @@
+/**
+ * End-to-end verification against a real PostgreSQL database.
+ *
+ * Runs migrations, seeds if empty, boots the compiled API on a private port,
+ * then exercises the full marketplace: OTP auth -> discovery -> bid -> offer ->
+ * selection -> checkout -> fulfilment -> delivery -> settlement, plus the
+ * fixed-price path, idempotent replay, authorisation boundaries and stock
+ * release. Exits non-zero on the first failed expectation.
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { Client } from "pg";
+import { io } from "socket.io-client";
+
+const PORT = Number(process.env.VERIFY_PORT ?? 3111);
+const HTTP = `http://127.0.0.1:${PORT}`;
+const BASE = `${HTTP}/api/v1`;
+
+/**
+ * Verification runs against its own database so a demo/dev database is never
+ * truncated. The suite is destructive by design: every run starts from a
+ * freshly seeded state.
+ */
+const SOURCE_URL = process.env.DATABASE_URL ?? "postgresql://nego:nego@localhost:5433/nego";
+const verifyUrl = new URL(SOURCE_URL);
+verifyUrl.pathname = "/nego_verify";
+const DATABASE_URL = verifyUrl.toString();
+
+/**
+ * earthdistance is not a trusted extension, so only a superuser can create it.
+ * The suite therefore prepares the extensions through an admin connection.
+ * Override with VERIFY_ADMIN_URL when the superuser is not "postgres".
+ */
+const ADMIN_URL = (() => {
+  if (process.env.VERIFY_ADMIN_URL) return process.env.VERIFY_ADMIN_URL;
+  const url = new URL(SOURCE_URL);
+  url.username = "postgres";
+  url.password = "";
+  url.pathname = "/postgres";
+  return url.toString();
+})();
+
+async function ensureVerifyDatabase() {
+  const admin = new Client({ connectionString: ADMIN_URL });
+  await admin.connect();
+  try {
+    const exists = await admin.query("SELECT 1 FROM pg_database WHERE datname = 'nego_verify'");
+    if (exists.rowCount === 0) {
+      await admin.query("CREATE DATABASE nego_verify OWNER nego");
+    }
+  } finally {
+    await admin.end();
+  }
+
+  const target = new URL(ADMIN_URL);
+  target.pathname = "/nego_verify";
+  const extensions = new Client({ connectionString: target.toString() });
+  await extensions.connect();
+  try {
+    for (const extension of ["cube", "earthdistance", "pgcrypto"]) {
+      await extensions.query(`CREATE EXTENSION IF NOT EXISTS "${extension}"`);
+    }
+  } finally {
+    await extensions.end();
+  }
+}
+
+const results = [];
+let failures = 0;
+
+function check(name, condition, detail) {
+  if (condition) {
+    results.push(`  PASS  ${name}`);
+    return;
+  }
+  failures += 1;
+  results.push(`  FAIL  ${name}`);
+  throw new Error(`${name}\n${JSON.stringify(detail, null, 2).slice(0, 3000)}`);
+}
+
+function section(title) {
+  results.push(`\n${title}`);
+}
+
+async function call(method, path, options = {}) {
+  const { token, body, headers = {} } = options;
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let parsed;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: response.status, body: parsed };
+}
+
+async function login(phone, role) {
+  const request = await call("POST", "/auth/otp/request", { body: { phone, role } });
+  check(`OTP requested for ${role}`, request.status === 201, request);
+  const verify = await call("POST", "/auth/otp/verify", {
+    body: { requestId: request.body.requestId, code: request.body.devCode },
+  });
+  check(`OTP verified for ${role}`, verify.status === 201, verify);
+  return { token: verify.body.accessToken, refreshToken: verify.body.refreshToken, user: verify.body.user };
+}
+
+let serverLog = "";
+let serverProcess;
+
+function dumpServerLog() {
+  if (!serverLog.trim()) return;
+  const tail = serverLog.split("\n").slice(-80).join("\n");
+  results.push("\nserver log (tail):\n" + tail);
+}
+
+function waitForEvent(socket, event, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      reject(new Error(`timed out waiting for socket event "${event}"`));
+    }, timeoutMs);
+    const handler = (payload) => {
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    socket.once(event, handler);
+  });
+}
+
+function runNode(args) {
+  const result = spawnSync(process.execPath, args, {
+    cwd: process.cwd(),
+    env: { ...process.env, DATABASE_URL },
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    throw new Error(`node ${args.join(" ")} failed:\n${result.stdout}\n${result.stderr}`);
+  }
+  return result.stdout;
+}
+
+async function waitForHealth(timeoutMs = 40_000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const response = await fetch(`${BASE}/health`);
+      if (response.ok) return;
+    } catch {
+      // not up yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  throw new Error("API did not become healthy in time");
+}
+
+async function main() {
+  section("setup");
+  await ensureVerifyDatabase();
+  runNode(["dist/scripts/migrate.js"]);
+  runNode(["dist/scripts/seed.js", "--reset"]);
+
+  const server = spawn(process.execPath, ["dist/main.js"], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      DATABASE_URL,
+      PORT: String(PORT),
+      NODE_ENV: "test",
+      OTP_DEV_MODE: "true",
+      OTP_DEV_CODE: "123456",
+      JWT_SECRET: "verify-secret",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  serverProcess = server;
+  server.stdout.on("data", (chunk) => {
+    serverLog += chunk.toString();
+  });
+  server.stderr.on("data", (chunk) => {
+    serverLog += chunk.toString();
+  });
+
+  const sockets = [];
+  try {
+    await waitForHealth();
+    results.push("  PASS  API healthy");
+
+    // ---------------------------------------------------------- accounts
+    section("auth");
+    const customer = await login("+919000000001", "CUSTOMER");
+    const merchantA = await login("+919000000011", "MERCHANT");
+    const merchantB = await login("+919000000013", "MERCHANT");
+    const rider = await login("+919000000021", "RIDER");
+    const admin = await login("+919000000000", "ADMIN");
+
+    const me = await call("GET", "/auth/me", { token: customer.token });
+    check("customer profile has an address", me.body.addresses?.length === 1, me.body);
+    const addressId = me.body.addresses[0].id;
+
+    const badOtp = await call("POST", "/auth/otp/request", { body: { phone: "+919000000001", role: "CUSTOMER" } });
+    const wrong = await call("POST", "/auth/otp/verify", {
+      body: { requestId: badOtp.body.requestId, code: "000000" },
+    });
+    check("wrong OTP rejected", wrong.status === 400 && wrong.body.error.code === "otp_invalid", wrong);
+
+    const roleMismatch = await call("POST", "/auth/otp/request", {
+      body: { phone: "+919000000001", role: "MERCHANT" },
+    });
+    check("role mismatch rejected", roleMismatch.status === 409, roleMismatch);
+
+    const customerOnMerchant = await call("GET", "/merchant/bids", { token: customer.token });
+    check("role guard blocks customer from merchant route", customerOnMerchant.status === 403, customerOnMerchant);
+
+    // ------------------------------------------------------- discovery
+    section("discovery");
+    const nearby = await call("GET", `/discovery/shops?lat=13.0418&lng=80.2341&radiusM=1000`);
+    check("nearby shops found", nearby.status === 200 && nearby.body.items.length >= 3, nearby);
+    check(
+      "1 km radius excludes the 7 km shop",
+      nearby.body.items.every((shop) => !shop.name.includes("Velachery")),
+      nearby.body.items.map((shop) => shop.name),
+    );
+    check(
+      "distances are ordered",
+      nearby.body.items.every((shop, index, all) => index === 0 || shop.distanceM >= all[index - 1].distanceM),
+      nearby.body.items.map((shop) => shop.distanceM),
+    );
+    check("distance kind is labelled straight_line", nearby.body.distanceKind === "straight_line", nearby.body);
+
+    const serviceability = await call("GET", "/discovery/serviceability?lat=13.0418&lng=80.2341");
+    check("location is serviceable", serviceability.body.serviceable === true, serviceability.body);
+
+    const farAway = await call("GET", "/discovery/serviceability?lat=12.9&lng=80.1");
+    check("far location is not serviceable", farAway.body.serviceable === false, farAway.body);
+
+    // --------------------------------------------------------- catalog
+    section("catalog");
+    const categories = await call("GET", "/catalog/categories");
+    check("categories returned", categories.status === 200 && categories.body.length >= 6, categories.body?.length);
+
+    const search = await call("GET", "/catalog/products?q=milk");
+    check("product search works", search.body.items.length >= 1, search.body);
+    const milk = search.body.items.find((product) => product.name.includes("Amul"));
+    check("milk product found", Boolean(milk), search.body.items.map((p) => p.name));
+
+    const eggsSearch = await call("GET", "/catalog/products?q=eggs");
+    const eggs = eggsSearch.body.items[0];
+    check("eggs product found", Boolean(eggs), eggsSearch.body.items.map((p) => p.name));
+
+    const balajiShop = (await call("GET", "/merchant/shops", { token: merchantA.token })).body[0];
+    check("merchant owns a shop", Boolean(balajiShop), balajiShop);
+
+    // ------------------------------------------------- bidding round trip
+    section("bidding");
+    const shopSocket = io(`${HTTP}/rt`, {
+      auth: { token: merchantA.token },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    sockets.push(shopSocket);
+    await new Promise((resolve, reject) => {
+      shopSocket.once("connect", resolve);
+      shopSocket.once("connect_error", reject);
+      setTimeout(() => reject(new Error("merchant socket did not connect")), 8000);
+    });
+    const requestEvent = waitForEvent(shopSocket, "bid.request.created");
+
+    const created = await call("POST", "/bids", {
+      token: customer.token,
+      headers: { "idempotency-key": "bid-create-1" },
+      body: {
+        mode: "BID",
+        addressId,
+        items: [
+          { productId: milk.id, quantity: 2, targetUnitPricePaise: 2800 },
+          { productId: eggs.id, quantity: 1, targetUnitPricePaise: 4200 },
+        ],
+      },
+    });
+    check("bid request created", created.status === 201 && created.body.id, created);
+    check("eligible shops notified", created.body.shops.length >= 2, created.body.shops);
+    const requestId = created.body.id;
+
+    const event = await requestEvent;
+    check("merchant received realtime bid.request.created", event.requestId === requestId, event);
+
+    const replay = await call("POST", "/bids", {
+      token: customer.token,
+      headers: { "idempotency-key": "bid-create-1" },
+      body: {
+        mode: "BID",
+        addressId,
+        items: [
+          { productId: milk.id, quantity: 2, targetUnitPricePaise: 2800 },
+          { productId: eggs.id, quantity: 1, targetUnitPricePaise: 4200 },
+        ],
+      },
+    });
+    check("duplicate create replays the same request", replay.body.id === requestId, replay.body);
+
+    const merchantBids = await call("GET", "/merchant/bids", { token: merchantA.token });
+    const inbox = merchantBids.body.find((bid) => bid.id === requestId);
+    check("request visible in merchant inbox", Boolean(inbox), merchantBids.body?.length);
+    check("merchant sees the request items", inbox.items.length === 2, inbox.items);
+
+    const milkLine = inbox.items.find((item) => item.product_id === milk.id);
+    const eggsLine = inbox.items.find((item) => item.product_id === eggs.id);
+
+    const offer = await call("POST", `/merchant/bids/${requestId}/offers`, {
+      token: merchantA.token,
+      body: {
+        lines: [
+          { requestItemId: milkLine.id, unitPricePaise: 2800 },
+          { requestItemId: eggsLine.id, unitPricePaise: 4200 },
+        ],
+        etaMinutes: 14,
+        note: "Fresh stock, packed now",
+      },
+    });
+    check("offer accepted at target price", offer.status === 201 && offer.body.status === "ACCEPTED_AT_TARGET", offer);
+
+    const inboxB = await call("GET", "/merchant/bids", { token: merchantB.token });
+    const inboxEntryB = inboxB.body.find((bid) => bid.id === requestId);
+    const milkLineB = inboxEntryB.items.find((item) => item.product_id === milk.id);
+    const eggsLineB = inboxEntryB.items.find((item) => item.product_id === eggs.id);
+    const offerB = await call("POST", `/merchant/bids/${requestId}/offers`, {
+      token: merchantB.token,
+      body: {
+        lines: [
+          { requestItemId: milkLineB.id, unitPricePaise: 2850 },
+          { requestItemId: eggsLineB.id, unitPricePaise: 4250 },
+        ],
+        etaMinutes: 20,
+      },
+    });
+    check(
+      "second shop can counter above target",
+      offerB.status === 201 && offerB.body.status === "COUNTERED",
+      offerB,
+    );
+
+    const offers = await call("GET", `/bids/${requestId}/offers`, { token: customer.token });
+    check("customer sees both offers", offers.body.items.length === 2, offers.body);
+    check(
+      "offers are ranked with descending scores",
+      offers.body.items[0].rank === 1 &&
+        offers.body.items[1].rank === 2 &&
+        offers.body.items[0].score >= offers.body.items[1].score,
+      offers.body.items.map((offer) => ({ rank: offer.rank, score: offer.score })),
+    );
+    check(
+      "ranking exposes its factors",
+      ["price", "distance", "rating", "eta"].every((key) => typeof offers.body.items[0].factors[key] === "number"),
+      offers.body.items[0].factors,
+    );
+
+    // Selection is by landed cost, which can differ from score order when a
+    // closer shop charges less delivery despite a higher item price.
+    const cheapest = [...offers.body.items].sort(
+      (a, b) => a.breakdown.totalPaise - b.breakdown.totalPaise,
+    )[0];
+    const selected = await call("POST", `/bids/${requestId}/select`, {
+      token: customer.token,
+      body: { offerId: cheapest.id },
+    });
+    check("offer selected", selected.status === 200 && selected.body.status === "SELECTED", selected);
+    const breakdown = selected.body.breakdown;
+    check(
+      "landed cost adds up",
+      breakdown.itemsTotalPaise + breakdown.deliveryFeePaise + breakdown.platformFeePaise + breakdown.taxPaise ===
+        breakdown.totalPaise,
+      breakdown,
+    );
+
+    // -------------------------------------------------------- checkout
+    section("orders");
+    const checkoutBody = { offerId: cheapest.id, addressId, paymentMethod: "COD" };
+    const checkout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-1" },
+      body: checkoutBody,
+    });
+    check("order created", checkout.status === 201 && checkout.body.code.startsWith("PKM-"), checkout);
+    const orderId = checkout.body.id;
+    check("order totals match the offer", checkout.body.totals.totalPaise === breakdown.totalPaise, checkout.body.totals);
+    check("delivery code issued to customer", /^\d{6}$/.test(checkout.body.deliveryCode), checkout.body.deliveryCode);
+
+    const checkoutReplay = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-1" },
+      body: checkoutBody,
+    });
+    check("duplicate checkout replays the first order", checkoutReplay.body.id === orderId, checkoutReplay.body);
+
+    const conflictingReplay = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-1" },
+      body: { ...checkoutBody, paymentMethod: "UPI" },
+    });
+    check("idempotency key reuse with a different body is rejected", conflictingReplay.status === 409, conflictingReplay);
+
+    // Fulfilment belongs to whichever shop won the bid, not necessarily the
+    // first merchant account.
+    const sellerToken = cheapest.shop.id === balajiShop.id ? merchantA.token : merchantB.token;
+
+    // fulfilment: shop side
+    for (const status of ["SHOP_ACCEPTED", "PREPARING", "READY_FOR_PICKUP"]) {
+      const advanced = await call("PATCH", `/merchant/orders/${orderId}/status`, {
+        token: sellerToken,
+        body: { status },
+      });
+      check(`merchant moved order to ${status}`, advanced.status === 200 && advanced.body.status === status, advanced.body);
+    }
+
+    const illegal = await call("PATCH", `/merchant/orders/${orderId}/status`, {
+      token: sellerToken,
+      body: { status: "DELIVERED" },
+    });
+    check("merchant cannot skip to DELIVERED", illegal.status === 400 || illegal.status === 409, illegal);
+
+    const pickupCode = await call("POST", `/order-codes/${orderId}/pickup/reveal`, { token: sellerToken });
+    check("shop can reveal a pickup code", /^\d{6}$/.test(pickupCode.body.code), pickupCode.body);
+
+    const customerPickup = await call("POST", `/order-codes/${orderId}/pickup/reveal`, { token: customer.token });
+    check("customer cannot reveal the pickup code", customerPickup.status === 403, customerPickup);
+
+    // delivery: rider side
+    await call("PATCH", "/riders/availability", { token: rider.token, body: { isOnline: true } });
+    const jobs = await call("GET", "/delivery/jobs", { token: rider.token });
+    const job = jobs.body.available.find((entry) => entry.order_id === orderId);
+    check("job offered to riders", Boolean(job), jobs.body.available);
+
+    const accepted = await call("POST", `/delivery/jobs/${job.id}/accept`, { token: rider.token });
+    check("rider accepted the job", accepted.status === 200, accepted);
+
+    const doubleAccept = await call("POST", `/delivery/jobs/${job.id}/accept`, { token: rider.token });
+    check("second accept is refused", doubleAccept.status === 409, doubleAccept);
+
+    const wrongPickup = await call("POST", `/delivery/jobs/${job.id}/pickup`, {
+      token: rider.token,
+      body: { otp: "999999" },
+    });
+    check("wrong pickup OTP refused", wrongPickup.status === 400, wrongPickup);
+
+    const picked = await call("POST", `/delivery/jobs/${job.id}/pickup`, {
+      token: rider.token,
+      body: { otp: pickupCode.body.code },
+    });
+    check("pickup recorded with correct OTP", picked.status === 200, picked);
+
+    const started = await call("POST", `/delivery/jobs/${job.id}/start`, { token: rider.token });
+    check("rider starts the delivery", started.status === 200 && started.body.status === "HEADING_TO_CUSTOMER", started);
+
+    const deliveryCode = await call("POST", `/order-codes/${orderId}/delivery/reveal`, { token: customer.token });
+    check("customer can reveal the delivery code", /^\d{6}$/.test(deliveryCode.body.code), deliveryCode.body);
+
+    await call("POST", "/riders/location", { token: rider.token, body: { lat: 13.0418, lng: 80.2341 } });
+    const tracking = await call("GET", `/orders/${orderId}/tracking`, { token: customer.token });
+    check("tracking shows rider position after pickup", tracking.body.rider?.lat === 13.0418, tracking.body.rider);
+
+    const delivered = await call("POST", `/delivery/jobs/${job.id}/deliver`, {
+      token: rider.token,
+      body: { otp: deliveryCode.body.code },
+    });
+    check("delivery confirmed", delivered.status === 200, delivered);
+
+    const finalOrder = await call("GET", `/orders/${orderId}`, { token: customer.token });
+    check("order completed after delivery", finalOrder.body.status === "COMPLETED", finalOrder.body.status);
+    check("COD marked paid", finalOrder.body.payment.status === "PAID", finalOrder.body.payment);
+    check(
+      "timeline records the full lifecycle",
+      ["CONFIRMED", "READY_FOR_PICKUP", "PICKED_UP", "DELIVERED", "COMPLETED"].every((status) =>
+        finalOrder.body.timeline.some((event) => event.to_status === status),
+      ),
+      finalOrder.body.timeline.map((event) => event.to_status),
+    );
+
+    // --------------------------------------------------------- ledger
+    section("settlement");
+    const ledger = await call("GET", `/admin/ledger/${orderId}`, { token: admin.token });
+    check("three ledger entries posted", ledger.body.length === 3, ledger.body);
+    const ledgerTotal = ledger.body.reduce((sum, entry) => sum + entry.amount_paise, 0);
+    check("ledger balances against the order total", ledgerTotal === finalOrder.body.totals.totalPaise, {
+      ledgerTotal,
+      orderTotal: finalOrder.body.totals.totalPaise,
+    });
+    check(
+      "shop, rider and platform are all credited",
+      ["SHOP", "RIDER", "PLATFORM"].every((account) => ledger.body.some((entry) => entry.account === account)),
+      ledger.body.map((entry) => entry.account),
+    );
+
+    const earnings = await call("GET", "/riders/earnings", { token: rider.token });
+    check("rider earnings include the delivery", earnings.body.lifetimePaise >= finalOrder.body.riderPayoutPaise, earnings.body);
+
+    const dashboard = await call("GET", "/admin/dashboard", { token: admin.token });
+    check("admin dashboard reports GMV", dashboard.body.lifetime.gmvPaise >= finalOrder.body.totals.totalPaise, dashboard.body.lifetime);
+
+    // ------------------------------------------------ fixed price + cancel
+    section("fixed price and cancellation");
+    const listings = await call("GET", `/shops/${balajiShop.id}/products`);
+    const listing = listings.body.find((entry) => entry.stock_qty >= 5);
+    check("shop has a listable product", Boolean(listing), listings.body.length);
+
+    const quote = await call("POST", `/shops/${balajiShop.id}/quote`, {
+      body: { items: [{ shopProductId: listing.id, quantity: 2 }] },
+    });
+    check(
+      "basket quote matches unit price",
+      quote.body.itemsTotalPaise === listing.price_paise * 2,
+      quote.body,
+    );
+
+    const fixedOrder = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-fixed-1" },
+      body: {
+        shopId: balajiShop.id,
+        items: [{ shopProductId: listing.id, quantity: 2 }],
+        addressId,
+      },
+    });
+    check("fixed-price order created", fixedOrder.status === 201 && fixedOrder.body.mode === "FIXED", fixedOrder);
+    const stockAfterOrder = (await call("GET", `/shops/${balajiShop.id}/products`)).body.find(
+      (entry) => entry.id === listing.id,
+    ).stock_qty;
+    check("stock reserved at checkout", stockAfterOrder === listing.stock_qty - 2, {
+      before: listing.stock_qty,
+      after: stockAfterOrder,
+    });
+
+    const requested = await call("POST", `/orders/${fixedOrder.body.id}/cancel`, {
+      token: customer.token,
+      body: { reason: "Ordered by mistake" },
+    });
+    check("customer cancellation is a request", requested.body.status === "CANCELLATION_REQUESTED", requested.body);
+
+    const cancelled = await call("PATCH", `/merchant/orders/${fixedOrder.body.id}/status`, {
+      token: merchantA.token,
+      body: { status: "CANCELLED", reason: "Customer requested" },
+    });
+    check("merchant confirms cancellation", cancelled.body.status === "CANCELLED", cancelled.body);
+
+    const stockAfterCancel = (await call("GET", `/shops/${balajiShop.id}/products`)).body.find(
+      (entry) => entry.id === listing.id,
+    ).stock_qty;
+    check("stock restored on cancellation", stockAfterCancel === listing.stock_qty, {
+      before: listing.stock_qty,
+      after: stockAfterCancel,
+    });
+
+    // --------------------------------------------------- UPI stub + demo pay
+    section("upi stub and demo payment");
+    const upiOrder = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-upi-1" },
+      body: {
+        shopId: balajiShop.id,
+        items: [{ shopProductId: listing.id, quantity: 1 }],
+        addressId,
+        paymentMethod: "UPI",
+      },
+    });
+    check("upi order starts awaiting payment", upiOrder.status === 201 && upiOrder.body.status === "AWAITING_PAYMENT", upiOrder.body);
+    const upiJobsBefore = await call("GET", "/delivery/jobs", { token: rider.token });
+    check("no job offered before payment", !upiJobsBefore.body.available.some((entry) => entry.order_id === upiOrder.body.id), upiJobsBefore.body);
+    const paid = await call("POST", `/orders/${upiOrder.body.id}/pay`, { token: customer.token });
+    check("demo pay confirms and releases", paid.body.status === "CONFIRMED" && paid.body.payment.status === "PAID", paid.body);
+    const upiJobsAfter = await call("GET", "/delivery/jobs", { token: rider.token });
+    check("job offered after payment", upiJobsAfter.body.available.some((entry) => entry.order_id === upiOrder.body.id), upiJobsAfter.body);
+
+    // --------------------------------------------------- token rotation
+    section("sessions");
+    const refreshed = await call("POST", "/auth/refresh", { body: { refreshToken: customer.refreshToken } });
+    check("refresh token rotates", refreshed.status === 201 && refreshed.body.accessToken, refreshed.status);
+    const reuse = await call("POST", "/auth/refresh", { body: { refreshToken: customer.refreshToken } });
+    check("old refresh token is rejected", reuse.status === 401, reuse.status);
+
+    results.push("\n  API E2E: all checks passed");
+  } finally {
+    for (const socket of sockets) socket.close();
+    server.kill();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+main()
+  .then(() => {
+    console.log(results.join("\n"));
+    console.log(`\n${failures === 0 ? "VERIFY OK" : "VERIFY FAILED"}`);
+    process.exit(0);
+  })
+  .catch((error) => {
+    dumpServerLog();
+    console.log(results.join("\n"));
+    console.error(`\nVERIFY FAILED\n${error.message}`);
+    process.exit(1);
+  });

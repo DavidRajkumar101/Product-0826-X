@@ -1,0 +1,37 @@
+import "reflect-metadata";
+import { Logger } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { AppConfig } from "./config/app-config";
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  const config = app.get(AppConfig);
+
+  // API responses are all live data. Express' default ETag made browsers send
+  // If-None-Match and receive 304s with no body, which is useless for fetch()
+  // clients and left the web app with empty lists.
+  const express = app.getHttpAdapter().getInstance() as {
+    set: (setting: string, value: unknown) => void;
+  };
+  express.set("etag", false);
+  app.use((_req: unknown, res: { setHeader: (key: string, value: string) => void }, next: () => void) => {
+    res.setHeader("cache-control", "no-store");
+    next();
+  });
+
+  app.setGlobalPrefix("api/v1");
+  app.enableCors({ origin: true, credentials: true });
+  app.enableShutdownHooks();
+
+  await app.listen(config.port, "0.0.0.0");
+  new Logger("Bootstrap").log(
+    `nego API listening on http://localhost:${config.port}/api/v1 (${config.nodeEnv})`,
+  );
+}
+
+bootstrap().catch((error) => {
+  // eslint-disable-next-line no-console
+  console.error("Failed to start nego API", error);
+  process.exit(1);
+});

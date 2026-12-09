@@ -1,0 +1,715 @@
+﻿import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, idempotencyKey } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { useLocation } from "../lib/location";
+import { countdown, metres, productName, rupees, statusLabel, timeAgo } from "../lib/format";
+import { useSocketEvent } from "../lib/socket";
+import { Empty, Field, Section, Skeleton, StatusBadge, Toast } from "../components/ui";
+
+interface ProductHit {
+  id: string;
+  name: string;
+  brand: string | null;
+  unit: string;
+  pack_size: string | null;
+  best_price_paise: number | null;
+  shop_count: number;
+}
+
+interface DraftLine {
+  productId: string;
+  name: string;
+  brand: string | null;
+  pack: string;
+  quantity: number;
+  targetRupees: string;
+  marketPaise: number | null;
+}
+
+interface BidSummary {
+  id: string;
+  mode: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  offerCount: number;
+  items: {
+    id: string;
+    name: string;
+    quantity: number;
+    target_unit_price_paise: number | null;
+  }[];
+}
+
+export function BidsList() {
+  const { token } = useAuth();
+  const { data, loading, error } = useAsyncBids(token);
+  return (
+    <div className="page">
+      <div className="section-head">
+        <h2>Your price requests</h2>
+        <Link className="btn sm" to="/bids/new">
+          + New request
+        </Link>
+      </div>
+      {loading ? <Skeleton height={90} /> : null}
+      {error ? <Empty glyph="⚠️" title="Could not load requests" hint={error} /> : null}
+      {data && data.length === 0 ? (
+        <Empty
+          glyph="🤝"
+          title="No requests yet"
+          hint="Post a basket with your target price and nearby shops will respond."
+        />
+      ) : null}
+      {data?.map((request) => (
+        <Link className="list-card" key={request.id} to={`/bids/${request.id}`}>
+          <div className="list-head">
+            <div>
+              <h4>
+                {request.items.length} item{request.items.length === 1 ? "" : "s"}
+                {request.offerCount > 0
+                  ? ` · ${request.offerCount} offer${request.offerCount === 1 ? "" : "s"}`
+                  : ""}
+              </h4>
+              <p>
+                {request.mode} · {timeAgo(request.createdAt)}
+              </p>
+            </div>
+            <StatusBadge status={request.status} label={statusLabel(request.status)} />
+          </div>
+          <ul className="line-items">
+            {request.items.slice(0, 3).map((item) => (
+              <li key={item.id}>
+                <span>
+                  {item.quantity} × {item.name}
+                </span>
+                <span className="muted">
+                  {item.target_unit_price_paise
+                    ? `target ${rupees(item.target_unit_price_paise)}`
+                    : "quote"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function useAsyncBids(token: string | null) {
+  const [data, setData] = useState<BidSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    api<BidSummary[]>("/bids", { token })
+      .then((response) => {
+        if (!cancelled) setData(response);
+      })
+      .catch((cause: Error) => {
+        if (!cancelled) setError(cause.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  return { data, error, loading };
+}
+
+export function NewBid() {
+  const { token } = useAuth();
+  const { location } = useLocation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<"BID" | "QUOTE">("BID");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<ProductHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [lines, setLines] = useState<DraftLine[]>([]);
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const productId = params.get("productId");
+    const name = params.get("name");
+    if (productId && name && lines.length === 0) {
+      setLines([
+        {
+          productId,
+          name,
+          brand: null,
+          pack: "",
+          quantity: 1,
+          targetRupees: "",
+          marketPaise: null,
+        },
+      ]);
+      api<{ items: ProductHit[] }>(`/catalog/products?q=${encodeURIComponent(name)}`)
+        .then((response) =>
+          setLines((current) =>
+            current.map((line) =>
+              line.productId === productId && response.items[0]
+                ? {
+                    ...line,
+                    marketPaise: response.items[0].best_price_paise,
+                    pack: response.items[0].pack_size ?? response.items[0].unit,
+                  }
+                : line,
+            ),
+          ),
+        )
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      api<{ items: ProductHit[] }>(`/catalog/products?q=${encodeURIComponent(query.trim())}&limit=12`)
+        .then((response) => {
+          if (!cancelled) setResults(response.items);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  const targetTotalPaise = useMemo(
+    () =>
+      lines.reduce((total, line) => {
+        const price = Math.round(Number(line.targetRupees || 0) * 100);
+        return total + (Number.isFinite(price) ? price * line.quantity : 0);
+      }, 0),
+    [lines],
+  );
+
+  function addProduct(product: ProductHit) {
+    if (lines.some((line) => line.productId === product.id)) return;
+    setLines((current) => [
+      ...current,
+      {
+        productId: product.id,
+        name: product.name,
+        brand: product.brand,
+        pack: product.pack_size ?? product.unit,
+        quantity: 1,
+        targetRupees: product.best_price_paise ? (product.best_price_paise / 100).toFixed(0) : "",
+        marketPaise: product.best_price_paise,
+      },
+    ]);
+    setQuery("");
+    setResults([]);
+  }
+
+  async function submit() {
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const request = await api<{ id: string }>("/bids", {
+        method: "POST",
+        token,
+        idempotencyKey: idempotencyKey("bid"),
+        body: {
+          mode,
+          notes: notes.trim() || undefined,
+          lat: location.lat,
+          lng: location.lng,
+          items: lines.map((line) => ({
+            productId: line.productId,
+            quantity: line.quantity,
+            ...(mode === "BID" && line.targetRupees
+              ? { targetUnitPricePaise: Math.round(Number(line.targetRupees) * 100) }
+              : {}),
+          })),
+        },
+      });
+      navigate(`/bids/${request.id}`);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <div className="section-head">
+        <h2>Name your price</h2>
+        <p>Nearby shops reply in about 2 minutes</p>
+      </div>
+
+      <div className="tabs">
+        <button className={mode === "BID" ? "active" : ""} onClick={() => setMode("BID")}>
+          I have a target price
+        </button>
+        <button className={mode === "QUOTE" ? "active" : ""} onClick={() => setMode("QUOTE")}>
+          Ask for a quote
+        </button>
+      </div>
+
+      <div className="two-col">
+        <div>
+          <div className="panel stack">
+            <h2 style={{ fontSize: 17 }}>Build your basket</h2>
+            <div className="search" style={{ boxShadow: "none" }}>
+              <span aria-hidden>🔍</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Add a product…"
+              />
+              {searching ? <span className="search-hint">…</span> : null}
+            </div>
+            {results.length > 0 ? (
+              <div className="stack">
+                {results.map((product) => (
+                  <button
+                    key={product.id}
+                    className="product-row"
+                    style={{ textAlign: "left", cursor: "pointer" }}
+                    onClick={() => addProduct(product)}
+                  >
+                    <div className="product-info">
+                      <h4>{productName(product.name, product.brand)}</h4>
+                      <p>
+                        {product.pack_size ?? product.unit} · from {rupees(product.best_price_paise)} ·{" "}
+                        {product.shop_count} shop{product.shop_count === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <span className="badge">Add</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {lines.length === 0 ? (
+              <p className="small muted">
+                Add items above. You can set a target price per item; shops may accept it or counter.
+              </p>
+            ) : null}
+
+            {lines.map((line, index) => (
+              <div className="product-row" key={line.productId} style={{ flexWrap: "wrap" }}>
+                <div className="product-info" style={{ flexBasis: 160 }}>
+                  <h4>{line.name}</h4>
+                  <p>
+                    {line.pack || "pack"} · market {rupees(line.marketPaise)}
+                  </p>
+                </div>
+                <div className="qty">
+                  <button
+                    onClick={() =>
+                      setLines((current) =>
+                        current.map((entry, i) =>
+                          i === index
+                            ? { ...entry, quantity: Math.max(1, entry.quantity - 1) }
+                            : entry,
+                        ),
+                      )
+                    }
+                  >
+                    −
+                  </button>
+                  <span>{line.quantity}</span>
+                  <button
+                    onClick={() =>
+                      setLines((current) =>
+                        current.map((entry, i) =>
+                          i === index
+                            ? { ...entry, quantity: Math.min(20, entry.quantity + 1) }
+                            : entry,
+                        ),
+                      )
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+                {mode === "BID" ? (
+                  <label className="field" style={{ width: 110 }}>
+                    <span className="hint">Target / unit</span>
+                    <input
+                      inputMode="decimal"
+                      value={line.targetRupees}
+                      onChange={(event) =>
+                        setLines((current) =>
+                          current.map((entry, i) =>
+                            i === index ? { ...entry, targetRupees: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                      placeholder="₹"
+                    />
+                  </label>
+                ) : null}
+                <button
+                  className="icon-btn"
+                  title="Remove"
+                  onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+
+            <Field
+              label="Note for shops (optional)"
+              hint="Ripeness, brand substitution, delivery instructions."
+            >
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Any specific instructions?"
+              />
+            </Field>
+            {error ? (
+              <p className="small" style={{ color: "var(--danger)" }}>
+                {error}
+              </p>
+            ) : null}
+            <button
+              className="btn block"
+              disabled={lines.length === 0 || submitting || (mode === "BID" && targetTotalPaise === 0)}
+              onClick={submit}
+            >
+              {submitting
+                ? "Sending…"
+                : mode === "BID"
+                  ? "Send bid to nearby shops"
+                  : "Request quotes"}
+            </button>
+          </div>
+        </div>
+
+        <aside className="panel stack">
+          <h2>Basket</h2>
+          <p className="small muted">
+            {lines.length} item{lines.length === 1 ? "" : "s"}
+            {mode === "BID" && targetTotalPaise > 0 ? ` · target ${rupees(targetTotalPaise)}` : ""}
+          </p>
+          <div className="divider" />
+          <ul className="line-items">
+            {lines.map((line) => (
+              <li key={line.productId}>
+                <span>
+                  {line.quantity} × {line.name}
+                </span>
+                <span>
+                  {mode === "BID" && line.targetRupees
+                    ? rupees(Math.round(Number(line.targetRupees) * 100) * line.quantity)
+                    : "quote"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">
+            Delivery fee, platform fee and taxes are added by each shop, so compare the landed total
+            rather than the item price alone.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+interface Offer {
+  rank: number;
+  score: number;
+  factors: { price: number; distance: number; rating: number; eta: number };
+  id: string;
+  status: string;
+  shop: { id: string; name: string; rating: number; area: string | null };
+  distanceM: number;
+  etaMinutes: number;
+  note: string | null;
+  expiresAt: string;
+  breakdown: {
+    itemsTotalPaise: number;
+    deliveryFeePaise: number;
+    platformFeePaise: number;
+    taxPaise: number;
+    totalPaise: number;
+  };
+  selection: { selectable: boolean; expired: boolean };
+}
+
+interface RequestDetail {
+  id: string;
+  mode: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  notes: string | null;
+  items: {
+    id: string;
+    name: string;
+    brand: string | null;
+    quantity: number;
+    target_unit_price_paise: number | null;
+  }[];
+  offers: Offer[];
+}
+
+const LIVE_STATUSES = ["SUBMITTED", "SHOPS_NOTIFIED", "OFFERS_RECEIVED", "SELECTION_PENDING"];
+
+export function BidDetail() {
+  const { id = "" } = useParams();
+  const { token } = useAuth();
+  const navigate = useNavigate();
+  const [detail, setDetail] = useState<RequestDetail | null>(null);
+  const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [selecting, setSelecting] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    api<RequestDetail>(`/bids/${id}`, { token })
+      .then((response) => {
+        if (!cancelled) setDetail(response);
+      })
+      .catch((cause: Error) => {
+        if (!cancelled) setError(cause.message);
+      });
+    api<{ items: Offer[] }>(`/bids/${id}/offers`, { token })
+      .then((response) => {
+        if (!cancelled) setOffers(response.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, token]);
+
+  const refreshOffers = useMemo(
+    () => async () => {
+      if (!token) return;
+      try {
+        const [next, request] = await Promise.all([
+          api<{ items: Offer[] }>(`/bids/${id}/offers`, { token }),
+          api<RequestDetail>(`/bids/${id}`, { token }),
+        ]);
+        setOffers(next.items);
+        setDetail(request);
+      } catch {
+        /* transient */
+      }
+    },
+    [id, token],
+  );
+
+  useSocketEvent(token, "bid.offer.created", () => {
+    void refreshOffers();
+  });
+
+  useEffect(() => {
+    if (!detail) return;
+    const update = () => setSeconds(countdown(detail.expiresAt));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [detail]);
+
+  // Poll as a fallback while the request is live so offers appear even if the
+  // socket drops in the demo environment.
+  useEffect(() => {
+    if (!token || !detail) return;
+    if (!LIVE_STATUSES.includes(detail.status)) return;
+    const timer = window.setInterval(() => {
+      void refreshOffers();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [token, detail, refreshOffers]);
+
+  async function select(offer: Offer) {
+    if (!token) return;
+    setSelecting(offer.id);
+    setError(null);
+    try {
+      await api(`/bids/${id}/select`, { method: "POST", token, body: { offerId: offer.id } });
+      const order = await api<{ id: string }>("/orders/checkout", {
+        method: "POST",
+        token,
+        idempotencyKey: idempotencyKey("offer-checkout"),
+        body: { offerId: offer.id, paymentMethod: "COD" },
+      });
+      setToast("Offer locked in");
+      navigate(`/orders/${order.id}`);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSelecting(null);
+    }
+  }
+
+  const best = offers?.[0];
+
+  return (
+    <div className="page">
+      <button className="btn ghost sm" style={{ width: "fit-content" }} onClick={() => navigate("/bids")}>
+        ← All requests
+      </button>
+
+      {error ? <Empty glyph="⚠️" title="Something went wrong" hint={error} /> : null}
+      {!detail && !error ? <Skeleton height={120} /> : null}
+
+      {detail ? (
+        <section className="panel stack">
+          <div className="row wrap">
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <h2>{detail.mode === "BID" ? "Your bid" : "Quote request"}</h2>
+              <p className="small muted">
+                {detail.createdAt ? timeAgo(detail.createdAt) : ""} · {detail.items.length} item
+                {detail.items.length === 1 ? "" : "s"}
+              </p>
+            </div>
+            <StatusBadge status={detail.status} label={statusLabel(detail.status)} />
+            {LIVE_STATUSES.includes(detail.status) ? (
+              <span className="timer">{formatCountdown(seconds)}</span>
+            ) : null}
+          </div>
+          <ul className="line-items">
+            {detail.items.map((item) => (
+              <li key={item.id}>
+                <span>
+                  {item.quantity} × {productName(item.name, item.brand)}
+                </span>
+                <span className="muted">
+                  {item.target_unit_price_paise
+                    ? `target ${rupees(item.target_unit_price_paise)}`
+                    : "awaiting quote"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {detail.notes ? <p className="small muted">“{detail.notes}”</p> : null}
+        </section>
+      ) : null}
+
+      <Section
+        title="Offers"
+        action={
+          <span className="small muted">
+            {offers?.length ?? 0} shop{offers?.length === 1 ? "" : "s"}
+          </span>
+        }
+      >
+        {!offers ? <Skeleton height={160} /> : null}
+        {offers && offers.length === 0 ? (
+          <Empty glyph="⏳" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
+        ) : null}
+        <div className="stack">
+          {offers?.map((offer) => {
+            const isBest = best?.id === offer.id;
+            return (
+              <article className={`offer-card ${isBest ? "best" : ""}`} key={offer.id}>
+                <div className="offer-head">
+                  <div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <h3>{offer.shop.name}</h3>
+                      {isBest ? <span className="badge">Best match</span> : null}
+                      {offer.status === "COUNTERED" ? (
+                        <span className="badge accent">Counter</span>
+                      ) : null}
+                      {offer.status === "ACCEPTED_AT_TARGET" ? (
+                        <span className="badge">At your price</span>
+                      ) : null}
+                    </div>
+                    <p className="offer-sub">
+                      ★ {offer.shop.rating.toFixed(1)} · {metres(offer.distanceM)} · {offer.etaMinutes} min
+                      {offer.note ? ` · “${offer.note}”` : ""}
+                    </p>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div className="offer-price">{rupees(offer.breakdown.totalPaise)}</div>
+                    <div className="offer-sub">landed total</div>
+                  </div>
+                </div>
+
+                <div className="factor-grid">
+                  <div className="factor">
+                    <span>price</span>
+                    <strong>{Math.round(offer.factors.price * 100)}</strong>
+                  </div>
+                  <div className="factor">
+                    <span>distance</span>
+                    <strong>{Math.round(offer.factors.distance * 100)}</strong>
+                  </div>
+                  <div className="factor">
+                    <span>rating</span>
+                    <strong>{Math.round(offer.factors.rating * 100)}</strong>
+                  </div>
+                  <div className="factor">
+                    <span>speed</span>
+                    <strong>{Math.round(offer.factors.eta * 100)}</strong>
+                  </div>
+                </div>
+
+                <div className="summary-row">
+                  <span>
+                    Items {rupees(offer.breakdown.itemsTotalPaise)} · delivery{" "}
+                    {rupees(offer.breakdown.deliveryFeePaise)} · fees{" "}
+                    {rupees(offer.breakdown.platformFeePaise)} · tax{" "}
+                    {rupees(offer.breakdown.taxPaise)}
+                  </span>
+                </div>
+
+                <div className="row">
+                  <span className="hint">
+                    {offer.selection.expired
+                      ? "Expired"
+                      : `Valid ${formatCountdown(countdown(offer.expiresAt))}`}
+                  </span>
+                  <div className="spacer" />
+                  <button
+                    className="btn"
+                    disabled={!offer.selection.selectable || selecting !== null || seconds === 0}
+                    onClick={() => select(offer)}
+                  >
+                    {selecting === offer.id ? "Locking…" : "Choose & order"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </Section>
+      <Toast message={toast} />
+    </div>
+  );
+}
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
