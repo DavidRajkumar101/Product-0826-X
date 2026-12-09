@@ -65,16 +65,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="bottom-nav">
         {role === "CUSTOMER" ? (
           <>
-            <NavItem to="/" icon="🏪" label="Shop" end />
+            <NavItem to="/" icon="🏠" label="Home" end />
+            <NavItem to="/cart" icon="🛒" label="Cart" badge={count} />
             <NavItem to="/bids" icon="🤝" label="Bids" />
             <NavItem to="/orders" icon="📦" label="Orders" />
             <NavItem to="/account" icon="👤" label="You" />
-            {count > 0 ? (
-              <NavLink to="/cart" className="nav-icon-wrap">
-                <span className="nav-icon">🛒</span>
-                <span className="nav-badge">{count}</span>
-              </NavLink>
-            ) : null}
           </>
         ) : null}
         {role === "MERCHANT" ? (
@@ -100,11 +95,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function NavItem({ to, icon, label, end }: { to: string; icon: string; label: string; end?: boolean }) {
+function NavItem({
+  to,
+  icon,
+  label,
+  end,
+  badge,
+}: {
+  to: string;
+  icon: string;
+  label: string;
+  end?: boolean;
+  badge?: number;
+}) {
   return (
     <NavLink to={to} end={end} className={({ isActive }) => (isActive ? "active" : "")}>
       <span className="nav-icon">{icon}</span>
       <span>{label}</span>
+      {badge ? <span className="nav-badge">{badge}</span> : null}
     </NavLink>
   );
 }
