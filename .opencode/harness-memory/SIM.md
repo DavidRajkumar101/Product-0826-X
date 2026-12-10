@@ -1,0 +1,307 @@
+# Self-Improvement Memory (SIM)
+
+> Memory of the **OpenCode harness improvement process**, so that when the policy
+> model changes (or the harness is otherwise re-tuned), the optimizer knows *why*
+> each instruction, rule, skill, or plan exists and *how it actually performed* —
+> instead of re-deriving that knowledge from scratch.
+
+This file implements **SIM** from *"Self-Improvement Memory Enables Continual
+Recursive Self-Improvement"* (arXiv:2611.18856), adapted to the OpenCode harness.
+
+- **Harness** = the prompt/instruction scaffolding that wraps the LLM:
+  `AGENTS.md`, project skills (`.opencode/skills/`), plans
+  (`docs/superpowers/plans/`), `opencode.json(c)` config, MCP/model settings.
+- **Policy model** = the LLM OpenCode is configured to run.
+- **Record** here every time a harness edit is *proposed* and (after it is tried)
+  its *observed* outcome, even when the edit regresses or fails.
+
+---
+
+## When to use
+
+| Trigger | Action |
+| --- | --- |
+| You (or the agent) add/change/remove a rule, skill, instruction, or plan | **Record** a new attempt under its root cause (create the entry if new) |
+| A harness edit has been tried and you saw how it behaved | **Update** the attempt's *Observed outcome* + *Decision* |
+| You are changing the policy model (or deciding what to keep) | **Consult** — run the keep/revise/replace/remove pass below |
+| You actually switched the policy model | **Record** the switch in the *Model switches* ledger and append observed outcomes to affected entries |
+
+Use the `harness-memory` skill for the full workflow.
+
+---
+
+## Model switches
+
+Append-only log of policy-model transitions and the outcome of each consult
+pass. With arbitrary switching (e.g. Kimi → Claude → OpenAI, or any model),
+this is the running record of which harness edits survived each transition and
+which had to be revised.
+
+| Date | From | To | Outcome (kept / revised / removed) |
+| --- | --- | --- | --- |
+| — | — | — | *(record the first real switch here)* |
+
+---
+
+## Schema
+
+Each entry is one **root cause** (a recurring harness problem). It accumulates an
+append-only list of **attempts** (edits made to fix it), each with its rationale,
+predicted vs. observed outcome, and provenance.
+
+```text
+### P-<NN> — <short root-cause label>
+
+- **Root cause:**   <the recurring problem, one or two sentences>
+- **Model-specific:** yes | no   (+ which model, if yes)
+- **Status:**       open | active | superseded | reverted
+- **Artifact:**     <path to the harness file(s) this modifies>
+
+#### Attempts
+
+##### A<NN> — <YYYY-MM-DD> · <model>
+- **Modification:** <what changed, concretely>
+- **Rationale:**    <why this should fix the root cause>
+- **Predicted:**    <what we expected before trying>
+- **Observed:**     <what actually happened, and on which model>
+- **Decision:**     kept | reverted | revised  (+ why)
+```
+
+Rules:
+
+- **Merge, don't duplicate.** Two edits that address the same root cause go under
+  one entry; do not create a second entry with the same root-cause text.
+- **Append.** Never delete older attempts; mark the entry `superseded`/`reverted`
+  instead. History is the whole point.
+- **Record before evaluating predictions, fill in after.** *Predicted* is written
+  at proposal time; *Observed* and *Decision* after the edit has been tried.
+- **Record failures too.** A reverted or regressing edit is evidence.
+
+---
+
+## Index
+
+| ID | Root cause | Model-specific | Status |
+| --- | --- | --- | --- |
+| P-01 | Money is integer paise end-to-end | no | active |
+| P-02 | cube+earthdistance instead of PostGIS | no (env: Windows) | active |
+| P-03 | Transitions are server-decided | no | active |
+| P-04 | Stock reserved at checkout, not browse | no | active |
+| P-05 | Transparent offer ranking, not cheapest-only | no | active |
+| P-06 | Settlement must balance to the paise | no | active |
+| P-07 | Plain SQL, no ORM, versioned migrations | no | active |
+| P-08 | Idempotency-Key on mutating endpoints | no | active |
+| P-09 | Bidding optional; fixed-price stays easy | no | active |
+| P-10 | Stubbed OTP/payments for local E2E | no (env: dev) | active |
+| P-11 | Harness memory (this SIM system) | no | active |
+
+> These are the **model-agnostic** conventions harvested from `docs/`. They
+> encode code/environment constraints, not LLM-parse quirks, so a model change
+> should `keep` them all (re-verify only). **Model-specific** entries — prompt
+> phrasing, instruction tweaks, or skill edits tuned for a particular LLM — will
+> be appended here as they occur; none existed in the repo at seed time.
+>
+> **Arbitrary switching:** every attempt records the model it was observed on, so
+> an entry accumulates per-model evidence over time (e.g. "helped on Claude, no
+> effect on Kimi, not yet tried on OpenAI"). The consult pass reads that
+> per-model history rather than assuming a fixed source→target pair.
+
+---
+
+## Entries
+
+### P-01 — Money is integer paise end-to-end
+
+- **Root cause:** Floating-point/string currency arithmetic rounds and leaks money across listing, landed-cost, offers, and settlement.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `AGENTS.md` (Conventions); `packages/domain/money.ts` (`computeLandedCost`, `percentOf`); DB `integer` paise columns
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Adopted "integer paise end to end" as a standing convention; no floats or strings in arithmetic.
+- **Rationale:** Floating point cannot represent currency exactly, and the app compares *total landed cost*, not product price alone, so errors compound.
+- **Predicted:** Deterministic, exact money math and auditable settlement.
+- **Observed:** In effect; `npm run verify` (81 E2E checks) exercises landed-cost and settlement arithmetic.
+- **Decision:** kept
+
+---
+
+### P-02 — cube + earthdistance instead of PostGIS
+
+- **Root cause:** The dev host is Windows, which has no PostGIS; a pure-PostGIS radius query would not run locally.
+- **Model-specific:** no (environment-specific: Windows)
+- **Status:** active
+- **Artifact:** `services/api/src/modules/discovery/discovery.service.ts`; `migrations/001_init.sql` (`shops_geo_idx` GiST on `ll_to_earth`)
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Use the contrib `cube` + `earthdistance` extensions with the `earth_box`/`earth_distance` pattern instead of PostGIS.
+- **Rationale:** `earthdistance` ships with Postgres and runs on Windows; accuracy is ample for a 1 km radius. The query is isolated in one place so a future `ST_DWithin` swap touches only `discovery.service.ts`.
+- **Predicted:** Working radius discovery on the local Windows cluster.
+- **Observed:** In effect; discovery radius/ordering/serviceability verified in E2E.
+- **Decision:** kept
+
+---
+
+### P-03 — Transitions are server-decided
+
+- **Root cause:** Letting clients set status directly permits illegal order/offer/delivery transitions.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `AGENTS.md` (Conventions); `packages/domain/state-machines.ts`; `services/api/src/modules/orders/orders.service.ts`
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Make `packages/domain/state-machines.ts` the single source of truth; a client request is a *proposal*, rejected if the actor/state pair is not permitted.
+- **Rationale:** Business rules must be enforced server-side in one place so no surface (web, Android, future) can bypass them.
+- **Predicted:** No illegal transitions regardless of client.
+- **Observed:** In effect; E2E includes an "illegal skip" check.
+- **Decision:** kept
+
+---
+
+### P-04 — Stock reserved at checkout, not browse
+
+- **Root cause:** Holding stock while a customer browses starves inventory for other orders.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `services/api/src/modules/orders/orders.service.ts` (checkout transaction)
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Reserve stock only inside the atomic checkout transaction (revalidate → lock rows → reserve → create order+items).
+- **Rationale:** Browsing and quoting must never block real purchases; reservation happens exactly once, atomically, at confirmation.
+- **Predicted:** No stock leaks or oversell; restore on cancel.
+- **Observed:** In effect; E2E verifies stock reserve/restore on cancel.
+- **Decision:** kept
+
+---
+
+### P-05 — Transparent offer ranking, not cheapest-only
+
+- **Root cause:** An opaque "best price" ranking erodes customer trust and can hide better trade-offs.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `packages/domain/offer-ranking.ts`; `docs/BIDDING_ENGINE.md`
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Rank by weighted normalised score (price/distance/rating/eta) and always return the factors so the customer sees *why* an offer is recommended.
+- **Rationale:** The marketplace differentiator is customer-driven price discovery; transparency preserves trust and never hides an offer.
+- **Predicted:** Explainable recommendations; no hidden offers.
+- **Observed:** In effect; ranking verified in E2E.
+- **Decision:** kept
+
+---
+
+### P-06 — Settlement must balance to the paise
+
+- **Root cause:** Unbalanced ledger postings leak money between shop, rider, and platform.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `services/api/src/modules/ledger/ledger.service.ts`
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Post exactly three entries at delivery (SHOP items−commission, RIDER payout, PLATFORM remainder) and throw `ledger_imbalance` unless they sum to the order total.
+- **Rationale:** Immutable, append-only postings must reconcile to zero every time.
+- **Predicted:** No silent money drift.
+- **Observed:** In effect; ledger balance verified in E2E.
+- **Decision:** kept
+
+---
+
+### P-07 — Plain SQL, no ORM, versioned migrations
+
+- **Root cause:** An ORM obscures query semantics and complicates schema evolution; ad-hoc schema changes are unreproducible.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `services/api/migrations/*.sql`; `services/api/src/scripts/migrate.ts`
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Talk to Postgres through `pg` with plain SQL; version schema as ordered `.sql` files tracked in `schema_migrations` and applied idempotently.
+- **Rationale:** Full control over queries and indexes; reproducible, reviewable schema history.
+- **Predicted:** Reliable migrations and transparent SQL.
+- **Observed:** In effect; migrations + seed + verify run cleanly.
+- **Decision:** kept
+
+---
+
+### P-08 — Idempotency-Key on mutating endpoints
+
+- **Root cause:** Client retries (network, timeouts) can create duplicate orders, offers, or payments.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `services/api/src/common/idempotency.service.ts`; `docs/API_SPECIFICATION.md`
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Require an `Idempotency-Key` on mutating endpoints; replay the first result, and return `409` if a retry body conflicts.
+- **Rationale:** Retries are inevitable; only the first mutation should take effect.
+- **Predicted:** No duplicate orders/offers under retry.
+- **Observed:** In effect; idempotent replay + conflicting-body 409 verified in E2E.
+- **Decision:** kept
+
+---
+
+### P-09 — Bidding optional; fixed-price stays easy
+
+- **Root cause:** Forcing price discovery on every shopper adds friction for customers who just want quick checkout.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `README.md` (Principles); `docs/BIDDING_ENGINE.md` (modes `FIXED`/`BID`/`QUOTE`)
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Support a `FIXED` path (immediate checkout at listed price) alongside `BID` and `QUOTE`.
+- **Rationale:** The differentiator is *optional* price discovery; fixed-price shopping must stay easy so neither path blocks the other.
+- **Predicted:** Low-friction shopping for everyone, price discovery for those who want it.
+- **Observed:** In effect; fixed-price checkout verified in E2E.
+- **Decision:** kept
+
+---
+
+### P-10 — Stubbed OTP / payments for local E2E
+
+- **Root cause:** Local dev cannot receive real SMS or hit real UPI/payment gateways, so end-to-end verification would be blocked.
+- **Model-specific:** no (environment-specific: dev)
+- **Status:** active
+- **Artifact:** `.env.example` (`OTP_DEV_MODE`, `OTP_DEV_CODE`); `services/api/src/modules/auth/auth.service.ts`; demo pay endpoint
+
+#### Attempts
+
+##### A01 — 2026-12-10 (seed) · model-agnostic
+- **Modification:** Dev mode returns a fixed OTP (`123456`); UPI orders stay `AWAITING_PAYMENT` until a demo pay endpoint simulates the gateway callback; SMS/maps/routed-ETA are stubs.
+- **Rationale:** Keep the full lifecycle verifiable without external providers; production replaces the stubs, not the flows.
+- **Predicted:** Fully scriptable E2E verification locally.
+- **Observed:** In effect; `npm run verify` reports `VERIFY OK` (81 checks).
+- **Decision:** kept
+
+---
+
+### P-11 — Harness memory (this SIM system)
+
+- **Root cause:** Harness tuning decisions were undocumented, so re-tuning after a model change repeated past mistakes ("no memory of past tuning decisions").
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `.opencode/harness-memory/SIM.md`; `.opencode/skills/harness-memory/SKILL.md`; `AGENTS.md`
+
+#### Attempts
+
+##### A01 — 2026-12-10 · model-agnostic
+- **Modification:** Added SIM (this file), the `harness-memory` skill (record/update/consult), and an `AGENTS.md` that routes every harness edit through SIM.
+- **Rationale:** The harness alone doesn't explain *why* an instruction exists or *how it performed*; SIM carries that experience alongside the harness (the paper's central claim).
+- **Predicted:** Model changes become a guided keep/revise/replace/remove pass instead of blind re-tuning.
+- **Observed:** In effect from 2026-12-10; consult pass pending first real model change.
+- **Decision:** kept
