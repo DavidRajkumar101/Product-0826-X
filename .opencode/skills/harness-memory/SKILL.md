@@ -17,6 +17,13 @@ the top of `SIM.md` — follow them exactly.
 
 ## Actions
 
+### 0. Bootstrap (new project)
+
+If `.opencode/harness-memory/SIM.md` does not exist, create it from the schema in
+this skill (title, "When to use", "Model switches" ledger, "Schema", empty
+"Index" and "Entries"). Seed it only with entries whose rationale is already
+documented in the project; do not invent history.
+
 ### 1. Record (a new or changed harness decision)
 
 When the user or the agent adds, changes, or removes a rule, instruction, skill,
