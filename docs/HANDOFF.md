@@ -200,7 +200,7 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 ## 12. Known limitations / next work
 
 1. **Temporary backend URL:** replace the quick tunnel with a stable production API deployment or named tunnel + domain. A URL change requires rebuilding `apps/web` with a new `VITE_API_BASE` and rerunning `wrangler deploy`.
-2. **Docker Desktop is installed, but its daemon is not ready yet:** Windows reports that the WSL optional component must be enabled and Windows restarted. Until then, `wrangler deploy --config wrangler.api.jsonc` cannot build the API container. Enable `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` as admin, reboot, then start Docker Desktop. The quick tunnel remains the working public backend meanwhile.
+2. **Docker Desktop is installed and WSL is now enabled:** after the laptop restart, `docker version` reports both client and server. Wrangler may need the explicit Docker CLI path on this machine: set `WRANGLER_DOCKER_BIN=C:\Program Files\Docker\Docker\resources\bin\docker.exe` before `wrangler deploy --config wrangler.api.jsonc`. The quick tunnel remains the working public backend until the container deployment finishes.
 3. **Storefront enhancement unfinished:** real product photos and the remaining Zepto-style layout/animation tasks are pending.
 4. **Stubs:** OTP SMS is dev-only, UPI uses a demo confirmation endpoint, maps are static, ETA/distance is straight-line rather than routed.
 5. **Offline/native:** product images (when added via hotlinks) need internet; release signing and production app icons are follow-ups.
