@@ -149,6 +149,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
+8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
 **Do not commit credentials.** Wrangler OAuth tokens were used locally via the logged-in CLI and were not written into project docs/config.
 
