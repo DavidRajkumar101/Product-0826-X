@@ -87,9 +87,13 @@ Storefront was re-themed to a Zepto-inspired **dark + magenta** palette:
 - dark base `#101418`, card `#2e3642`, ink `#eaedf1`;
 - magenta `#f9105e`, yellow `#f9d310`, green `#42b347`, red `#ed2724`;
 - five-tab customer nav: Home, Cart (with count badge), Bids, Orders, You;
-- verified in browser: dark body, magenta brand mark, cart badge.
+- verified in browser: dark body, magenta brand mark, cart badge;
+- real product photos for 29 of 31 seeded products (Unsplash CDN), with emoji fallback for missing URLs;
+- `framer-motion` animations on the hero, category chips, product/shop/offer cards, add-to-cart stepper, quantity bump, and bottom cart bar;
+- live Leaflet/OpenStreetMap tracking (`components/OrderMap.tsx`) with shop, address, and rider markers;
+- real OTP integration through the open-source SMS Gateway for Android, configured via `SMS_GATEWAY_URL` / `SMS_GATEWAY_USERNAME` / `SMS_GATEWAY_PASSWORD` (dev OTP remains the fallback).
 
-The full storefront enhancement plan is in `docs/superpowers/plans/2026-12-10-rich-storefront.md`; remaining work includes real product photos, richer layout/carousels, morphing stepper, skeletons, and more animations.
+The full storefront enhancement plan is in `docs/superpowers/plans/2026-12-10-rich-storefront.md`; remaining work includes richer carousel/banner layouts and further polish.
 
 ## 5. Android
 
@@ -195,7 +199,7 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 ## 12. Known limitations / next work
 
 1. **Temporary backend URL:** replace the quick tunnel with a stable production API deployment or named tunnel + domain. A URL change requires rebuilding `apps/web` with a new `VITE_API_BASE` and rerunning `wrangler deploy`.
-2. **Docker not installed:** the intended upcoming release is a containerized API + Postgres on Cloudflare Containers. Docker Desktop requires admin/WSL2 installation before `wrangler containers build/push` can be used.
+2. **Docker Desktop is installed, but its daemon is not ready yet:** Windows reports that the WSL optional component must be enabled and Windows restarted. Until then, `wrangler deploy --config wrangler.api.jsonc` cannot build the API container. Enable `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` as admin, reboot, then start Docker Desktop. The quick tunnel remains the working public backend meanwhile.
 3. **Storefront enhancement unfinished:** real product photos and the remaining Zepto-style layout/animation tasks are pending.
 4. **Stubs:** OTP SMS is dev-only, UPI uses a demo confirmation endpoint, maps are static, ETA/distance is straight-line rather than routed.
 5. **Offline/native:** product images (when added via hotlinks) need internet; release signing and production app icons are follow-ups.
