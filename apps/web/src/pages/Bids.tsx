@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -629,10 +630,17 @@ export function BidDetail() {
           <Empty glyph="⏳" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
         ) : null}
         <div className="stack">
-          {offers?.map((offer) => {
+          {offers?.map((offer, index) => {
             const isBest = best?.id === offer.id;
             return (
-              <article className={`offer-card ${isBest ? "best" : ""}`} key={offer.id}>
+              <motion.article
+                className={`offer-card ${isBest ? "best" : ""}`}
+                key={offer.id}
+                layout
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 26 }}
+              >
                 <div className="offer-head">
                   <div>
                     <div className="row" style={{ gap: 8 }}>
@@ -699,7 +707,7 @@ export function BidDetail() {
                     {selecting === offer.id ? "Locking…" : "Choose & order"}
                   </button>
                 </div>
-              </article>
+              </motion.article>
             );
           })}
         </div>

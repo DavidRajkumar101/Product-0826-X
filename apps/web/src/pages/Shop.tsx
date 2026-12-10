@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useCart } from "../lib/cart";
 import { productName, rupees } from "../lib/format";
 import { useAsync, Empty, Skeleton } from "../components/ui";
+import { ProductImage } from "../components/ProductImage";
 
 interface Shop {
   id: string;
@@ -30,6 +32,7 @@ interface Listing {
   stock_qty: number;
   is_available: boolean;
   category_id: string | null;
+  image_url: string | null;
 }
 
 interface CategoryGroup {
@@ -132,8 +135,14 @@ export default function ShopPage() {
             const quantity =
               inThisShop?.lines.find((line) => line.shopProductId === listing.id)?.quantity ?? 0;
             return (
-              <div className="product-row" key={listing.id}>
-                <div className="product-thumb">{glyph(listing.name)}</div>
+              <motion.div
+                className="product-row"
+                key={listing.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <ProductImage src={listing.image_url} alt={productName(listing.name, listing.brand)} emoji={glyph(listing.name)} />
                 <div className="product-info">
                   <h4>{productName(listing.name, listing.brand)}</h4>
                   <p>
@@ -148,32 +157,18 @@ export default function ShopPage() {
                       <s>{rupees(listing.mrp_paise)}</s>
                     ) : null}
                   </div>
-                  {quantity === 0 ? (
-                    <button
-                      className="btn sm secondary"
-                      disabled={!listing.is_available || listing.stock_qty === 0}
-                      onClick={() =>
-                        cart.add(shop.data!.id, shop.data!.name, {
-                          shopProductId: listing.id,
-                          name: listing.name,
-                          unit: listing.unit,
-                          packSize: listing.pack_size,
-                          pricePaise: listing.price_paise,
-                          mrpPaise: listing.mrp_paise,
-                          stockQty: listing.stock_qty,
-                        })
-                      }
-                    >
-                      Add
-                    </button>
-                  ) : (
-                    <div className="qty">
-                      <button onClick={() => cart.setQuantity(listing.id, quantity - 1)}>−</button>
-                      <span>{quantity}</span>
-                      <button
-                        disabled={quantity >= listing.stock_qty}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {quantity === 0 ? (
+                      <motion.button
+                        key="add"
+                        className="btn sm secondary"
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                        whileTap={{ scale: 0.94 }}
+                        disabled={!listing.is_available || listing.stock_qty === 0}
                         onClick={() =>
-                          cart.add(shop.data!.id, shop.data!.name, {
+                          cart.add(id, shop.data?.name ?? "Shop", {
                             shopProductId: listing.id,
                             name: listing.name,
                             unit: listing.unit,
@@ -181,44 +176,85 @@ export default function ShopPage() {
                             pricePaise: listing.price_paise,
                             mrpPaise: listing.mrp_paise,
                             stockQty: listing.stock_qty,
+                            imageUrl: listing.image_url,
                           })
                         }
                       >
-                        +
-                      </button>
-                    </div>
-                  )}
+                        Add
+                      </motion.button>
+                    ) : (
+                      <motion.div
+                        key="stepper"
+                        className="qty"
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                      >
+                        <button onClick={() => cart.setQuantity(listing.id, quantity - 1)}>−</button>
+                        <motion.span
+                          key={quantity}
+                          initial={{ scale: 1.25, opacity: 0.4 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                        >
+                          {quantity}
+                        </motion.span>
+                        <button
+                          disabled={quantity >= listing.stock_qty}
+                          onClick={() =>
+                            cart.add(id, shop.data?.name ?? "Shop", {
+                              shopProductId: listing.id,
+                              name: listing.name,
+                              unit: listing.unit,
+                              packSize: listing.pack_size,
+                              pricePaise: listing.price_paise,
+                              mrpPaise: listing.mrp_paise,
+                              stockQty: listing.stock_qty,
+                              imageUrl: listing.image_url,
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
       ) : null}
 
-      {inThisShop && inThisShop.count > 0 ? (
-        <div
-          className="panel"
-          style={{
-            position: "sticky",
-            bottom: 86,
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            zIndex: 10,
-            borderColor: "var(--brand)",
-          }}
-        >
-          <div style={{ flex: 1 }}>
-            <strong>
-              {inThisShop.count} item{inThisShop.count === 1 ? "" : "s"} · {rupees(inThisShop.subtotalPaise)}
-            </strong>
-            <p className="small muted">from {inThisShop.shopName}</p>
-          </div>
-          <Link className="btn" to="/cart">
-            Review basket →
-          </Link>
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {inThisShop && inThisShop.count > 0 ? (
+          <motion.div
+            className="panel"
+            initial={{ opacity: 0, y: 36 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 36 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28 }}
+            style={{
+              position: "sticky",
+              bottom: 86,
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              zIndex: 10,
+              borderColor: "var(--brand)",
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <motion.strong key={inThisShop.count} initial={{ scale: 1.12 }} animate={{ scale: 1 }}>
+                {inThisShop.count} item{inThisShop.count === 1 ? "" : "s"} · {rupees(inThisShop.subtotalPaise)}
+              </motion.strong>
+              <p className="small muted">from {inThisShop.shopName}</p>
+            </div>
+            <Link className="btn" to="/cart">
+              Review basket →
+            </Link>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

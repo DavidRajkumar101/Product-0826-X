@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { rupees } from "../lib/format";
 import { Empty, Field, Toast } from "../components/ui";
+import { ProductImage } from "../components/ProductImage";
 
 interface Quote {
   itemsTotalPaise: number;
@@ -111,6 +112,7 @@ export default function CartPage() {
           <div className="panel stack">
             {cart.lines.map((line) => (
               <div className="product-row" key={line.shopProductId}>
+                <ProductImage src={line.imageUrl} alt={line.name} emoji="🛍️" />
                 <div className="product-info">
                   <h4>{line.name}</h4>
                   <p>

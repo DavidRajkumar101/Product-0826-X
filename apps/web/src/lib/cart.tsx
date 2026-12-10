@@ -10,6 +10,7 @@ export interface CartLine {
   mrpPaise: number;
   quantity: number;
   stockQty: number;
+  imageUrl?: string | null;
 }
 
 interface CartState {

@@ -16,6 +16,40 @@ interface ProductSeed {
   mrp?: number;
 }
 
+// Real product photos (Unsplash CDN, verified to load). Null keeps the emoji fallback.
+const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?w=400&q=80&auto=format&fit=crop`;
+const IMAGE_BY_PRODUCT: Record<string, string> = {
+  "Tomato (Nattu)": unsplash("1540420773420-3366772f4999"),
+  Onion: unsplash("1508747703725-719777637510"),
+  Potato: unsplash("1518977676601-b53f82aba655"),
+  "Banana Robusta": unsplash("1571771894821-ce9b6c11b08e"),
+  "Apple Shimla": unsplash("1560806887-1e4cd0b6cbd6"),
+  "Coriander Leaves": unsplash("1540420773420-3366772f4999"),
+  "Amul Taaza Toned Milk": unsplash("1563636619-e9143da7973b"),
+  "Farm Eggs": unsplash("1587486913049-53fc88980cfc"),
+  Curd: unsplash("1488477181946-6428a0291777"),
+  Paneer: unsplash("1631452180519-c014fe946bc7"),
+  "Amul Butter": unsplash("1563636619-e9143da7973b"),
+  "Milk Bread": unsplash("1509440159596-0249088772ff"),
+  "Sona Masoori Rice": unsplash("1601050690597-df0568f70950"),
+  "Aashirvaad Whole Wheat Atta": unsplash("1500382017468-9049fed747ef"),
+  "Toor Dal": unsplash("1596040033229-a9821ebd058d"),
+  "Sunflower Oil": unsplash("1474979266404-7eaacbcd87c5"),
+  "Parle-G Gold Biscuits": unsplash("1558961363-fa8fdf82db35"),
+  "Lay's Classic Salted": unsplash("1613919113640-25732ec5e61f"),
+  "Haldiram Aloo Bhujia": unsplash("1613919113640-25732ec5e61f"),
+  "Britannia Dark Fantasy": unsplash("1558961363-fa8fdf82db35"),
+  "Tata Tea Gold": unsplash("1544787219-7f47ccb76574"),
+  "Nescafe Classic": unsplash("1497935586351-b67a49e012bf"),
+  "Real Orange Juice": unsplash("1600271886742-f049cd451bba"),
+  "Bisleri Water": unsplash("1523362628745-0c100150b504"),
+  "Surf Excel Easy Wash": unsplash("1556911220-e15b29be8c8f"),
+  "Vim Dishwash Bar": unsplash("1556911220-e15b29be8c8f"),
+  "Colgate Strong Teeth": unsplash("1556911220-e15b29be8c8f"),
+  "Dettol Original Soap": unsplash("1556911220-e15b29be8c8f"),
+  "Harpic Power Plus": unsplash("1556911220-e15b29be8c8f"),
+};
+
 const CATEGORIES = [
   "Fruits & Vegetables",
   "Dairy, Bread & Eggs",
@@ -217,13 +251,14 @@ async function main(): Promise<void> {
     const productIds = new Map<string, string>();
     for (const product of PRODUCTS) {
       const result = await client.query<{ id: string }>(
-        `INSERT INTO products (name, brand, unit, pack_size, category_id) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+        `INSERT INTO products (name, brand, unit, pack_size, category_id, image_url) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
         [
           product.name,
           product.brand ?? null,
           product.unit,
           product.pack ?? null,
           categoryIds.get(product.category) ?? null,
+          IMAGE_BY_PRODUCT[product.name] ?? null,
         ],
       );
       productIds.set(product.name, result.rows[0]!.id);

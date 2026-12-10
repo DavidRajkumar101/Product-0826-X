@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
 import { Empty, Section, Skeleton } from "../components/ui";
+import { ProductImage } from "../components/ProductImage";
 
 interface ShopSummary {
   id: string;
@@ -34,6 +36,7 @@ interface ProductHit {
   pack_size: string | null;
   best_price_paise: number | null;
   shop_count: number;
+  image_url: string | null;
 }
 
 export default function Home() {
@@ -114,7 +117,12 @@ export default function Home() {
 
   return (
     <div className="page">
-      <section className="hero">
+      <motion.section
+        className="hero"
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 220, damping: 26 }}
+      >
         <div className="hero-grid">
           <div>
             <span className="badge accent" style={{ marginBottom: 12 }}>
@@ -139,7 +147,7 @@ export default function Home() {
             <p>Post your basket with a target price. Nearby shops accept or counter in two minutes. Pick the best total, then pay on delivery.</p>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       <div className="search">
         <span aria-hidden>🔍</span>
@@ -153,20 +161,22 @@ export default function Home() {
       </div>
 
       <div className="chips">
-        <button
+        <motion.button
+          whileTap={{ scale: 0.95 }}
           className={`chip ${activeCategory === null ? "active" : ""}`}
           onClick={() => setActiveCategory(null)}
         >
           All
-        </button>
+        </motion.button>
         {flatCategories.slice(0, 10).map((category) => (
-          <button
+          <motion.button
             key={category.id}
+            whileTap={{ scale: 0.95 }}
             className={`chip ${activeCategory === category.id ? "active" : ""}`}
             onClick={() => setActiveCategory(activeCategory === category.id ? null : category.id)}
           >
             {category.name}
-          </button>
+          </motion.button>
         ))}
       </div>
 
@@ -195,9 +205,19 @@ export default function Home() {
             <Empty glyph="🔎" title="Nothing in the aisle yet" hint="Try milk, eggs, atta or tomato." />
           ) : (
             <div className="panel stack">
-              {products.map((product) => (
-                <div className="product-row" key={product.id}>
-                  <div className="product-thumb">{glyphFor(product.name, product.brand)}</div>
+              {products.map((product, index) => (
+                <motion.div
+                  className="product-row"
+                  key={product.id}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: Math.min(index * 0.035, 0.3), duration: 0.22 }}
+                >
+                  <ProductImage
+                    src={product.image_url}
+                    alt={productName(product.name, product.brand)}
+                    emoji={glyphFor(product.name, product.brand)}
+                  />
                   <div className="product-info">
                     <h4>{productName(product.name, product.brand)}</h4>
                     <p>
@@ -216,7 +236,7 @@ export default function Home() {
                       Bid
                     </Link>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           )}
@@ -241,8 +261,15 @@ export default function Home() {
         ) : null}
         {shops && shops.length > 0 ? (
           <div className="shop-grid">
-            {shops.map((shop) => (
-              <ShopCard key={shop.id} shop={shop} />
+            {shops.map((shop, index) => (
+              <motion.div
+                key={shop.id}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 24 }}
+              >
+                <ShopCard shop={shop} />
+              </motion.div>
             ))}
           </div>
         ) : null}
