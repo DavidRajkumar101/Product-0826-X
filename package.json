@@ -16,6 +16,7 @@
     "test": "npm test -w @nego/domain",
     "typecheck": "npm run typecheck -w @nego/domain && npm run typecheck -w @nego/api",
     "verify": "npm run verify -w @nego/api",
+    "sim:validate": "node .opencode/harness-memory/validate.mjs",
     "db:migrate": "npm run migrate -w @nego/api",
     "db:seed": "npm run seed -w @nego/api",
     "dev:api": "npm run build -w @nego/domain && npm run build -w @nego/api && npm run start -w @nego/api"

@@ -19,3 +19,6 @@ apps/*/android/app/src/main/assets/public/
 apps/*/ios/App/Pods/
 apps/*/ios/App/build/
 apps/*/.expo
+
+# OpenCode harness-memory machine state (auto-created by the sim.model-detect plugin)
+.opencode/harness-memory/.model-state.json
