@@ -300,6 +300,21 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 .map-pin.rider { background: var(--accent); color: #1a1200; }
 
+.order-map {
+  height: 250px; border-radius: 18px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-soft);
+  z-index: 0;
+}
+.map-marker {
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50% 50% 50% 4px;
+  background: var(--brand); font-size: 16px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+}
+.map-marker.customer { background: var(--accent); }
+.map-marker.rider { background: var(--ok); }
+.leaflet-container { font: inherit; }
+
 /* --------------------------------------------------------------- merchant */
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .kpi {

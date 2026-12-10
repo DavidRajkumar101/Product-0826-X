@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/dist
+.opencode
+apps/web/android
+docs
+Dockerfile
+wrangler*.jsonc

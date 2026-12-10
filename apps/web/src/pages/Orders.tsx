@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { clockTime, rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
+import { OrderMap } from "../components/OrderMap";
 
 interface OrderSummary {
   id: string;
@@ -237,23 +238,12 @@ export function OrderDetailPage() {
           <StatusBadge status={order.status} label={statusLabel(order.status)} />
         </div>
 
-        <div className="map-stub">
-          <div
-            className="map-pin"
-            style={{ left: "38%", top: "52%" }}
-          >
-            🏪 {order.shop?.name?.split(" ")[0] ?? "Shop"}
-          </div>
-          <div className="map-pin rider" style={{ left: "66%", top: rider?.lat ? "38%" : "62%" }}>
-            🛵{" "}
-            {rider?.lat != null && rider?.lng != null
-              ? `${rider.lat.toFixed(4)}, ${rider.lng.toFixed(4)}`
-              : "rider en route"}
-          </div>
-          <div style={{ position: "absolute", left: 12, bottom: 10 }} className="hint">
-            Live rider position after pickup
-          </div>
-        </div>
+        <OrderMap
+          shop={order.shop ? { lat: Number(order.shop.lat), lng: Number(order.shop.lng), name: order.shop.name } : null}
+          customer={order.address ? { lat: Number(order.address.lat), lng: Number(order.address.lng) } : null}
+          rider={rider && rider.lat != null && rider.lng != null ? { lat: Number(rider.lat), lng: Number(rider.lng), name: rider.display_name } : null}
+        />
+        <p className="hint">Live rider position after pickup · OpenStreetMap</p>
 
         {order.status === "COMPLETED" || order.status === "DELIVERED" ? null : (
           <div className="timeline">

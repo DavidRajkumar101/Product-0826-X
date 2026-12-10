@@ -30,6 +30,11 @@ export class AppConfig {
   readonly otpMaxAttempts = num("OTP_MAX_ATTEMPTS", 5);
   readonly isTest = this.nodeEnv === "test";
 
+  // Open-source SMS Gateway for Android. Empty values keep dev OTP fallback.
+  readonly smsGatewayUrl = process.env.SMS_GATEWAY_URL ?? "";
+  readonly smsGatewayUsername = process.env.SMS_GATEWAY_USERNAME ?? "";
+  readonly smsGatewayPassword = process.env.SMS_GATEWAY_PASSWORD ?? "";
+
   // Marketplace defaults; can be overridden at runtime by platform_config.
   readonly shopDiscoveryRadiusM = num("SHOP_DISCOVERY_RADIUS_M", 1000);
   readonly biddingWindowSeconds = num("BIDDING_WINDOW_SECONDS", 120);

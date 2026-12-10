@@ -5,6 +5,7 @@ import { hashSecret, randomToken, sha256, verifySecret, generateOtp } from "../.
 import { AppError } from "../../common/errors";
 import type { AuthUser, Role } from "../../common/auth";
 import { Db } from "../../db/db.service";
+import { SmsService } from "./sms.service";
 
 interface UserRow {
   id: string;
@@ -29,6 +30,7 @@ export class AuthService {
     private readonly db: Db,
     private readonly jwt: JwtService,
     private readonly config: AppConfig,
+    private readonly sms: SmsService,
   ) {}
 
   normalizePhone(input: string): string {
@@ -65,7 +67,13 @@ export class AuthService {
       throw AppError.tooManyRequests("otp_rate_limited", "Too many codes requested, try again later");
     }
 
-    const code = this.config.otpDevMode ? this.config.otpDevCode : generateOtp();
+    const code = this.config.otpDevMode && !this.sms.configured ? this.config.otpDevCode : generateOtp();
+
+    // If a gateway is configured, deliver first so a failed dispatch cannot
+    // leave an unusable OTP request behind. Unconfigured environments retain
+    // the existing dev-mode behavior.
+    await this.sms.sendOtp(phone, code);
+
     const expiresAt = new Date(Date.now() + this.config.otpTtlSeconds * 1000);
     const row = await this.db.one<{ id: string; expires_at: Date }>(
       `INSERT INTO otp_requests (phone, role, code_hash, expires_at)
@@ -73,17 +81,11 @@ export class AuthService {
       [phone, role, hashSecret(code), expiresAt],
     );
 
-    if (!this.config.otpDevMode) {
-      // SMS provider hook. Deliberately not implemented: pilots use Firebase
-      // Auth or an Indian SMS gateway behind this single call.
-      this.logger.log(`OTP dispatch requested for ${phone.slice(0, 3)}****${phone.slice(-2)}`);
-    }
-
     return {
       requestId: row!.id,
       phone,
       expiresAt: row!.expires_at.toISOString(),
-      ...(this.config.otpDevMode ? { devCode: code } : {}),
+      ...(this.config.otpDevMode && !this.sms.configured ? { devCode: code } : {}),
     };
   }
 

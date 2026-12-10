@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nego-api",
+  "main": "infrastructure/containers/api/worker.ts",
+  "compatibility_date": "2026-12-09",
+  "containers": [
+    {
+      "class_name": "NegoApiContainer",
+      "image": "./Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NEGO_API",
+        "class_name": "NegoApiContainer"
+      }
+    ]
+  },
+  "exports": {
+    "NegoApiContainer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}
