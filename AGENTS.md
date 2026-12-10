@@ -5,14 +5,22 @@ delivery partners) with customer-driven price discovery. React/Vite web +
 Android (Capacitor), NestJS modular-monolith API, PostgreSQL, Cloudflare
 Workers static hosting.
 
-## Harness memory (SIM)
+## Harness memory (SIM) — follow in every session
 
-- Every harness edit (a rule, skill, instruction, or plan change) must be
-  recorded in `.opencode/harness-memory/SIM.md` — root cause → edit →
-  predicted/observed outcome → model — via the `harness-memory` skill.
-- **Before changing the policy model**, run the skill's *Consult* pass to decide
-  keep/revise/replace/remove per entry instead of re-deriving past decisions.
-- Append to existing entries; never delete history.
+Self-Improvement Memory lives at `.opencode/harness-memory/SIM.md` and records
+*why* each harness rule, skill, instruction, or plan exists and how it actually
+performed, so the harness can be re-tuned deliberately instead of blind when the
+policy model changes. Load the `harness-memory` skill and follow it throughout.
+
+1. **Record** every harness edit (a rule, skill, instruction, or plan change)
+   into SIM — root cause → edit → predicted/observed outcome → model. Append to
+   existing entries; never delete history.
+2. **Consult** SIM before and after any policy-model change. If the user says
+   they are switching models (e.g. Kimi → Claude, Claude → OpenAI, or anything),
+   or the session's model differs from the latest *Model switches* ledger entry,
+   run the consult pass and report the keep/revise/replace/remove table.
+3. **Log** every model switch in the *Model switches* ledger, even if nothing
+   needed to change.
 
 ## Build & verify
 
