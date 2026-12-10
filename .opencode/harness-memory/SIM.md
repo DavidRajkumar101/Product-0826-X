@@ -39,7 +39,7 @@ which had to be revised.
 
 | Date | From | To | Outcome (kept / revised / removed) |
 | --- | --- | --- | --- |
-| — | — | — | *(record the first real switch here)* |
+| 2026-12-10 | opencode-go/deepseek-v4-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
 
 ---
 
@@ -292,7 +292,7 @@ Rules:
 - **Modification:** Added an environment-configured SMS Gateway for Android provider (`services/api/src/modules/auth/sms.service.ts`) and replaced the tracking map stub with a live Leaflet/OpenStreetMap component (`apps/web/src/components/OrderMap.tsx`). Dev OTP remains the fallback when `SMS_GATEWAY_URL` is empty; configured dispatch failures no longer create unusable OTP requests.
 - **Rationale:** Replace provider stubs with open-source options without changing the OTP or tracking flows. The Android gateway avoids paid SMS providers; Leaflet + OSM needs no API key, and OSRM remains available for future routed ETA.
 - **Predicted:** Real SMS OTP when gateway credentials are configured, and live shop/address/rider markers on the order map; no change to existing dev E2E behavior.
-- **Observed:** API + web builds pass; `verify.mjs` still reports `VERIFY OK` (81 checks). A mock gateway test passed the recipient, code payload, and basic-auth header, with `devCode` hidden. Leaflet map works locally and on the public Cloudflare URL. Real handset delivery still requires user-supplied gateway URL/credentials.
+- **Observed:** API + web builds pass; `verify.mjs` still reports `VERIFY OK` (81 checks). A mock gateway test passed the recipient, code payload, and basic-auth header, with `devCode` hidden. A separate `.env`-driven `start-api.ps1` startup test also dispatched a real OTP through the configured gateway and returned no devCode. Leaflet map works locally and on the public Cloudflare URL. Real handset delivery still requires user-supplied gateway URL/credentials.
 - **Decision:** kept (open-source integration preserves the existing flows and dev fallback)
 
 ---

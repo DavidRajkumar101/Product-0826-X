@@ -4,7 +4,6 @@
 # it is restarted after a short pause.
 
 $ErrorActionPreference = "Continue"
-$log = "C:\Users\aks\.nego\api.log"
 
 function Test-Port([string]$Server, [int]$Port) {
     $client = New-Object Net.Sockets.TcpClient
@@ -29,8 +28,27 @@ if (-not $ready) {
     Add-Content -Path $log -Value "[$(Get-Date -Format o)] WARN: postgres not reachable after 60s, starting anyway"
 }
 
-$env:DATABASE_URL = "postgresql://nego:nego@localhost:5433/nego"
-$env:OTP_DEV_MODE = "true"
+# Defaults for local development. Real values can be set in the process
+# environment or in the repo-root .env file (which is gitignored).
+if (-not $env:DATABASE_URL) {
+    $env:DATABASE_URL = "postgresql://nego:nego@localhost:5433/nego"
+}
+if (-not $env:OTP_DEV_MODE) {
+    $env:OTP_DEV_MODE = "true"
+}
+
+$envFile = "C:\Users\aks\nego\.env"
+if (Test-Path $envFile) {
+    Get-Content $envFile | ForEach-Object {
+        if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+            $name = $matches[1]
+            $value = $matches[2].Trim().Trim('"').Trim("'")
+            [Environment]::SetEnvironmentVariable($name, $value, "Process")
+        }
+    }
+}
+
+$log = if ($env:API_LOG_PATH) { $env:API_LOG_PATH } else { "C:\Users\aks\.nego\api.log" }
 Set-Location "C:\Users\aks\nego\services\api"
 
 # Run forever, restarting on unexpected exit (covers a DB-down-at-boot crash).

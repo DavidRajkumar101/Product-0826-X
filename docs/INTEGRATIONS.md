@@ -17,6 +17,14 @@ SMS_GATEWAY_PASSWORD="<password from the app>"
 - **Local mode:** install the app on an Android phone with a SIM, enable **Local Server**, and use the shown device IP/credentials. The API host must be able to reach that IP.
 - **Cloud mode:** enable **Cloud Server** in the app and use `https://api.sms-gate.app/3rdparty/v1/message` with the displayed credentials.
 - Leave `SMS_GATEWAY_URL` empty to keep the development OTP fallback (`123456`).
+- For the `nego-api` scheduled task, put these values in the repo-root **`.env`** (gitignored) and set `OTP_DEV_MODE="false"`. `infrastructure/windows/start-api.ps1` imports that file on every start. Example:
+
+  ```bash
+  OTP_DEV_MODE="false"
+  SMS_GATEWAY_URL="https://api.sms-gate.app/3rdparty/v1/message"
+  SMS_GATEWAY_USERNAME="your-gateway-username"
+  SMS_GATEWAY_PASSWORD="your-gateway-password"
+  ```
 
 ### Behavior
 
@@ -25,7 +33,7 @@ SMS_GATEWAY_PASSWORD="<password from the app>"
 - Dispatch failures return `502 sms_dispatch_failed`.
 - Verification, hashing, expiry, attempt limits, and token rotation are unchanged.
 
-Verified against a mock gateway: recipient, code payload, and basic-auth header are correct; `devCode` is hidden when configured. Actual handset delivery requires the user's configured gateway/SIM.
+Verified against a mock gateway: recipient, code payload, and basic-auth header are correct; `devCode` is hidden when configured. A separate startup test using `.env` + `infrastructure/windows/start-api.ps1` also dispatched a real OTP through the configured gateway. Actual handset delivery requires the user's configured gateway/SIM.
 
 ## Live maps — Leaflet + OpenStreetMap
 
