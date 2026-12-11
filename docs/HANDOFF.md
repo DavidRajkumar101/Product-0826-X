@@ -111,6 +111,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 
 - PostgreSQL runs as Windows service **`nego-postgres`** under LocalSystem, auto-start, port `5433`, data directory `C:\Users\aks\.nego\pgdata`.
 - API runs as boot-time scheduled task **`nego-api`** using `infrastructure/windows/start-api.ps1`; it waits for Postgres, sets `DATABASE_URL` and `OTP_DEV_MODE`, runs `node dist/main.js`, and restarts the process on exit.
+- Public IIS exposure runs as boot-time scheduled task **`nego-tunnel`** (`infrastructure/windows/install-tunnel-service.ps1`), which starts `cloudflared tunnel --url http://localhost:8080 --no-autoupdate` on boot and logs to `C:\Users\aks\.nego\tunnel.log`. This keeps the laptop-hosted backend publicly reachable after restarts (quick-tunnel URL may still change).
 - `infrastructure/windows/install-services.ps1` registers both; `restart-api.ps1` restarts the task.
 - IIS site **`nego`** on `:8080` serves `apps/web/dist`; `infrastructure/iis/deploy-iis.ps1` creates the app pool/site and grants `IUSR` + `IIS_IUSRS` read access to the repo.
 - `apps/web/public/web.config` provides SPA fallback and `.webmanifest` MIME type; copied into `dist` at build time.
