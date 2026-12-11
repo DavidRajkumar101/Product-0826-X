@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell, AuthGate } from "./components/AppShell";
 import { AuthProvider } from "./lib/auth";
@@ -44,8 +45,15 @@ function RoutedPages() {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, [location.pathname]);
   return (
-    <div key={location.pathname}>
-      <Routes>
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={location.pathname}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.2 }}
+      >
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/shops/:id" element={<ShopPage />} />
         <Route path="/cart" element={<CartPage />} />
@@ -115,7 +123,8 @@ function RoutedPages() {
         />
         <Route path="/account" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </div>
+        </Routes>
+      </motion.div>
+    </AnimatePresence>
   );
 }

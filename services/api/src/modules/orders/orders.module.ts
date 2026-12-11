@@ -7,6 +7,7 @@ import {
   RiderOrdersController,
 } from "./orders.controller";
 import { OrdersService } from "./orders.service";
+import { OsrmService } from "./osrm.service";
 
 @Module({
   imports: [CatalogModule],
@@ -16,7 +17,7 @@ import { OrdersService } from "./orders.service";
     MerchantOrdersController,
     RiderOrdersController,
   ],
-  providers: [OrdersService],
+  providers: [OrdersService, OsrmService],
   exports: [OrdersService],
 })
 export class OrdersModule {}

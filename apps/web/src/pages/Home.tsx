@@ -6,6 +6,8 @@ import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
 import { Empty, Section, Skeleton } from "../components/ui";
 import { ProductImage } from "../components/ProductImage";
+import { BannerCarousel } from "../components/BannerCarousel";
+import { ProductRail } from "../components/ProductRail";
 
 interface ShopSummary {
   id: string;
@@ -117,37 +119,7 @@ export default function Home() {
 
   return (
     <div className="page">
-      <motion.section
-        className="hero"
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 220, damping: 26 }}
-      >
-        <div className="hero-grid">
-          <div>
-            <span className="badge accent" style={{ marginBottom: 12 }}>
-              Chennai · 1 km market
-            </span>
-            <h1>Your street. Your price.</h1>
-            <p>
-              Shop the shops around you, or tell them what you want to pay and let the
-              neighbourhood compete for your basket.
-            </p>
-            <div className="hero-actions">
-              <Link className="btn accent" to="/bids/new">
-                🤝 Name your price
-              </Link>
-              <a className="btn secondary" href="#nearby">
-                Browse shops
-              </a>
-            </div>
-          </div>
-          <div className="hero-callout">
-            <h3>How bidding works</h3>
-            <p>Post your basket with a target price. Nearby shops accept or counter in two minutes. Pick the best total, then pay on delivery.</p>
-          </div>
-        </div>
-      </motion.section>
+      <BannerCarousel />
 
       <div className="search">
         <span aria-hidden>🔍</span>
@@ -242,6 +214,8 @@ export default function Home() {
           )}
         </Section>
       ) : null}
+
+      <ProductRail />
 
       <section className="section" id="nearby">
         <div className="section-head">

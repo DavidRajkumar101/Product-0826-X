@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "../lib/auth";
@@ -30,13 +31,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { location, locating, useMyLocation } = useLocation();
   const { count } = useCart();
   const navigate = useNavigate();
+  const [condensed, setCondensed] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setCondensed(window.scrollY > 48);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const role = user?.role ?? "CUSTOMER";
   const home = ROLE_HOME[role] ?? "/";
 
   return (
     <div className="app-shell">
-      <header className="topbar">
+      <header className={`topbar ${condensed ? "condensed" : ""}`}>
         <NavLink to={home} aria-label="nego home">
           <Brand />
         </NavLink>

@@ -47,4 +47,8 @@ export class AppConfig {
   readonly requestCooldownSeconds = num("REQUEST_COOLDOWN_SECONDS", 10);
   readonly riderPayoutBasePaise = num("RIDER_PAYOUT_BASE_PAISE", 2000);
   readonly riderPayoutPerKmPaise = num("RIDER_PAYOUT_PER_KM_PAISE", 500);
+
+  // Open-source routing engine. The public demo server is fine for development;
+  // production should use a managed or self-hosted OSRM instance.
+  readonly osrmBaseUrl = process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org";
 }

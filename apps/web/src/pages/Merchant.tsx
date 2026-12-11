@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { countdown, productName, rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Skeleton, StatusBadge, Toast } from "../components/ui";
+import Inventory from "./Inventory";
 
 interface ShopInfo {
   id: string;
@@ -54,7 +55,7 @@ const NEXT_STATUS: Record<string, { to: string; label: string } | undefined> = {
 export default function Merchant() {
   const { token, user } = useAuth();
   const [shops, setShops] = useState<ShopInfo[] | null>(null);
-  const [tab, setTab] = useState<"requests" | "orders">("requests");
+  const [tab, setTab] = useState<"requests" | "orders" | "inventory">("requests");
   const [requests, setRequests] = useState<MerchantRequest[] | null>(null);
   const [orders, setOrders] = useState<MerchantOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +132,9 @@ export default function Merchant() {
         <button className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>
           Orders
         </button>
+        <button className={tab === "inventory" ? "active" : ""} onClick={() => setTab("inventory")}>
+          Inventory
+        </button>
       </div>
 
       {error ? <Empty glyph="⚠️" title="Could not load" hint={error} /> : null}
@@ -145,7 +149,7 @@ export default function Merchant() {
             <RequestCard key={request.id} request={request} onDone={() => { loadRequests(); loadOrders(); }} onToast={setToast} />
           ))}
         </>
-      ) : (
+      ) : tab === "orders" ? (
         <>
           {!orders ? <Skeleton height={100} /> : null}
           {orders && orders.length === 0 ? (
@@ -155,6 +159,8 @@ export default function Merchant() {
             <OrderRow key={order.id} order={order} onDone={() => { loadOrders(); loadRequests(); }} onToast={setToast} />
           ))}
         </>
+      ) : (
+        <Inventory />
       )}
       <Toast message={toast} />
     </div>

@@ -21,6 +21,7 @@ import { AppConfig } from "../../config/app-config";
 import { Db } from "../../db/db.service";
 import { CatalogService, type ShopRow } from "../catalog/catalog.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { OsrmService } from "./osrm.service";
 
 export interface CheckoutInput {
   offerId?: string;
@@ -76,6 +77,7 @@ export class OrdersService {
     private readonly ledger: LedgerService,
     private readonly realtime: RealtimeGateway,
     private readonly config: AppConfig,
+    private readonly osrm: OsrmService,
   ) {}
 
   // ------------------------------------------------------------ checkout
@@ -563,6 +565,28 @@ export class OrdersService {
       codeAccess: { pickup: canSeePickupCode, delivery: canSeeDeliveryCode },
       payment: { method: order.payment_method, status: order.payment_status },
     };
+  }
+
+  /** Road distance and ETA from OSRM, with a clear unavailable fallback. */
+  async routeInfo(orderId: string, actor: { id: string; role: Role }) {
+    const detail = await this.orderDetail(orderId, actor);
+    const shop = detail.shop as { lat: number; lng: number; name: string } | null;
+    const address = detail.address as { lat: number; lng: number } | null;
+    if (!shop || !address) {
+      return { available: false, reason: "missing_coordinates" };
+    }
+    try {
+      const route = await this.osrm.route(shop, address);
+      return {
+        available: true,
+        distanceM: route.distanceM,
+        durationSeconds: route.durationSeconds,
+        etaMinutes: Math.max(1, Math.round(route.durationSeconds / 60)),
+        provider: "osrm",
+      };
+    } catch {
+      return { available: false, reason: "routing_unavailable" };
+    }
   }
 
   /** Rotates and returns a code to the party allowed to see it. */

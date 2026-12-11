@@ -89,6 +89,11 @@ export class OrdersController {
     return this.orders.tracking(id, user);
   }
 
+  @Get(":id/route")
+  route(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.orders.routeInfo(id, user);
+  }
+
   @Post(":id/pay")
   @HttpCode(200)
   pay(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {

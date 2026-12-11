@@ -126,6 +126,11 @@ export function OrderDetailPage() {
   const navigate = useNavigate();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [tracking, setTracking] = useState<Tracking | null>(null);
+  const [routeInfo, setRouteInfo] = useState<{
+    available: boolean;
+    distanceM?: number;
+    etaMinutes?: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<{ kind: string; code: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -139,6 +144,9 @@ export function OrderDetailPage() {
     api<Tracking>(`/orders/${id}/tracking`, { token })
       .then(setTracking)
       .catch(() => undefined);
+    api<typeof routeInfo>(`/orders/${id}/route`, { token })
+      .then(setRouteInfo)
+      .catch(() => setRouteInfo({ available: false }));
   }, [id, token]);
 
   useEffect(load, [load]);
@@ -243,6 +251,11 @@ export function OrderDetailPage() {
           customer={order.address ? { lat: Number(order.address.lat), lng: Number(order.address.lng) } : null}
           rider={rider && rider.lat != null && rider.lng != null ? { lat: Number(rider.lat), lng: Number(rider.lng), name: rider.display_name } : null}
         />
+        <p className="hint">
+          {routeInfo?.available && routeInfo.distanceM !== undefined
+            ? `Road route ${(routeInfo.distanceM / 1000).toFixed(1)} km · ETA ${routeInfo.etaMinutes} min (OSRM)`
+            : "Straight-line estimate · OSRM route unavailable"}
+        </p>
         <p className="hint">Live rider position after pickup · OpenStreetMap</p>
 
         {order.status === "COMPLETED" || order.status === "DELIVERED" ? null : (

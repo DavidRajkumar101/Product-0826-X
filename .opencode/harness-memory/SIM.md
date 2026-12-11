@@ -40,6 +40,17 @@ which had to be revised.
 | Date | From | To | Outcome (kept / revised / removed) |
 | --- | --- | --- | --- |
 | 2026-12-10 | opencode-go/deepseek-v4-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-10 | nvidia/moonshotai/kimi-k3.1-pro | opencode-go/deepseek-v4-pro | pending |
+| 2026-12-10 | opencode-go/deepseek-v4-pro | nvidia/nvidia/nemotron-3.5-bolt-e4b | pending |
+| 2026-12-10 | nvidia/nvidia/nemotron-3.5-bolt-e4b | opencode-go/deepseek-v4-pro | pending |
+| 2026-12-10 | opencode-go/deepseek-v4-pro | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-10 | openrouter/anthropic/claude-fable-5.2 | nvidia/nvidia/nemotron-3-ultra-550b-a55b | pending |
+| 2026-12-10 | nvidia/nvidia/nemotron-3-ultra-550b-a55b | openrouter/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-10 | openrouter/moonshotai/kimi-k3.1-pro | openrouter/~deepseek/deepseek-flash-latest | pending |
+| 2026-12-10 | openrouter/~deepseek/deepseek-flash-latest | openrouter/meta-llama/llama-3.3-70b-instruct | pending |
+| 2026-12-10 | openrouter/meta-llama/llama-3.3-70b-instruct | openrouter/nvidia/nemotron-3.5-super-vl:free | pending |
+| 2026-12-11 | nvidia/moonshotai/kimi-k3.1-pro | openrouter/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-11 | openrouter/moonshotai/kimi-k3.1-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
 
 ---
 

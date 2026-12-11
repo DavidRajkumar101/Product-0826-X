@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 
 export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []) {
@@ -50,11 +51,18 @@ export function StatusBadge({ status, label }: { status: string; label: string }
 
 export function Empty({ glyph, title, hint }: { glyph: string; title: string; hint?: string }) {
   return (
-    <div className="empty">
-      <div className="glyph">{glyph}</div>
+    <motion.div
+      className="empty"
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.2 }}
+    >
+      <motion.div className="glyph" animate={{ y: [0, -3, 0] }} transition={{ duration: 2, repeat: Infinity }}>
+        {glyph}
+      </motion.div>
       <strong>{title}</strong>
       {hint ? <p className="small">{hint}</p> : null}
-    </div>
+    </motion.div>
   );
 }
 
