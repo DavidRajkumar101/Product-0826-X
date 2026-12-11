@@ -10,8 +10,8 @@
 | Surface | URL | Notes |
 |---|---|---|
 | Public storefront (Cloudflare Workers Static Assets) | **https://nego-web.nego-market.workers.dev** | Deployed and verified in browser: shops load and customer OTP login works |
-| Public API (Cloudflare quick tunnel) | **https://pollution-asset-publicity-wiley.trycloudflare.com** | Proxies to local Node API on `localhost:3000`; temporary quick-tunnel URL |
-| API health | https://pollution-asset-publicity-wiley.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
+| Public API (Cloudflare quick tunnel) | **https://estimate-slot-removable-harvey.trycloudflare.com** | Proxies to local Node API on `localhost:3000`; temporary quick-tunnel URL |
+| API health | https://estimate-slot-removable-harvey.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
 | IIS local hosting | `http://localhost:8080` | Static SPA served by IIS with SPA fallback |
 | Local Vite dev server | `http://localhost:5173` | Dev server with `/api` and `/socket.io` proxy to `:3000` |
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
@@ -125,11 +125,11 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
    C:\tools\cloudflared\cloudflared.exe tunnel --url http://localhost:3000 --no-autoupdate
    ```
 
-   Current public tunnel URL: `https://pollution-asset-publicity-wiley.trycloudflare.com`.
+   Current public tunnel URL: `https://estimate-slot-removable-harvey.trycloudflare.com`.
 3. Built frontend with that API origin:
 
    ```powershell
-   $env:VITE_API_BASE = "https://pollution-asset-publicity-wiley.trycloudflare.com"
+   $env:VITE_API_BASE = "https://estimate-slot-removable-harvey.trycloudflare.com"
    npm run build -w @nego/web
    ```
 
