@@ -41,6 +41,9 @@ export function apiOrigin(): string {
   if (override) return override;
   if (isNative()) return EMULATOR_HOST;
   if (isViteDev()) return "";
+  // IIS serves the SPA on :8080 and reverse-proxies /api/v1 and /socket.io
+  // to the NestJS process on :3000, so same-origin is correct there.
+  if (window.location.port === "8080") return "";
   const protocol = window.location.protocol === "https:" ? "https" : "http";
   return `${protocol}://${window.location.hostname}:${API_PORT}`;
 }

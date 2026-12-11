@@ -114,6 +114,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 - `infrastructure/windows/install-services.ps1` registers both; `restart-api.ps1` restarts the task.
 - IIS site **`nego`** on `:8080` serves `apps/web/dist`; `infrastructure/iis/deploy-iis.ps1` creates the app pool/site and grants `IUSR` + `IIS_IUSRS` read access to the repo.
 - `apps/web/public/web.config` provides SPA fallback and `.webmanifest` MIME type; copied into `dist` at build time.
+- **IIS now also reverse-proxies the backend:** ARR was enabled via `infrastructure/iis/install-arr.ps1`; `web.config` rewrites `/api/v1/*` and `/socket.io/*` to `http://127.0.0.1:3000`. The frontend uses same-origin `/api/v1` on port 8080. Verified `http://localhost:8080/api/v1/health` and a full E2E order through the IIS proxy.
 
 ## 7. Cloudflare deployment performed
 
