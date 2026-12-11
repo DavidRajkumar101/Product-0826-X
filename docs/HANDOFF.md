@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-10  
-**Status:** First public deployment is live. Backend is currently exposed through a temporary Cloudflare quick tunnel. Docker is not installed yet.
+**Last updated:** 2026-12-11  
+**Status:** Latest polished version is deployed publicly and pushed to **https://github.com/DavidRajkumar101/Product-0826-X**. Backend runs locally on this laptop behind IIS, exposed publicly through a Cloudflare quick tunnel. Docker is installed, but Cloudflare Containers requires Workers Paid, so it is not used for the current deployment.
 
 ---
 
@@ -90,6 +90,9 @@ Storefront was re-themed to a Zepto-inspired **dark + magenta** palette:
 - verified in browser: dark body, magenta brand mark, cart badge;
 - real product photos for 29 of 31 seeded products (Unsplash CDN), with emoji fallback for missing URLs;
 - `framer-motion` animations on the hero, category chips, product/shop/offer cards, add-to-cart stepper, quantity bump, and bottom cart bar;
+- animated banner carousel and horizontal `ProductRail` on Home, plus animated route transitions and a condensing sticky header;
+- merchant **Inventory** tab to edit price, stock, availability, and open/close the shop (`pages/Inventory.tsx`);
+- real OSRM road distance and ETA on order tracking (`GET /orders/:id/route`);
 - live Leaflet/OpenStreetMap tracking (`components/OrderMap.tsx`) with shop, address, and rider markers;
 - real OTP integration through the open-source SMS Gateway for Android, configured via `SMS_GATEWAY_URL` / `SMS_GATEWAY_USERNAME` / `SMS_GATEWAY_PASSWORD` (dev OTP remains the fallback).
 
