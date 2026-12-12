@@ -96,4 +96,4 @@
 - [x] **Step 1: Run all domain/API/crypto/web checks, `git diff --check`, secrets scan and a fresh independent security/correctness review.**
 - [x] **Step 2: Apply migration to live DB, restart API, deploy Cloudflare and run public fake-document applicant→reject→resubmit→approve E2E.**
 - [x] **Step 3: Sync/build Android, update the existing GitHub APK release with a new Release 2 tag/asset and verify GitHub digest metadata.**
-- [ ] **Step 4: Record evidence and real-document gate, commit Release 2 only, push `master`, and verify remote equality.**
+- [x] **Step 4: Record evidence and real-document gate, commit Release 2 only, push `master`, and verify remote equality.**

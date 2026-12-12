@@ -136,7 +136,7 @@ Capacitor 6 Android project:
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
 - Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,459 bytes / 6.88 MiB; SHA-256 `ABDFB6E849C0593587F631055625C4A6AE4169CCAFB7D443031E8DCBF0A69E23`). Latest build embeds the current public API and Release 2 bundle `index-CwlJviBi.js`.
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.3.0-verified-onboarding`, asset name `nego-android.apk`; APK binary is not committed to Git).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.3.0-verified-onboarding`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 7,211,459 bytes and the matching digest `sha256:abdfb6e849c0593587f631055625c4a6ae4169ccafb7d443031e8dcbf0a69e23`.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
