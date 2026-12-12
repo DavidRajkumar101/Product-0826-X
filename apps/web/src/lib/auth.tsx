@@ -1,19 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { api, loginWithOtp } from "./api";
+import { api, loginWithOtp, refreshAuthSession } from "./api";
+import { createSessionGeneration, readSession, subscribeToSession, writeSession, type Session, type SessionUser } from "./session";
 
-export interface SessionUser {
-  id: string;
-  phone: string;
-  role: "CUSTOMER" | "MERCHANT" | "RIDER" | "ADMIN";
-  status?: string;
-}
-
-interface Session {
-  accessToken: string;
-  refreshToken: string;
-  user: SessionUser;
-}
+export type { SessionUser } from "./session";
 
 interface AuthState {
   user: SessionUser | null;
@@ -23,7 +13,6 @@ interface AuthState {
   logout: () => void;
 }
 
-const STORAGE_KEY = "nego.session";
 const AuthContext = createContext<AuthState | null>(null);
 
 export const DEMO_ACCOUNTS = {
@@ -33,50 +22,29 @@ export const DEMO_ACCOUNTS = {
   ADMIN: "+919000000000",
 } as const;
 
-function readSession(): Session | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Session;
-    if (!parsed.accessToken || !parsed.user) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => readSession());
   const [ready, setReady] = useState(false);
-  const refreshTimer = useRef<number | null>(null);
 
   const persist = useCallback((next: Session | null) => {
     setSession(next);
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(STORAGE_KEY);
+    writeSession(next);
   }, []);
 
   useEffect(() => {
     setReady(true);
+    return subscribeToSession(setSession);
   }, []);
 
-  // Silent refresh keeps a demo session alive without a login screen loop.
+  // Proactive refresh is an optimisation; api() also refreshes after a 401.
+  // This matters when Android suspends timers while the app is backgrounded.
   useEffect(() => {
     if (!session) return;
-    const interval = window.setInterval(async () => {
-      try {
-        const next = await api<{ accessToken: string; refreshToken: string }>("/auth/refresh", {
-          method: "POST",
-          body: { refreshToken: session.refreshToken },
-        });
-        persist({ ...session, accessToken: next.accessToken, refreshToken: next.refreshToken });
-      } catch {
-        /* keep the existing token; the next request surfaces the error */
-      }
+    const interval = window.setInterval(() => {
+      void refreshAuthSession().catch(() => undefined);
     }, 12 * 60 * 1000);
-    refreshTimer.current = interval;
     return () => window.clearInterval(interval);
-  }, [session, persist]);
+  }, [session]);
 
   const login = useCallback(
     async (phone: string, role: string) => {
@@ -84,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       persist({
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
+        generation: createSessionGeneration(),
         user: result.user as SessionUser,
       });
       return result.user as SessionUser;
@@ -92,12 +61,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Invalidate locally first so a pending refresh can never restore the login.
+    persist(null);
     if (session) {
       void api("/auth/logout", { method: "POST", body: { refreshToken: session.refreshToken } }).catch(
         () => undefined,
       );
     }
-    persist(null);
   }, [session, persist]);
 
   const value = useMemo<AuthState>(

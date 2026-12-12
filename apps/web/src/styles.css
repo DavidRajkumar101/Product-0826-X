@@ -206,12 +206,22 @@ input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- location chip ---------- */
 .location-chip {
-  display: inline-flex; align-items: center; gap: 8px;
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: min(42vw, 320px);
   padding: 8px 14px; border-radius: var(--radius-pill);
   background: var(--surface-soft); border: 1px solid var(--line);
   font-size: 13px; color: var(--ink-2); box-shadow: var(--shadow);
 }
-.location-chip strong { font-weight: 600; }
+.location-chip > span:last-child { min-width: 0; overflow: hidden; }
+.location-chip strong { display: block; max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.location-alert {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 8px 0 16px; padding: 12px 14px;
+  border: 1px solid rgba(249, 211, 16, 0.35); border-radius: 14px;
+  background: rgba(249, 211, 16, 0.08); color: var(--ink-2);
+  font-size: 12px; line-height: 1.5;
+}
+.location-alert .btn { flex-shrink: 0; }
+.auth-connection-reset { margin: 10px auto 0; font-size: 12px; }
 
 /* ---------- hero ---------- */
 .hero {

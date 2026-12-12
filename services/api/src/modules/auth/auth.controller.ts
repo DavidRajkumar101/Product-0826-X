@@ -50,6 +50,7 @@ export class AuthController {
     return this.auth.refresh(body.refreshToken);
   }
 
+  @Public()
   @Post("logout")
   logout(@Body() body: RefreshDto) {
     return this.auth.logout(body.refreshToken);

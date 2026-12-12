@@ -28,7 +28,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { location, locating, useMyLocation } = useLocation();
+  const { location, locating, locationError, useMyLocation } = useLocation();
   const { count } = useCart();
   const navigate = useNavigate();
   const [condensed, setCondensed] = useState(false);
@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </NavLink>
         <div className="topbar-spacer" />
         {role === "CUSTOMER" ? (
-          <button className="location-chip" onClick={useMyLocation} title="Use my location">
+          <button className="location-chip" onClick={useMyLocation} title={`Use current GPS location. Current: ${location.label}`}>
             <span aria-hidden>📍</span>
             <span>
               <strong>{locating ? "Locating…" : location.label}</strong>
@@ -68,6 +68,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           {user ? "👤" : "→"}
         </button>
       </header>
+
+      {locationError && role === "CUSTOMER" ? (
+        <div className="location-alert" role="alert">
+          <span>{locationError} Currently showing {location.label}.</span>
+          <button className="btn sm secondary" onClick={useMyLocation} disabled={locating}>Retry</button>
+        </div>
+      ) : null}
 
       {children}
 

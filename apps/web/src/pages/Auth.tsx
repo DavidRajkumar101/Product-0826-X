@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { DEMO_ACCOUNTS, useAuth } from "../lib/auth";
-import { getApiOverride, setApiOverride } from "../lib/config";
+import { apiOrigin, getApiOverride, setApiOverride } from "../lib/config";
 import { Brand } from "../components/AppShell";
 import { Empty, Toast } from "../components/ui";
 
@@ -94,6 +94,19 @@ export function Login() {
             ))}
           </div>
           <p className="auth-privacy">🔒 OTP protected · No password needed</p>
+          {getApiOverride() ? (
+            <button
+              type="button"
+              className="btn ghost sm auth-connection-reset"
+              title={`Saved override: ${getApiOverride()}`}
+              onClick={() => {
+                setApiOverride("");
+                window.location.reload();
+              }}
+            >
+              Connection issue? Reset server override
+            </button>
+          ) : null}
         </motion.div>
       </div>
       <Toast message={toast} />
@@ -161,15 +174,16 @@ export function Account() {
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Connection</h2>
         <p className="small muted">
-          The native app reaches the backend over your network. On an Android emulator the default is
-          the host loopback; on a physical device set your computer&apos;s LAN address.
+          This build currently connects to <strong>{apiOrigin() || "this site's API proxy"}</strong>.
+          Public builds need no network setup. For local development only, an optional override can use
+          <code> http://10.0.2.2:3000 </code> on an emulator or your computer&apos;s LAN address on a phone.
         </p>
         <div className="row">
           <input
             className="field"
             style={{ flex: 1, border: "1px solid var(--line)", borderRadius: 11, padding: 11 }}
             value={apiHost}
-            placeholder="e.g. http://192.168.1.10:3000"
+            placeholder="Optional development API override"
             inputMode="url"
             onChange={(event) => setApiHost(event.target.value)}
           />

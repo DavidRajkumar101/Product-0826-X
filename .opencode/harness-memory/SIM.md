@@ -56,6 +56,8 @@ which had to be revised.
 | 2026-12-11 | nvidia/moonshotai/kimi-k3.1-pro | opencode/tidepool-alpha-free | pending |
 | 2026-12-11 | opencode/tidepool-alpha-free | openrouter/nvidia/nemotron-3.5-super-vl:free | pending |
 | 2026-12-11 | openrouter/nvidia/nemotron-3.5-super-vl:free | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-11; all model-agnostic, no harness edits required |
+| 2026-12-12 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/nvidia/nemotron-3.5-bolt-e4b | pending |
+| 2026-12-12 | nvidia/nvidia/nemotron-3.5-bolt-e4b | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-12; all model-agnostic, no harness rules removed |
 
 ---
 
@@ -327,7 +329,7 @@ Rules:
 - **Modification:** Added SIM (this file), the `harness-memory` skill (record/update/consult), and an `AGENTS.md` that routes every harness edit through SIM.
 - **Rationale:** The harness alone doesn't explain *why* an instruction exists or *how it performed*; SIM carries that experience alongside the harness (the paper's central claim).
 - **Predicted:** Model changes become a guided keep/revise/replace/remove pass instead of blind re-tuning.
-- **Observed:** In effect from 2026-12-10; the 2026-12-11 consult on nvidia/moonshotai/kimi-k3.1-pro kept P-01–P-11 because all root causes are model-agnostic.
+- **Observed:** In effect from 2026-12-10; the 2026-12-11 consult kept P-01–P-11 and the 2026-12-12 resumed-session consult kept P-01–P-12 on nvidia/moonshotai/kimi-k3.1-pro because all root causes are model-agnostic.
 - **Decision:** kept
 
 ---
@@ -347,3 +349,10 @@ Rules:
 - **Predicted:** Fewer partial integrations and a repeatable release gate.
 - **Observed:** API/web builds, domain 14 tests, full 81-check E2E, chat 6 tests, feedback 24 checks, signature 11 checks and release feature E2E passed. Browser checks caught and led to fixes for credential-required CARTO tiles, Leaflet cleanup/redraw errors and a moderation filter race. Twilio live enable remains blocked by provider permissions, accurately documented rather than claimed complete.
 - **Decision:** kept (the plan exposed integration issues before deployment and preserved working demo fallbacks)
+
+##### A02 — 2026-12-12 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added an approved current-location address design and native implementation plan (`2026-12-12-current-location-address*`), alongside a live mobile-session reliability hotfix and explicit public/Android regression gates.
+- **Rationale:** The earlier release proved endpoint health but missed restored-token expiry, silent GPS fallback, stale packaged Android configuration, and disabled IIS WebSockets. Reproduction-driven checks cover the actual user symptoms instead of only API health.
+- **Predicted:** Expired sessions recover without manual re-login, GPS/address failures become visible and non-destructive, and web/Android deployment evidence stays aligned.
+- **Observed:** Public invalid-token reproduction recovered via refresh 201 → Orders 200 and Bids 200. Independent review caught logout/account-switch races, native timeout, shared offer-action error, and logged-out override recovery gaps; all were fixed before commit. Isolated delayed-refresh tests proved logout stays cleared with revoked rotated tokens and account B is preserved without old-request replay. Real Nominatim address 200, coordinate fallback for 503/malformed responses, no long-label overflow, actionable permission denial, and logged-out override reset passed. Public map rendered tiles/routes/markers with websocket 101 and no console errors. Domain 14/14, backend 81 checks, web/API typechecks, and Android `BUILD SUCCESSFUL` passed; merged manifests include both location permissions.
+- **Decision:** kept (live symptom reproduction exposed and prevented failures that the earlier release suite missed)

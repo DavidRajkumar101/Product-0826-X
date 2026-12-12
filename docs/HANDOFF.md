@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
 **Last updated:** 2026-12-12
-**Status:** Premium commerce release completed and verified: premium responsive UI, real road-route maps, Razorpay + signed webhooks, customer/rider text and voice chat, and admin-moderated mutual feedback. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay and Twilio delivery require valid provider credentials.
+**Status:** Premium commerce release plus mobile reliability hotfix deployed: automatic access-token refresh/retry, fresh Android/web GPS with readable OpenStreetMap addresses, working public order maps, and IIS WebSockets. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay and Twilio delivery require valid provider credentials.
 
 ---
 
@@ -17,7 +17,7 @@
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
 | Local database | `localhost:5433` | PostgreSQL 17.12, database `nego` |
 
-**Important:** the `trycloudflare.com` URL is a quick tunnel, not a stable production hostname. If that tunnel stops or is restarted, its URL may change; the web app must then be rebuilt and redeployed with the new `VITE_API_BASE`.
+**Important:** the `trycloudflare.com` URL is a quick tunnel, not a stable production hostname. If that tunnel stops or is restarted, its URL may change. Rebuild/redeploy with the new `VITE_API_BASE`, or use **You → Connection** to set a runtime API override without rebuilding (the override now takes precedence in production and native builds).
 
 ---
 
@@ -82,7 +82,10 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 - Merchant: live bid inbox, offer composer, order accept/pack/ready, pickup-code reveal, cancellation approval.
 - Rider: available/active jobs, accept/arrive/pickup/start/deliver with OTP, availability toggle, location sharing, earnings.
 - Admin: GMV/open bids/riders online/platform margin, live config, recent orders.
-- Realtime namespace **`/rt`**, authenticated by the same JWT. The web socket client was fixed to use this namespace; prior default `/` namespace caused silent realtime failure.
+- Realtime namespace **`/rt`**, authenticated by the same JWT. IIS WebSockets is enabled; the public order page negotiates `wss` with HTTP 101 and no browser console errors.
+- Restored/backgrounded mobile sessions share one refresh per login generation after a 401, persist rotated tokens across tabs, and retry only within the same user/login. Logout/account switches cannot resurrect or replay an old request; discarded rotated tokens are revoked best-effort. Bids/Orders clear stale load errors after recovery, while offer-action errors remain separate.
+- Current-location requests use fresh high-accuracy GPS on web and native Android, a JavaScript-side native timeout with stale-result protection, readable OpenStreetMap/Nominatim addresses, exact-coordinate fallback, actionable permission errors, and overflow-safe long-address display. Reverse geocoding needs no OSM OAuth client/secret; none is stored.
+- A logged-out **Reset server override** action on the login screen clears stale API addresses and restores the built-in backend.
 - API responses set `cache-control: no-store` and Express ETag disabled to avoid browser 304/empty-body issues.
 
 ### Current UI theme
@@ -115,10 +118,10 @@ Capacitor 6 Android project:
 - Project: `apps/web/android`
 - App ID: `com.nego.market`
 - App label: `nego`
-- `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (~4.4 MB, verified with `aapt dump badging`).
+- `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (6.88 MB; SHA-256 `9A4799A641EF0C34E79C9428DFCABA37FA7CBA4192443A3742B49E515FFDDF8D`). Latest build embeds the current public API and race-safe address/session bundle `index-BV7hB1DL.js`.
 
-Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults to `http://10.0.2.2:3000`; physical devices use the **You → Connection** field for a LAN address or other API origin.
+Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
 ## 6. Windows / IIS operations
 
@@ -129,6 +132,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 - IIS site **`nego`** on `:8080` serves `apps/web/dist`; `infrastructure/iis/deploy-iis.ps1` creates the app pool/site and grants `IUSR` + `IIS_IUSRS` read access to the repo.
 - `apps/web/public/web.config` provides SPA fallback and `.webmanifest` MIME type; copied into `dist` at build time.
 - **IIS now also reverse-proxies the backend:** ARR was enabled via `infrastructure/iis/install-arr.ps1`; `web.config` rewrites `/api/v1/*` and `/socket.io/*` to `http://127.0.0.1:3000`. The frontend uses same-origin `/api/v1` on port 8080. Verified `http://localhost:8080/api/v1/health` and a full E2E order through the IIS proxy.
+- **IIS WebSockets enabled:** `Enable-WindowsOptionalFeature -Online -FeatureName IIS-WebSockets -All -NoRestart`; restart `WAS`/`W3SVC` elevated after enabling. Verified a direct public Socket.IO websocket connection and browser HTTP 101 upgrade through the quick tunnel.
 
 ## 7. Cloudflare deployment performed
 
@@ -163,7 +167,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
-   Latest premium commerce release: Cloudflare Version ID `bc52d835-40a6-49d6-82f3-59eae278b2ba`.
+   Latest race-safe mobile reliability/address release: Cloudflare Version ID `8dbde524-58cd-4a1b-8941-2d4de697f7e9`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -176,6 +180,10 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 - Chat unit tests — **6/6 passed**; feedback integration suite — **24 checks passed**; Razorpay checkout/raw-webhook signature checks — **11 passed**.
 - Local + public release feature E2E — text chat authorization, voice byte/MIME integrity, all six mutual reviews, admin approvals, exact shop/rider aggregates, 22-point OSRM geometry and balanced ledger.
 - Browser checks — storefront/shop/cart, online demo payment, map route/recenter/unmount with no console errors, chat send, customer feedback submit, and admin approval.
+- Mobile session regression, local IIS and public Workers — invalid access token + valid refresh token produces refresh 201, Orders retry 200, Bids 200, cleared stale errors, and no invalid-token message.
+- Public order map — 8 loaded tiles, 3 SVG paths, shop/home markers, route 200, OSRM distance/ETA, websocket 101, and zero console errors.
+- Address release — real Nominatim 200 and readable Bengaluru test address; 503/malformed lookup preserve exact coordinates; GPS denial shows an actionable alert; long labels have no horizontal overflow.
+- Android final build — `BUILD SUCCESSFUL`; current public API embedded; coarse/fine permissions present in both merged debug manifests.
 - Manual end-to-end browser/API passes:
   - customer COD order through merchant pack and rider pickup/delivery to `COMPLETED`;
   - bid → merchant accepted-at-target → customer select → order;

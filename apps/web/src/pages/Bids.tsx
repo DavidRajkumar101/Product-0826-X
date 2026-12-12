@@ -110,9 +110,14 @@ function useAsyncBids(token: string | null) {
       return;
     }
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     api<BidSummary[]>("/bids", { token })
       .then((response) => {
-        if (!cancelled) setData(response);
+        if (!cancelled) {
+          setData(response);
+          setError(null);
+        }
       })
       .catch((cause: Error) => {
         if (!cancelled) setError(cause.message);
@@ -488,6 +493,7 @@ export function BidDetail() {
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [offers, setOffers] = useState<Offer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [selecting, setSelecting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -495,9 +501,13 @@ export function BidDetail() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
+    setError(null);
     api<RequestDetail>(`/bids/${id}`, { token })
       .then((response) => {
-        if (!cancelled) setDetail(response);
+        if (!cancelled) {
+          setDetail(response);
+          setError(null);
+        }
       })
       .catch((cause: Error) => {
         if (!cancelled) setError(cause.message);
@@ -522,6 +532,7 @@ export function BidDetail() {
         ]);
         setOffers(next.items);
         setDetail(request);
+        setError(null);
       } catch {
         /* transient */
       }
@@ -555,7 +566,7 @@ export function BidDetail() {
   async function select(offer: Offer) {
     if (!token) return;
     setSelecting(offer.id);
-    setError(null);
+    setActionError(null);
     try {
       await api(`/bids/${id}/select`, { method: "POST", token, body: { offerId: offer.id } });
       const order = await api<{ id: string }>("/orders/checkout", {
@@ -567,7 +578,7 @@ export function BidDetail() {
       setToast("Offer locked in");
       navigate(`/orders/${order.id}`);
     } catch (cause) {
-      setError((cause as Error).message);
+      setActionError((cause as Error).message);
     } finally {
       setSelecting(null);
     }
@@ -582,6 +593,7 @@ export function BidDetail() {
       </button>
 
       {error ? <Empty glyph="⚠️" title="Something went wrong" hint={error} /> : null}
+      {actionError ? <Empty glyph="⚠️" title="Offer could not be selected" hint={actionError} /> : null}
       {!detail && !error ? <Skeleton height={120} /> : null}
 
       {detail ? (

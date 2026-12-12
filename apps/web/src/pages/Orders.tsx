@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -27,12 +27,21 @@ export function OrdersList() {
   const { token, ready } = useAuth();
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
 
   const load = useCallback(() => {
     if (!token) return;
+    const version = ++requestVersion.current;
+    setError(null);
     api<OrderSummary[]>("/orders", { token })
-      .then(setOrders)
-      .catch((cause: Error) => setError(cause.message));
+      .then((response) => {
+        if (version !== requestVersion.current) return;
+        setOrders(response);
+        setError(null);
+      })
+      .catch((cause: Error) => {
+        if (version === requestVersion.current) setError(cause.message);
+      });
   }, [token]);
 
   useEffect(load, [load]);
@@ -145,15 +154,24 @@ export function OrderDetailPage() {
     path?: { lat: number; lng: number }[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
   const [code, setCode] = useState<{ kind: string; code: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     if (!token) return;
+    const version = ++requestVersion.current;
+    setError(null);
     api<OrderDetail>(`/orders/${id}`, { token })
-      .then(setOrder)
-      .catch((cause: Error) => setError(cause.message));
+      .then((response) => {
+        if (version !== requestVersion.current) return;
+        setOrder(response);
+        setError(null);
+      })
+      .catch((cause: Error) => {
+        if (version === requestVersion.current) setError(cause.message);
+      });
     api<Tracking>(`/orders/${id}/tracking`, { token })
       .then(setTracking)
       .catch(() => undefined);

@@ -35,10 +35,12 @@ function stripSlash(value: string): string {
 
 /** Returns the origin (scheme://host:port) to reach the API, or "" for same-origin. */
 export function apiOrigin(): string {
-  const fromEnv = import.meta.env.VITE_API_BASE as string | undefined;
-  if (fromEnv) return stripSlash(fromEnv);
+  // An explicit runtime choice must work in production/native builds too.
+  // This lets a physical device recover from an expired tunnel without an APK rebuild.
   const override = readOverride();
   if (override) return override;
+  const fromEnv = import.meta.env.VITE_API_BASE as string | undefined;
+  if (fromEnv) return stripSlash(fromEnv);
   if (isNative()) return EMULATOR_HOST;
   if (isViteDev()) return "";
   // IIS serves the SPA on :8080 and reverse-proxies /api/v1 and /socket.io
