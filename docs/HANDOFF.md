@@ -128,7 +128,7 @@ Capacitor 6 Android project:
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
 - Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,089 bytes / 6.88 MiB; SHA-256 `113FFB58F12924740D097884289B7EC773AD781455BF425777F6D02912C60651`). Latest build embeds the current public API and Release 1 bundle `index-BFUO52b9.js`.
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (asset name `nego-android.apk`; APK binary is not committed to Git).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.2.0-customer-foundation`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 7,211,089 bytes and the matching server-side digest `sha256:113ffb58f12924740d097884289b7ec773ad781455bf425777f6d02912c60651`.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -243,7 +243,8 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 3. **Razorpay credentials:** set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, then point the Razorpay webhook to `/api/v1/payments/razorpay/webhook`. Demo payments remain available only for local development/test.
 4. **Twilio sender and key permissions:** the supplied API key was rejected with HTTP 401 / code 8001 (`actor doesn't have any assertions`). Provide a Standard API key with Messaging permission and a Messaging Service SID with an SMS-capable sender. No live SMS claim is made until that succeeds.
 5. **Offline/native:** product images need internet; release signing and production app icons are follow-ups.
-6. **Production hardening:** custom domain + HTTPS, provider credential rotation, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed.
+6. **APK download-host check:** the stable latest URL redirects to the correct asset and GitHub reports matching digest/size/state, but `release-assets.githubusercontent.com` timed out from this environment. Verify actual handset download/install when that host is reachable.
+7. **Production hardening:** custom domain + HTTPS, provider credential rotation, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed. Real KYC uploads remain gated on admin OTP removal, strong stable JWT/encryption keys, HTTPS and backups.
 
 ## 13. Recommended next steps
 

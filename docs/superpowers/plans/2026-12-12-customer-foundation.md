@@ -92,5 +92,5 @@
 - [x] **Step 1: Add browser assertions for web/native/dismissed/install-prompt states and valid manifest icons/service worker.**
 - [x] **Step 2: Implement install UI and network-only service worker; do not cache API/private responses.**
 - [x] **Step 3: Run domain tests, full API E2E, root/web typechecks, `git diff --check`, and a fresh independent release review; fix blockers.**
-- [ ] **Step 4: Migrate/restart the API, deploy Cloudflare, run public profile/address/order regressions, sync/build Android, publish `nego-android.apk` to GitHub Releases, and verify the public download.**
-- [ ] **Step 5: Record evidence/limitations in HANDOFF and SIM, commit Release 1 only, push `master`, and verify remote commit equality.**
+- [x] **Step 4: Migrate/restart the API, deploy Cloudflare, run public profile/address/order regressions, sync/build Android, publish `nego-android.apk` to GitHub Releases, and verify the public download.** Stable redirect plus GitHub state/size/SHA-256 matched; the asset host timed out locally, so handset download remains documented for a reachable network.
+- [x] **Step 5: Record evidence/limitations in HANDOFF and SIM, commit Release 1 only, push `master`, and verify remote commit equality.**
