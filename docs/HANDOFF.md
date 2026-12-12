@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
 **Last updated:** 2026-12-12
-**Status:** Premium commerce release plus mobile reliability hotfix deployed: automatic access-token refresh/retry, fresh Android/web GPS with readable OpenStreetMap addresses, working public order maps, and IIS WebSockets. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay and Twilio delivery require valid provider credentials.
+**Status:** Release 1 customer foundation deployed: editable customer name/private photo, four-address book, recipient ordering with immutable delivery snapshots, transactional offer-checkout safeguards, responsive account/checkout UI, PWA install support, and a GitHub Releases Android download. Backend runs locally behind IIS through a Cloudflare quick tunnel. Rider/shop KYC and structured chat locations are the next independent releases. Live Razorpay and Twilio delivery require valid provider credentials.
 
 ---
 
@@ -10,8 +10,8 @@
 | Surface | URL | Notes |
 |---|---|---|
 | Public storefront (Cloudflare Workers Static Assets) | **https://nego-web.nego-market.workers.dev** | Deployed and verified in browser: shops load and customer OTP login works |
-| Public API (Cloudflare quick tunnel) | **https://estimate-slot-removable-harvey.trycloudflare.com** | Proxies to local Node API on `localhost:3000`; temporary quick-tunnel URL |
-| API health | https://estimate-slot-removable-harvey.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
+| Public API (Cloudflare quick tunnel) | **https://michigan-jerry-lace-beatles.trycloudflare.com** | Proxies to local Node API on `localhost:3000`; temporary quick-tunnel URL |
+| API health | https://michigan-jerry-lace-beatles.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
 | IIS local hosting | `http://localhost:8080` | Static SPA served by IIS with SPA fallback |
 | Local Vite dev server | `http://localhost:5173` | Dev server with `/api` and `/socket.io` proxy to `:3000` |
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
@@ -42,6 +42,8 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 ## 3. Implemented backend behavior
 
 - OTP auth (dev code `123456`), JWT access/refresh rotation, role guards, admin dev OTP gating.
+- Customer profile name editing and optional JPEG/PNG/WebP photo with canvas resize, MIME/signature/size validation, PostgreSQL storage and authenticated `private, no-store` downloads; photo bytes never appear in `/auth/me` or session payloads.
+- Maximum four customer addresses enforced transactionally and by a database trigger, one-default partial unique index, full ownership checks, map coordinates, instructions and optional saved recipients.
 - Catalog, shops, categories, products, basket quote.
 - Discovery radius/serviceability with open approved shops ordered by distance.
 - Bidding:
@@ -53,7 +55,9 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
   - selection locks request/offer, re-checks stock, invalidates siblings;
   - in-process 30-second expiry sweeper.
 - Orders:
-  - fixed-price and selected-offer checkout;
+  - fixed-price and selected-offer checkout with transactional shop/address ownership/serviceability revalidation;
+  - permanent recipient/address/coordinate/instruction snapshots used by order details, rider jobs, maps and paid-order finalization;
+  - one order per offer enforced by a locked duplicate check and partial unique index, including retries with a new idempotency key;
   - idempotency-key replay and conflicting-body 409;
   - atomic stock reservation at checkout and stock restore on cancellation;
   - COD goes straight to `CONFIRMED`;
@@ -67,6 +71,7 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
   - accept → arrive → pickup OTP → start → delivery OTP;
   - explicit `POST /delivery/jobs/:id/start`;
   - active job statuses include customer-bound states so rider UI does not lose the job after pickup;
+  - exact recipient/drop details restricted to the assigned rider; unassigned offers expose only approximate area, never exact coordinates;
   - rider location posting and earnings.
 - Settlement: on delivery, three ledger entries (SHOP = items − commission, RIDER = payout, PLATFORM = remainder) must sum to order total.
 - Admin dashboard, shops/orders/config/ledger/audit views plus feedback moderation.
@@ -78,7 +83,10 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 ## 4. Frontend behavior
 
 - Customer: nearby shops, search, product listing, cart, COD/UPI checkout, order timeline/tracking, rotating delivery code.
-- Bidding: target-price/quote builder, live offers with ranked factors, select and checkout.
+- **You → Profile:** editable customer name, optional private photo with initial fallback, and up to four addresses with GPS/draggable Leaflet pin, instructions, recipient and default controls.
+- Cart and bid-offer checkout share saved-address selection plus **For me / For someone else**, formatted-phone normalization and manual delivery-code guidance. Order and assigned-rider views show the immutable recipient/drop snapshot.
+- Home and You include a dismissible **Get the nego app** card with a stable GitHub Releases APK link and optional browser PWA install prompt; it is hidden in native Android. A network-only service worker never caches private/API data.
+- Bidding: target-price/quote builder with saved delivery address, live offers with ranked factors, and atomic select-and-checkout with fingerprint-stable retry keys.
 - Merchant: live bid inbox, offer composer, order accept/pack/ready, pickup-code reveal, cancellation approval.
 - Rider: available/active jobs, accept/arrive/pickup/start/deliver with OTP, availability toggle, location sharing, earnings.
 - Admin: GMV/open bids/riders online/platform margin, live config, recent orders.
@@ -119,7 +127,8 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (6.88 MB; SHA-256 `9A4799A641EF0C34E79C9428DFCABA37FA7CBA4192443A3742B49E515FFDDF8D`). Latest build embeds the current public API and race-safe address/session bundle `index-BV7hB1DL.js`.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,089 bytes / 6.88 MiB; SHA-256 `113FFB58F12924740D097884289B7EC773AD781455BF425777F6D02912C60651`). Latest build embeds the current public API and Release 1 bundle `index-BFUO52b9.js`.
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (asset name `nego-android.apk`; APK binary is not committed to Git).
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -143,11 +152,11 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    C:\tools\cloudflared\cloudflared.exe tunnel --url http://localhost:3000 --no-autoupdate
    ```
 
-   Current public tunnel URL: `https://estimate-slot-removable-harvey.trycloudflare.com`.
+   Current public tunnel URL: `https://michigan-jerry-lace-beatles.trycloudflare.com`.
 3. Built frontend with that API origin:
 
    ```powershell
-   $env:VITE_API_BASE = "https://estimate-slot-removable-harvey.trycloudflare.com"
+   $env:VITE_API_BASE = "https://michigan-jerry-lace-beatles.trycloudflare.com"
    npm run build -w @nego/web
    ```
 
@@ -167,7 +176,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
-   Latest race-safe mobile reliability/address release: Cloudflare Version ID `8dbde524-58cd-4a1b-8941-2d4de697f7e9`.
+   Latest Release 1 customer-foundation deployment: Cloudflare Version ID `6dd9a818-ac52-4b03-ae5b-35e4a8b718c1`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -176,13 +185,16 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 ## 8. Verification history
 
 - `npm test -w @nego/domain` — **14 tests passed**.
-- `node services/api/scripts/verify.mjs` — **81 checks passed, `VERIFY OK`**, including auth, discovery, catalog, bidding, idempotency, order lifecycle, rider lifecycle, codes, tracking, completion, ledger, earnings, admin, fixed price, cancellation/stock restore, UPI demo pay, and refresh rotation.
+- `node services/api/scripts/verify.mjs` — **133 checks passed, `VERIFY OK`**, including the original marketplace lifecycle plus customer profile/photo privacy, concurrent fifth-address rejection, default/ownership rules, formatted recipients, closed-shop/direct-offer recovery, duplicate-offer prevention, delivery snapshots, coordinate privacy, paid finalization, stock restoration and refresh rotation.
 - Chat unit tests — **6/6 passed**; feedback integration suite — **24 checks passed**; Razorpay checkout/raw-webhook signature checks — **11 passed**.
 - Local + public release feature E2E — text chat authorization, voice byte/MIME integrity, all six mutual reviews, admin approvals, exact shop/rider aggregates, 22-point OSRM geometry and balanced ledger.
 - Browser checks — storefront/shop/cart, online demo payment, map route/recenter/unmount with no console errors, chat send, customer feedback submit, and admin approval.
 - Mobile session regression, local IIS and public Workers — invalid access token + valid refresh token produces refresh 201, Orders retry 200, Bids 200, cleared stale errors, and no invalid-token message.
 - Public order map — 8 loaded tiles, 3 SVG paths, shop/home markers, route 200, OSRM distance/ETA, websocket 101, and zero console errors.
 - Address release — real Nominatim 200 and readable Bengaluru test address; 503/malformed lookup preserve exact coordinates; GPS denial shows an actionable alert; long labels have no horizontal overflow.
+- Release 1 browser checks — customer name/photo editing, address create/default/map pin, recipient checkout, GPS-denial visibility, valid PWA icons/service worker, no console errors, and no viewport overflow or sub-44 px address-editor buttons at 390 px.
+- Session regressions — multipart photo `PUT 401 → refresh 201 → PUT 200`; delayed customer-A address mutation cannot overwrite customer-B after account switch; NewBid/Rider clear private state and reject stale responses.
+- Public Release 1 E2E — recipient address → formatted-phone COD checkout → address edit/delete with unchanged order snapshot → cancellation → stock restoration (`PUBLIC RELEASE1 OK`, cancelled test order `227ffb72-4c41-438c-987c-9c72c5d902fd`).
 - Android final build — `BUILD SUCCESSFUL`; current public API embedded; coarse/fine permissions present in both merged debug manifests.
 - Manual end-to-end browser/API passes:
   - customer COD order through merchant pack and rider pickup/delivery to `COMPLETED`;

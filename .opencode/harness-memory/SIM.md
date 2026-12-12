@@ -356,3 +356,10 @@ Rules:
 - **Predicted:** Expired sessions recover without manual re-login, GPS/address failures become visible and non-destructive, and web/Android deployment evidence stays aligned.
 - **Observed:** Public invalid-token reproduction recovered via refresh 201 → Orders 200 and Bids 200. Independent review caught logout/account-switch races, native timeout, shared offer-action error, and logged-out override recovery gaps; all were fixed before commit. Isolated delayed-refresh tests proved logout stays cleared with revoked rotated tokens and account B is preserved without old-request replay. Real Nominatim address 200, coordinate fallback for 503/malformed responses, no long-label overflow, actionable permission denial, and logged-out override reset passed. Public map rendered tiles/routes/markers with websocket 101 and no console errors. Domain 14/14, backend 81 checks, web/API typechecks, and Android `BUILD SUCCESSFUL` passed; merged manifests include both location permissions.
 - **Decision:** kept (live symptom reproduction exposed and prevented failures that the earlier release suite missed)
+
+##### A03 — 2026-12-12 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added an approved Release 1 customer-foundation design and native implementation plan (`2026-12-12-customer-foundation-design.md`, `2026-12-12-customer-foundation.md`) with explicit profile/address/snapshot interfaces, adversarial ownership/concurrency tests, public deployment and Android-download evidence gates. KYC and chat location remain separate release plans.
+- **Rationale:** The approved multi-feature product scope crosses schema, private media, checkout integrity, responsive UI and APK distribution; independent release gates prevent later KYC/location work from destabilizing the customer foundation.
+- **Predicted:** Address ownership and immutable delivery snapshots are proven server-side, while profile/install UI and existing marketplace flows remain independently releasable and regressions are caught before deployment.
+- **Observed:** pending implementation and verification
+- **Decision:** pending

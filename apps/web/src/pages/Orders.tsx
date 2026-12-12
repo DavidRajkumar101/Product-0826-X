@@ -112,7 +112,8 @@ interface OrderDetail {
   payment: { method: string; status: string };
   placedAt: string;
   shop: { id: string; name: string; area: string; lat: number; lng: number; phone: string | null } | null;
-  address: { line1: string; area: string; city: string; lat: number; lng: number } | null;
+  address: { line1: string; line2?: string | null; area: string; city: string; pincode?: string | null; lat: number; lng: number; delivery_instructions?: string | null } | null;
+  recipient: { name: string; phone: string } | null;
   items: {
     name_snapshot: string;
     quantity: number;
@@ -272,6 +273,20 @@ export function OrderDetailPage() {
           etaMinutes={routeInfo?.available ? routeInfo.etaMinutes : undefined}
         />
         <p className="map-caption"><span>🛡️</span> Live position after pickup · exact address visible only to order participants</p>
+
+        {order.address || order.recipient ? (
+          <div className="delivery-recipient-card">
+            <span aria-hidden>⌖</span>
+            <div>
+              <strong>Deliver to {order.recipient?.name ?? "customer"}</strong>
+              {order.recipient ? <small>{order.recipient.phone}</small> : null}
+              {order.address ? (
+                <p>{order.address.line1}{order.address.line2 ? `, ${order.address.line2}` : ""}, {order.address.area}, {order.address.city} {order.address.pincode}</p>
+              ) : null}
+              {order.address?.delivery_instructions ? <small>Instructions: {order.address.delivery_instructions}</small> : null}
+            </div>
+          </div>
+        ) : null}
 
         {order.status === "COMPLETED" || order.status === "DELIVERED" ? null : (
           <div className="timeline">

@@ -5,6 +5,9 @@ import { DEMO_ACCOUNTS, useAuth } from "../lib/auth";
 import { apiOrigin, getApiOverride, setApiOverride } from "../lib/config";
 import { Brand } from "../components/AppShell";
 import { Empty, Toast } from "../components/ui";
+import { ProfileEditor } from "../components/ProfileEditor";
+import { AddressBook } from "../components/AddressBook";
+import { AppInstallCard } from "../components/AppInstallCard";
 
 const ROLES = [
   { key: "CUSTOMER", label: "Customer", hint: "shop & bid", icon: "🛍️" },
@@ -115,10 +118,11 @@ export function Login() {
 }
 
 export function Account() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const navigate = useNavigate();
   const [apiHost, setApiHost] = useState(getApiOverride());
   const [saved, setSaved] = useState(false);
+  const [addressCount, setAddressCount] = useState<number | undefined>();
 
   if (!user) {
     return (
@@ -133,21 +137,25 @@ export function Account() {
 
   return (
     <div className="page">
-      <section className="panel stack">
-        <div className="row">
-          <div className="shop-avatar" style={{ fontSize: 20 }}>
-            {user.role.slice(0, 1)}
+      {user.role === "CUSTOMER" && token ? (
+        <>
+          <ProfileEditor token={token} phone={user.phone} addressCount={addressCount} />
+          <AddressBook token={token} onChange={(addresses) => setAddressCount(addresses.length)} />
+        </>
+      ) : (
+        <section className="panel stack">
+          <div className="row">
+            <div className="shop-avatar" style={{ fontSize: 20 }}>{user.role.slice(0, 1)}</div>
+            <div>
+              <h2 style={{ fontSize: 20 }}>{user.phone}</h2>
+              <p className="small muted">{user.role.toLowerCase()} account</p>
+            </div>
           </div>
-          <div>
-            <h2 style={{ fontSize: 20 }}>{user.phone}</h2>
-            <p className="small muted">{user.role.toLowerCase()} account</p>
-          </div>
-        </div>
-        <div className="pill-row">
-          <span className="badge">{user.role}</span>
-          <span className="badge neutral">Chennai pilot</span>
-        </div>
-      </section>
+          <div className="pill-row"><span className="badge">{user.role}</span><span className="badge neutral">Chennai pilot</span></div>
+        </section>
+      )}
+
+      <AppInstallCard />
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Switch surface</h2>

@@ -102,6 +102,44 @@ async function call(method, path, options = {}) {
   return { status: response.status, body: parsed };
 }
 
+async function multipart(method, path, options = {}) {
+  const { token, bytes, mime = "image/png", extraField = false } = options;
+  const form = new FormData();
+  if (bytes) form.append("photo", new Blob([bytes], { type: mime }), "profile.png");
+  if (extraField) form.append("unexpected", "not allowed");
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const text = await response.text();
+  let body;
+  try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  return { status: response.status, body };
+}
+
+async function binary(path, token) {
+  const response = await fetch(`${BASE}${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  return {
+    status: response.status,
+    bytes: Buffer.from(await response.arrayBuffer()),
+    cacheControl: response.headers.get("cache-control"),
+    contentType: response.headers.get("content-type"),
+  };
+}
+
+async function databaseQuery(sql, params = []) {
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    return await client.query(sql, params);
+  } finally {
+    await client.end();
+  }
+}
+
 async function login(phone, role) {
   const request = await call("POST", "/auth/otp/request", { body: { phone, role } });
   check(`OTP requested for ${role}`, request.status === 201, request);
@@ -199,11 +237,145 @@ async function main() {
     const merchantA = await login("+919000000011", "MERCHANT");
     const merchantB = await login("+919000000013", "MERCHANT");
     const rider = await login("+919000000021", "RIDER");
+    const otherRider = await login("+919000000022", "RIDER");
     const admin = await login("+919000000000", "ADMIN");
 
     const me = await call("GET", "/auth/me", { token: customer.token });
     check("customer profile has an address", me.body.addresses?.length === 1, me.body);
     const addressId = me.body.addresses[0].id;
+    const originalAddress = { ...me.body.addresses[0] };
+    const secondCustomer = await login("+919000000002", "CUSTOMER");
+
+    section("customer profile and address book");
+    const emptyName = await call("PATCH", "/customer/profile", {
+      token: customer.token,
+      body: { displayName: "   " },
+    });
+    check("blank customer name rejected", emptyName.status === 400, emptyName);
+    const renamed = await call("PATCH", "/customer/profile", {
+      token: customer.token,
+      body: { displayName: "Arun Customer" },
+    });
+    check("customer name is editable", renamed.status === 200 && renamed.body.displayName === "Arun Customer", renamed);
+    const merchantProfile = await call("GET", "/customer/profile", { token: merchantA.token });
+    check("customer profile denied to merchant", merchantProfile.status === 403, merchantProfile);
+    const anonymousProfile = await call("GET", "/customer/profile");
+    check("customer profile requires authentication", anonymousProfile.status === 401, anonymousProfile);
+
+    const validPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const fakePhoto = await multipart("PUT", "/customer/profile/photo", {
+      token: customer.token,
+      bytes: Buffer.from("not an image"),
+    });
+    check("photo signature is validated", fakePhoto.status === 400 && fakePhoto.body.error.code === "invalid_photo_content", fakePhoto);
+    const extraPhotoField = await multipart("PUT", "/customer/profile/photo", {
+      token: customer.token,
+      bytes: validPng,
+      extraField: true,
+    });
+    check("photo upload rejects unexpected fields", extraPhotoField.status === 400, extraPhotoField);
+    const uploadedPhoto = await multipart("PUT", "/customer/profile/photo", {
+      token: customer.token,
+      bytes: validPng,
+    });
+    check("private profile photo uploaded", uploadedPhoto.status === 200 && uploadedPhoto.body.hasPhoto === true, uploadedPhoto);
+    const downloadedPhoto = await binary("/customer/profile/photo", customer.token);
+    check(
+      "profile photo round-trips privately",
+      downloadedPhoto.status === 200 && downloadedPhoto.bytes.equals(validPng) &&
+        downloadedPhoto.cacheControl?.includes("private") && downloadedPhoto.cacheControl.includes("no-store"),
+      { status: downloadedPhoto.status, cacheControl: downloadedPhoto.cacheControl, contentType: downloadedPhoto.contentType },
+    );
+    const merchantPhoto = await binary("/customer/profile/photo", merchantA.token);
+    check("profile photo denied to another role", merchantPhoto.status === 403, merchantPhoto.status);
+    const meWithPhoto = await call("GET", "/auth/me", { token: customer.token });
+    check(
+      "auth profile exposes photo flag without bytes",
+      meWithPhoto.body.customer?.has_photo === true &&
+        !("photo_data" in meWithPhoto.body.customer) && !("photoData" in meWithPhoto.body.customer),
+      meWithPhoto.body.customer,
+    );
+    const removedPhoto = await call("DELETE", "/customer/profile/photo", { token: customer.token });
+    check("profile photo can be removed", removedPhoto.status === 200 && removedPhoto.body.hasPhoto === false, removedPhoto);
+    const missingPhoto = await binary("/customer/profile/photo", customer.token);
+    check("removed photo returns 404", missingPhoto.status === 404, missingPhoto.status);
+
+    const baseNewAddress = {
+      area: "T. Nagar",
+      city: "Chennai",
+      pincode: "600017",
+      lat: 13.042,
+      lng: 80.2342,
+    };
+    const workAddress = await call("POST", "/customer/addresses", {
+      token: customer.token,
+      body: { ...baseNewAddress, label: "Work", line1: "22 Work Street", deliveryInstructions: "Reception desk" },
+    });
+    check("second saved address created", workAddress.status === 201, workAddress);
+    const familyAddress = await call("POST", "/customer/addresses", {
+      token: customer.token,
+      body: {
+        ...baseNewAddress,
+        label: "Family",
+        line1: "33 Family Street",
+        recipientName: "Meena Family",
+        recipientPhone: "9876543210",
+      },
+    });
+    check(
+      "recipient address created and phone normalized",
+      familyAddress.status === 201 && familyAddress.body.recipientPhone === "+919876543210",
+      familyAddress,
+    );
+    const concurrentAddresses = await Promise.all([
+      call("POST", "/customer/addresses", {
+        token: customer.token,
+        body: { ...baseNewAddress, label: "Fourth", line1: "44 Fourth Street" },
+      }),
+      call("POST", "/customer/addresses", {
+        token: customer.token,
+        body: { ...baseNewAddress, label: "Fifth", line1: "55 Fifth Street" },
+      }),
+    ]);
+    check(
+      "concurrent fifth address is rejected",
+      concurrentAddresses.map((result) => result.status).sort().join(",") === "201,409",
+      concurrentAddresses,
+    );
+    let addressBook = await call("GET", "/customer/addresses", { token: customer.token });
+    check("exactly four addresses remain", addressBook.body.length === 4, addressBook.body);
+    check(
+      "one default address remains",
+      addressBook.body.filter((address) => address.isDefault).length === 1,
+      addressBook.body.map((address) => ({ label: address.label, isDefault: address.isDefault })),
+    );
+    const defaultFamily = await call("PATCH", `/customer/addresses/${familyAddress.body.id}`, {
+      token: customer.token,
+      body: { isDefault: true, label: "Family home" },
+    });
+    check("partial address edit retains recipient", defaultFamily.status === 200 && defaultFamily.body.recipientName === "Meena Family", defaultFamily);
+    const clearedInstructions = await call("PATCH", `/customer/addresses/${workAddress.body.id}`, {
+      token: customer.token,
+      body: { deliveryInstructions: null },
+    });
+    check("nullable address fields can be cleared", clearedInstructions.status === 200 && clearedInstructions.body.deliveryInstructions === null, clearedInstructions);
+    addressBook = await call("GET", "/customer/addresses", { token: customer.token });
+    check(
+      "default switches atomically",
+      addressBook.body.find((address) => address.id === familyAddress.body.id)?.isDefault === true &&
+        addressBook.body.filter((address) => address.isDefault).length === 1,
+      addressBook.body,
+    );
+    const foreignEdit = await call("PATCH", `/customer/addresses/${addressId}`, {
+      token: secondCustomer.token,
+      body: { label: "Not mine" },
+    });
+    check("foreign address edit denied", foreignEdit.status === 404, foreignEdit);
+    const foreignDelete = await call("DELETE", `/customer/addresses/${addressId}`, { token: secondCustomer.token });
+    check("foreign address delete denied", foreignDelete.status === 404, foreignDelete);
 
     const badOtp = await call("POST", "/auth/otp/request", { body: { phone: "+919000000001", role: "CUSTOMER" } });
     const wrong = await call("POST", "/auth/otp/verify", {
@@ -367,6 +539,22 @@ async function main() {
     const cheapest = [...offers.body.items].sort(
       (a, b) => a.breakdown.totalPaise - b.breakdown.totalPaise,
     )[0];
+    await databaseQuery("UPDATE shops SET is_open = false WHERE id = $1", [cheapest.shop.id]);
+    const directClosedCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-direct-closed" },
+      body: { offerId: cheapest.id, addressId, paymentMethod: "COD" },
+    });
+    check("direct offer checkout rejects a closed shop", directClosedCheckout.status === 409, directClosedCheckout);
+    const offersAfterFailure = await call("GET", `/bids/${requestId}/offers`, { token: customer.token });
+    check(
+      "failed direct checkout leaves every offer selectable",
+      offersAfterFailure.body.items.length === 2 &&
+        offersAfterFailure.body.items.every((offer) => offer.selection.selectable && offer.status !== "SELECTED"),
+      offersAfterFailure.body,
+    );
+    await databaseQuery("UPDATE shops SET is_open = true WHERE id = $1", [cheapest.shop.id]);
+
     const selected = await call("POST", `/bids/${requestId}/select`, {
       token: customer.token,
       body: { offerId: cheapest.id },
@@ -382,7 +570,27 @@ async function main() {
 
     // -------------------------------------------------------- checkout
     section("orders");
-    const checkoutBody = { offerId: cheapest.id, addressId, paymentMethod: "COD" };
+    const checkoutBody = {
+      offerId: cheapest.id,
+      addressId,
+      recipient: { name: "Meena Recipient", phone: "+91 98765 43210" },
+      paymentMethod: "COD",
+    };
+    const invalidRecipient = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-invalid-recipient" },
+      body: { ...checkoutBody, recipient: { name: "", phone: "bad" } },
+    });
+    check("invalid recipient rejected before checkout", invalidRecipient.status === 400, invalidRecipient);
+    await databaseQuery("UPDATE shops SET is_open = false WHERE id = $1", [cheapest.shop.id]);
+    const closedOffer = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-closed-offer" },
+      body: checkoutBody,
+    });
+    check("selected offer revalidates closed shop", closedOffer.status === 409 && closedOffer.body.error.code === "shop_unavailable", closedOffer);
+    await databaseQuery("UPDATE shops SET is_open = true WHERE id = $1", [cheapest.shop.id]);
+
     const checkout = await call("POST", "/orders/checkout", {
       token: customer.token,
       headers: { "idempotency-key": "checkout-1" },
@@ -390,6 +598,14 @@ async function main() {
     });
     check("order created", checkout.status === 201 && checkout.body.code.startsWith("PKM-"), checkout);
     const orderId = checkout.body.id;
+    check(
+      "offer checkout stores recipient and address snapshots",
+      checkout.body.recipient?.name === "Meena Recipient" &&
+        checkout.body.recipient?.phone === "+919876543210" &&
+        checkout.body.address?.line1 === originalAddress.line1 &&
+        Number(checkout.body.address?.lat) === Number(originalAddress.lat),
+      { recipient: checkout.body.recipient, address: checkout.body.address },
+    );
     check("order totals match the offer", checkout.body.totals.totalPaise === breakdown.totalPaise, checkout.body.totals);
     check("delivery code issued to customer", /^\d{6}$/.test(checkout.body.deliveryCode), checkout.body.deliveryCode);
 
@@ -399,6 +615,20 @@ async function main() {
       body: checkoutBody,
     });
     check("duplicate checkout replays the first order", checkoutReplay.body.id === orderId, checkoutReplay.body);
+    const duplicateOfferWithNewKey = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-same-offer-new-key" },
+      body: checkoutBody,
+    });
+    check(
+      "a new idempotency key cannot duplicate an offer order",
+      duplicateOfferWithNewKey.status === 409 &&
+        duplicateOfferWithNewKey.body.error.code === "offer_already_ordered" &&
+        duplicateOfferWithNewKey.body.error.details.orderId === orderId,
+      duplicateOfferWithNewKey,
+    );
+    const offerOrderCount = await databaseQuery("SELECT count(*)::int AS count FROM orders WHERE offer_id = $1", [cheapest.id]);
+    check("exactly one order exists for the offer", offerOrderCount.rows[0].count === 1, offerOrderCount.rows);
 
     const conflictingReplay = await call("POST", "/orders/checkout", {
       token: customer.token,
@@ -440,6 +670,15 @@ async function main() {
 
     const accepted = await call("POST", `/delivery/jobs/${job.id}/accept`, { token: rider.token });
     check("rider accepted the job", accepted.status === 200, accepted);
+    const assignedDetail = await call("GET", `/delivery/jobs/${job.id}`, { token: rider.token });
+    check(
+      "assigned rider sees recipient and immutable drop details",
+      assignedDetail.status === 200 && assignedDetail.body.recipient_name === "Meena Recipient" &&
+        assignedDetail.body.drop_line === originalAddress.line1,
+      assignedDetail.body,
+    );
+    const otherRiderDetail = await call("GET", `/delivery/jobs/${job.id}`, { token: otherRider.token });
+    check("recipient details denied to unassigned rider", otherRiderDetail.status === 404, otherRiderDetail);
 
     const doubleAccept = await call("POST", `/delivery/jobs/${job.id}/accept`, { token: rider.token });
     check("second accept is refused", doubleAccept.status === 409, doubleAccept);
@@ -519,16 +758,63 @@ async function main() {
       quote.body,
     );
 
+    const rejectedCheckoutBody = {
+      shopId: balajiShop.id,
+      items: [{ shopProductId: listing.id, quantity: 2 }],
+      addressId,
+    };
+    const foreignCheckout = await call("POST", "/orders/checkout", {
+      token: secondCustomer.token,
+      headers: { "idempotency-key": "checkout-foreign-address" },
+      body: rejectedCheckoutBody,
+    });
+    check("checkout rejects another customer's address", foreignCheckout.status === 400 && foreignCheckout.body.error.code === "invalid_delivery_address", foreignCheckout);
+    const missingAddressCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-missing-address" },
+      body: { ...rejectedCheckoutBody, addressId: "00000000-0000-4000-8000-000000000001" },
+    });
+    check("checkout rejects deleted or missing address", missingAddressCheckout.status === 400, missingAddressCheckout);
+    const farAddress = await call("POST", "/customer/addresses", {
+      token: secondCustomer.token,
+      body: {
+        label: "Far",
+        line1: "Outside delivery radius",
+        area: "Far away",
+        city: "Chennai",
+        pincode: "600001",
+        lat: 12.9,
+        lng: 80.1,
+      },
+    });
+    check("second customer has an owned address", farAddress.status === 201, farAddress);
+    const unserviceableCheckout = await call("POST", "/orders/checkout", {
+      token: secondCustomer.token,
+      headers: { "idempotency-key": "checkout-unserviceable-address" },
+      body: { ...rejectedCheckoutBody, addressId: farAddress.body.id },
+    });
+    check("checkout rejects an unserviceable address", unserviceableCheckout.status === 409 && unserviceableCheckout.body.error.code === "address_not_serviceable", unserviceableCheckout);
+    const stockAfterRejected = (await call("GET", `/shops/${balajiShop.id}/products`)).body.find(
+      (entry) => entry.id === listing.id,
+    ).stock_qty;
+    check("rejected addresses do not reserve stock", stockAfterRejected === listing.stock_qty, { before: listing.stock_qty, after: stockAfterRejected });
+    const secondCustomerOrders = await databaseQuery("SELECT count(*)::int AS count FROM orders WHERE customer_id = $1", [secondCustomer.user.id]);
+    check("rejected addresses do not create orders", secondCustomerOrders.rows[0].count === 0, secondCustomerOrders.rows);
+
     const fixedOrder = await call("POST", "/orders/checkout", {
       token: customer.token,
       headers: { "idempotency-key": "checkout-fixed-1" },
       body: {
-        shopId: balajiShop.id,
-        items: [{ shopProductId: listing.id, quantity: 2 }],
-        addressId,
+        ...rejectedCheckoutBody,
+        recipient: { name: "Suresh Recipient", phone: "9123456789" },
       },
     });
     check("fixed-price order created", fixedOrder.status === 201 && fixedOrder.body.mode === "FIXED", fixedOrder);
+    check(
+      "fixed checkout stores explicit recipient snapshot",
+      fixedOrder.body.recipient?.name === "Suresh Recipient" && fixedOrder.body.recipient?.phone === "+919123456789",
+      fixedOrder.body.recipient,
+    );
     const stockAfterOrder = (await call("GET", `/shops/${balajiShop.id}/products`)).body.find(
       (entry) => entry.id === listing.id,
     ).stock_qty;
@@ -572,10 +858,53 @@ async function main() {
     check("upi order starts awaiting payment", upiOrder.status === 201 && upiOrder.body.status === "AWAITING_PAYMENT", upiOrder.body);
     const upiJobsBefore = await call("GET", "/delivery/jobs", { token: rider.token });
     check("no job offered before payment", !upiJobsBefore.body.available.some((entry) => entry.order_id === upiOrder.body.id), upiJobsBefore.body);
+    const editedAddress = await call("PATCH", `/customer/addresses/${addressId}`, {
+      token: customer.token,
+      body: { line1: "Changed after checkout", lat: 13.043 },
+    });
+    check("saved address can change after checkout", editedAddress.status === 200, editedAddress);
     const paid = await call("POST", `/orders/${upiOrder.body.id}/pay`, { token: customer.token });
     check("demo pay confirms and releases", paid.body.status === "CONFIRMED" && paid.body.payment.status === "PAID", paid.body);
+    check(
+      "paid finalization retains original delivery snapshot",
+      paid.body.address?.line1 === originalAddress.line1 && Number(paid.body.address?.lat) === Number(originalAddress.lat),
+      paid.body.address,
+    );
+    check(
+      "self checkout snapshots purchaser profile",
+      paid.body.recipient?.name === "Arun Customer" && paid.body.recipient?.phone === "+919000000001",
+      paid.body.recipient,
+    );
     const upiJobsAfter = await call("GET", "/delivery/jobs", { token: rider.token });
     check("job offered after payment", upiJobsAfter.body.available.some((entry) => entry.order_id === upiOrder.body.id), upiJobsAfter.body);
+    const upiJob = upiJobsAfter.body.available.find((entry) => entry.order_id === upiOrder.body.id);
+    check(
+      "unassigned rider jobs hide exact delivery coordinates",
+      upiJob && !("drop_lat" in upiJob) && !("drop_lng" in upiJob),
+      upiJob,
+    );
+    const acceptedUpi = await call("POST", `/delivery/jobs/${upiJob.id}/accept`, { token: otherRider.token });
+    check("second rider can accept the paid job", acceptedUpi.status === 200, acceptedUpi);
+    const paidJobDetail = await call("GET", `/delivery/jobs/${upiJob.id}`, { token: otherRider.token });
+    check(
+      "assigned paid job uses snapshot coordinates",
+      Number(paidJobDetail.body.drop_lat) === Number(originalAddress.lat) &&
+        Number(paidJobDetail.body.drop_lng) === Number(originalAddress.lng),
+      paidJobDetail.body,
+    );
+    const deletedOriginal = await call("DELETE", `/customer/addresses/${addressId}`, { token: customer.token });
+    check("used saved address can be deleted", deletedOriginal.status === 200, deletedOriginal);
+    for (const [label, historicalOrderId] of [["offer", orderId], ["fixed", fixedOrder.body.id], ["paid", upiOrder.body.id]]) {
+      const historical = await call("GET", `/orders/${historicalOrderId}`, { token: customer.token });
+      check(
+        `${label} order survives address edit and deletion`,
+        historical.status === 200 && historical.body.address?.line1 === originalAddress.line1 &&
+          Number(historical.body.address?.lat) === Number(originalAddress.lat),
+        historical.body.address,
+      );
+    }
+    const profileAfterOrders = await call("GET", "/customer/profile", { token: customer.token });
+    check("recipient ordering never renames purchaser", profileAfterOrders.body.displayName === "Arun Customer", profileAfterOrders.body);
 
     // --------------------------------------------------- token rotation
     section("sessions");

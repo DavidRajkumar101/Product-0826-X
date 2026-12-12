@@ -34,12 +34,18 @@ class CheckoutItemDto {
   @IsInt() @Min(1) quantity!: number;
 }
 
+class CheckoutRecipientDto {
+  @IsString() @Length(1, 80) name!: string;
+  @IsString() @Length(10, 20) phone!: string;
+}
+
 class CheckoutDto {
   @IsOptional() @IsUUID() offerId?: string;
   @IsOptional() @IsUUID() shopId?: string;
   @IsOptional() @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => CheckoutItemDto)
   items?: CheckoutItemDto[];
   @IsOptional() @IsUUID() addressId?: string;
+  @IsOptional() @ValidateNested() @Type(() => CheckoutRecipientDto) recipient?: CheckoutRecipientDto;
   @IsOptional() @IsIn(["COD", "UPI", "CARD"]) paymentMethod?: "COD" | "UPI" | "CARD";
 }
 

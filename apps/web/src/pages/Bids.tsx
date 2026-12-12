@@ -1,12 +1,14 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, idempotencyKey } from "../lib/api";
+import { ApiError, api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLocation } from "../lib/location";
 import { countdown, metres, productName, rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Section, Skeleton, StatusBadge, Toast } from "../components/ui";
+import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
+import { getAddresses, type Address } from "../lib/customer";
 
 interface ProductHit {
   id: string;
@@ -144,8 +146,28 @@ export function NewBid() {
   const [searching, setSearching] = useState(false);
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [notes, setNotes] = useState("");
+  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addressId, setAddressId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAddresses(null);
+    setAddressId("");
+    setError(null);
+    if (!token) return;
+    const controller = new AbortController();
+    getAddresses(token, controller.signal)
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setAddresses(next);
+        setAddressId((next.find((address) => address.isDefault) ?? next[0])?.id ?? "");
+      })
+      .catch((cause: Error) => {
+        if (!controller.signal.aborted) setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [token]);
 
   useEffect(() => {
     const productId = params.get("productId");
@@ -230,6 +252,8 @@ export function NewBid() {
     setResults([]);
   }
 
+  const selectedAddress = addresses?.find((address) => address.id === addressId);
+
   async function submit() {
     if (!token) {
       navigate("/login");
@@ -245,8 +269,9 @@ export function NewBid() {
         body: {
           mode,
           notes: notes.trim() || undefined,
-          lat: location.lat,
-          lng: location.lng,
+          addressId: selectedAddress?.id,
+          lat: selectedAddress?.lat ?? location.lat,
+          lng: selectedAddress?.lng ?? location.lng,
           items: lines.map((line) => ({
             productId: line.productId,
             quantity: line.quantity,
@@ -385,6 +410,22 @@ export function NewBid() {
               </div>
             ))}
 
+            <Field label="Delivery address" hint="Offers and checkout will use this saved map pin.">
+              {addresses && addresses.length > 0 ? (
+                <select value={addressId} onChange={(event) => setAddressId(event.target.value)}>
+                  {addresses.map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {address.label} · {address.line1}, {address.area}
+                    </option>
+                  ))}
+                </select>
+              ) : addresses?.length === 0 ? (
+                <Link className="btn secondary" to="/account">Add a delivery address</Link>
+              ) : (
+                <span className="hint">Loading saved addresses…</span>
+              )}
+            </Field>
+
             <Field
               label="Note for shops (optional)"
               hint="Ripeness, brand substitution, delivery instructions."
@@ -403,7 +444,7 @@ export function NewBid() {
             ) : null}
             <button
               className="btn block"
-              disabled={lines.length === 0 || submitting || (mode === "BID" && targetTotalPaise === 0)}
+              disabled={lines.length === 0 || submitting || !selectedAddress || (mode === "BID" && targetTotalPaise === 0)}
               onClick={submit}
             >
               {submitting
@@ -488,15 +529,17 @@ const LIVE_STATUSES = ["SUBMITTED", "SHOPS_NOTIFIED", "OFFERS_RECEIVED", "SELECT
 
 export function BidDetail() {
   const { id = "" } = useParams();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<RequestDetail | null>(null);
+  const [delivery, setDelivery] = useState<DeliverySelection>(initialDeliverySelection);
   const [offers, setOffers] = useState<Offer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [selecting, setSelecting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -564,20 +607,39 @@ export function BidDetail() {
   }, [token, detail, refreshOffers]);
 
   async function select(offer: Offer) {
-    if (!token) return;
+    if (!token || !delivery.ready) {
+      setActionError(delivery.error ?? "Choose a delivery address and recipient first.");
+      return;
+    }
     setSelecting(offer.id);
     setActionError(null);
     try {
-      await api(`/bids/${id}/select`, { method: "POST", token, body: { offerId: offer.id } });
+      // Checkout performs selection, sibling invalidation, stock reservation and
+      // order creation in one transaction. A separate select would strand the
+      // request if shop/address validation or payment creation then failed.
+      const body = {
+        offerId: offer.id,
+        addressId: delivery.addressId,
+        recipient: delivery.recipient,
+        paymentMethod: "COD" as const,
+      };
+      const fingerprint = JSON.stringify(body);
+      if (checkoutAttempt.current?.fingerprint !== fingerprint) {
+        checkoutAttempt.current = { fingerprint, key: idempotencyKey("offer-checkout") };
+      }
       const order = await api<{ id: string }>("/orders/checkout", {
         method: "POST",
         token,
-        idempotencyKey: idempotencyKey("offer-checkout"),
-        body: { offerId: offer.id, paymentMethod: "COD" },
+        idempotencyKey: checkoutAttempt.current.key,
+        body,
       });
       setToast("Offer locked in");
       navigate(`/orders/${order.id}`);
     } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "offer_already_ordered" && typeof cause.details?.orderId === "string") {
+        navigate(`/orders/${cause.details.orderId}`);
+        return;
+      }
       setActionError((cause as Error).message);
     } finally {
       setSelecting(null);
@@ -626,6 +688,13 @@ export function BidDetail() {
             ))}
           </ul>
           {detail.notes ? <p className="small muted">“{detail.notes}”</p> : null}
+        </section>
+      ) : null}
+
+      {offers?.some((offer) => offer.selection.selectable) && token && user ? (
+        <section className="panel stack">
+          <div><span className="section-eyebrow">DELIVERY</span><h2>Where should this order go?</h2></div>
+          <CheckoutDelivery token={token} selfPhone={user.phone} onChange={setDelivery} />
         </section>
       ) : null}
 
@@ -713,7 +782,7 @@ export function BidDetail() {
                   <div className="spacer" />
                   <button
                     className="btn"
-                    disabled={!offer.selection.selectable || selecting !== null || seconds === 0}
+                    disabled={!offer.selection.selectable || selecting !== null || seconds === 0 || !delivery.ready}
                     onClick={() => select(offer)}
                   >
                     {selecting === offer.id ? "Locking…" : "Choose & order"}

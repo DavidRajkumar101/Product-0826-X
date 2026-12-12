@@ -33,6 +33,7 @@ interface ApiOptions {
   body?: unknown;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  responseType?: "json" | "blob";
 }
 
 interface RefreshResponse {
@@ -48,16 +49,21 @@ function newIdempotencyKey(scope: string): string {
 async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { method = "GET", token, body, idempotencyKey, signal } = options;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["content-type"] = "application/json";
+  const multipart = typeof FormData !== "undefined" && body instanceof FormData;
+  // The browser supplies the multipart boundary. FormData and its Blob parts
+  // remain reusable when api() retries this same options object after refresh.
+  if (body !== undefined && !multipart) headers["content-type"] = "application/json";
   if (token) headers.authorization = `Bearer ${token}`;
   if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
 
   const response = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : multipart ? (body as FormData) : JSON.stringify(body),
     signal,
   });
+
+  if (response.ok && options.responseType === "blob") return (await response.blob()) as T;
 
   const text = await response.text();
   let payload: any = null;

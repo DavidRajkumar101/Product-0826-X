@@ -50,7 +50,7 @@ export class DeliveryJobsController {
 
   @Get(":id")
   detail(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
-    return this.delivery.jobDetail(id);
+    return this.delivery.jobDetail(id, user.id);
   }
 
   @Post(":id/accept")

@@ -8,6 +8,7 @@ import { Empty, Skeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
+import { AppInstallCard } from "../components/AppInstallCard";
 
 interface ShopSummary {
   id: string;
@@ -147,6 +148,8 @@ export default function Home() {
       </motion.div>
 
       <BannerCarousel />
+
+      <AppInstallCard compact />
 
       <div className="search premium-search">
         <span className="search-icon" aria-hidden>⌕</span>

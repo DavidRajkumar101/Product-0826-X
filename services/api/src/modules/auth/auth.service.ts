@@ -190,7 +190,7 @@ export class AuthService {
     const profiles: Record<string, unknown> = {};
     if (user.role === "CUSTOMER") {
       profiles.customer = await this.db.one(
-        "SELECT display_name FROM customer_profiles WHERE user_id = $1",
+        "SELECT display_name, (photo_data IS NOT NULL) AS has_photo FROM customer_profiles WHERE user_id = $1",
         [userId],
       );
       profiles.addresses = await this.db.query(

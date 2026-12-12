@@ -7,6 +7,7 @@ import { useCart } from "../lib/cart";
 import { rupees } from "../lib/format";
 import { Empty, Field, Toast } from "../components/ui";
 import { ProductImage } from "../components/ProductImage";
+import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
 
 interface Quote {
   itemsTotalPaise: number;
@@ -16,36 +17,20 @@ interface Quote {
   totalPaise: number;
 }
 
-interface Address {
-  id: string;
-  label: string;
-  line1: string;
-  area: string;
-  city: string;
-  pincode: string;
-}
-
 export default function CartPage() {
   const cart = useCart();
   const { token, user } = useAuth();
   const navigate = useNavigate();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [addressId, setAddressId] = useState<string>("");
+  const [delivery, setDelivery] = useState<DeliverySelection>(initialDeliverySelection);
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "UPI">("COD");
   const [placing, setPlacing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
-    api<{ addresses: Address[] }>("/auth/me", { token })
-      .then((me) => {
-        setAddresses(me.addresses ?? []);
-        if (me.addresses?.[0]) setAddressId(me.addresses[0].id);
-      })
-      .catch(() => undefined);
+    setDelivery(initialDeliverySelection);
   }, [token]);
 
   useEffect(() => {
@@ -77,7 +62,8 @@ export default function CartPage() {
         body: {
           shopId: cart.shopId,
           items: cart.lines.map((line) => ({ shopProductId: line.shopProductId, quantity: line.quantity })),
-          addressId: addressId || undefined,
+          addressId: delivery.addressId || undefined,
+          recipient: delivery.recipient,
           paymentMethod,
         },
       });
@@ -161,17 +147,10 @@ export default function CartPage() {
 
           <section className="panel stack checkout-details">
             <div className="panel-title-row"><div><h2>Delivery details</h2><p className="panel-sub">Where should your rider bring this?</p></div><span className="detail-icon">📍</span></div>
-            {addresses.length === 0 ? (
-              <div className="default-address"><span>🏠</span><p><strong>Default delivery location</strong><small>T. Nagar, Chennai · used for this demo account</small></p></div>
+            {token && user?.role === "CUSTOMER" ? (
+              <CheckoutDelivery token={token} selfPhone={user.phone} onChange={setDelivery} />
             ) : (
-              <div className="address-options">
-                {addresses.map((address) => (
-                  <button key={address.id} className={`address-option ${addressId === address.id ? "selected" : ""}`} onClick={() => setAddressId(address.id)}>
-                    <span className="address-radio">{addressId === address.id ? "●" : "○"}</span>
-                    <span><strong>{address.label}</strong><small>{address.line1}, {address.area} · {address.pincode}</small></span>
-                  </button>
-                ))}
-              </div>
+              <p className="hint">Sign in as a customer to choose a saved address and recipient.</p>
             )}
 
             <div className="divider" />
@@ -205,7 +184,7 @@ export default function CartPage() {
             <div className="bill-loading"><span className="loading-spinner" /><p className="small muted">Calculating your landed total…</p></div>
           ) : null}
           {error ? <p className="small error-text">{error}</p> : null}
-          <button className="btn block checkout-button" disabled={placing || !quote || !user} onClick={checkout}>
+          <button className="btn block checkout-button" disabled={placing || !quote || !user || !delivery.ready} onClick={checkout}>
             <span>{placing ? "Placing your order…" : "Place order"}</span>
             {quote && !placing ? <strong>{rupees(quote.totalPaise)} →</strong> : null}
           </button>

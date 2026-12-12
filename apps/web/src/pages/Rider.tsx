@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rupees, statusLabel, timeAgo } from "../lib/format";
@@ -31,6 +31,11 @@ interface ActiveJob {
   order_status: string;
   shop_name: string;
   drop_area: string | null;
+  drop_line?: string | null;
+  drop_line2?: string | null;
+  delivery_instructions?: string | null;
+  recipient_name?: string | null;
+  recipient_phone?: string | null;
 }
 
 interface Earnings {
@@ -53,24 +58,43 @@ export default function Rider() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const loadVersion = useRef(0);
 
   const load = useCallback(() => {
     if (!token) return;
-    api<{ available: AvailableJob[]; active: ActiveJob[] }>("/delivery/jobs", { token })
+    const requestToken = token;
+    const version = ++loadVersion.current;
+    const current = () => version === loadVersion.current && tokenRef.current === requestToken;
+    setError(null);
+    api<{ available: AvailableJob[]; active: ActiveJob[] }>("/delivery/jobs", { token: requestToken })
       .then((response) => {
+        if (!current()) return;
         setJobs(response);
-        setActiveJob((current) => {
-          if (current) {
-            const refreshed = response.active.find((job) => job.id === current.id);
-            return refreshed ?? null;
+        setActiveJob((currentJob) => {
+          if (currentJob) {
+            const refreshed = response.active.find((job) => job.id === currentJob.id);
+            return refreshed ? { ...currentJob, ...refreshed } : null;
           }
           return response.active[0] ?? null;
         });
       })
-      .catch((cause: Error) => setError(cause.message));
-    api<Earnings>("/riders/earnings", { token })
-      .then(setEarnings)
+      .catch((cause: Error) => { if (current()) setError(cause.message); });
+    api<Earnings>("/riders/earnings", { token: requestToken })
+      .then((response) => { if (current()) setEarnings(response); })
       .catch(() => undefined);
+  }, [token]);
+
+  useEffect(() => {
+    loadVersion.current += 1;
+    setJobs(null);
+    setEarnings(null);
+    setActiveJob(null);
+    setOnline(false);
+    setOtp("");
+    setBusy(false);
+    setError(null);
   }, [token]);
 
   useEffect(load, [load]);
@@ -79,10 +103,23 @@ export default function Rider() {
 
   useEffect(() => {
     if (!token) return;
+    let cancelled = false;
     api<{ rider?: { is_online: boolean } }>("/auth/me", { token })
-      .then((me) => setOnline(Boolean(me.rider?.is_online)))
+      .then((me) => { if (!cancelled) setOnline(Boolean(me.rider?.is_online)); })
       .catch(() => undefined);
+    return () => { cancelled = true; };
   }, [token]);
+
+  useEffect(() => {
+    if (!token || !activeJob?.id) return;
+    let cancelled = false;
+    api<ActiveJob>(`/delivery/jobs/${activeJob.id}`, { token })
+      .then((detail) => {
+        if (!cancelled) setActiveJob((current) => current?.id === detail.id ? { ...current, ...detail } : current);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [token, activeJob?.id]);
 
   // Share the rider's position while a run is active so the customer's
   // tracking map has something real to show. Browsers may deny geolocation;
@@ -217,6 +254,18 @@ export default function Rider() {
             <span>Payout</span>
             <strong>{rupees(activeJob.payout_paise)}</strong>
           </div>
+
+          {activeJob.recipient_name || activeJob.drop_line ? (
+            <div className="delivery-recipient-card">
+              <span aria-hidden>⌖</span>
+              <div>
+                <strong>Recipient: {activeJob.recipient_name ?? "Customer"}</strong>
+                {activeJob.recipient_phone ? <a href={`tel:${activeJob.recipient_phone}`}>{activeJob.recipient_phone}</a> : null}
+                {activeJob.drop_line ? <p>{activeJob.drop_line}{activeJob.drop_line2 ? `, ${activeJob.drop_line2}` : ""}, {activeJob.drop_area}</p> : null}
+                {activeJob.delivery_instructions ? <small>Instructions: {activeJob.delivery_instructions}</small> : null}
+              </div>
+            </div>
+          ) : null}
 
           {activeJob.status === "HEADING_TO_SHOP" ? (
             <button className="btn" disabled={busy} onClick={() => act("arrive")}>

@@ -28,7 +28,40 @@ export interface CheckoutInput {
   shopId?: string;
   items?: { shopProductId: string; quantity: number }[];
   addressId?: string;
+  recipient?: { name: string; phone: string };
   paymentMethod?: "COD" | "UPI" | "CARD";
+}
+
+interface AddressRow {
+  id: string;
+  customer_id: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  area: string | null;
+  city: string;
+  pincode: string | null;
+  lat: number;
+  lng: number;
+  delivery_instructions: string | null;
+  recipient_name: string | null;
+  recipient_phone: string | null;
+}
+
+interface DeliverySnapshot {
+  addressId: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  area: string | null;
+  city: string;
+  pincode: string | null;
+  instructions: string | null;
+  lat: number;
+  lng: number;
+  recipientName: string;
+  recipientPhone: string;
+  distanceM: number;
 }
 
 interface OrderRow {
@@ -38,6 +71,17 @@ interface OrderRow {
   shop_id: string;
   offer_id: string | null;
   address_id: string | null;
+  delivery_label: string | null;
+  delivery_line1: string | null;
+  delivery_line2: string | null;
+  delivery_area: string | null;
+  delivery_city: string | null;
+  delivery_pincode: string | null;
+  delivery_instructions: string | null;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
+  recipient_name: string | null;
+  recipient_phone: string | null;
   status: OrderStatus;
   mode: string;
   items_total_paise: number;
@@ -82,6 +126,110 @@ export class OrdersService {
 
   // ------------------------------------------------------------ checkout
 
+  private async lockOpenShopTx(client: PoolClient, shopId: string): Promise<ShopRow> {
+    const result = await client.query<ShopRow>("SELECT * FROM shops WHERE id = $1 FOR UPDATE", [shopId]);
+    const shop = result.rows[0];
+    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+    if (shop.status !== "APPROVED" || !shop.is_active || !shop.is_open) {
+      throw AppError.conflict("shop_unavailable", "This shop is not accepting orders");
+    }
+    return shop;
+  }
+
+  private normalizeRecipientPhone(input: string): string {
+    const digits = input.replace(/\D/g, "");
+    const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+    if (!/^[6-9]\d{9}$/.test(local)) {
+      throw AppError.badRequest("invalid_recipient_phone", "Enter a valid 10-digit Indian mobile number");
+    }
+    return `+91${local}`;
+  }
+
+  /** Locks and copies the delivery destination before any stock is reserved. */
+  private async resolveDeliveryTx(
+    client: PoolClient,
+    customerId: string,
+    shop: ShopRow,
+    addressId: string | null | undefined,
+    recipient?: { name: string; phone: string },
+  ): Promise<DeliverySnapshot> {
+    const addressResult = addressId
+      ? await client.query<AddressRow>(
+          "SELECT * FROM addresses WHERE id = $1 AND customer_id = $2 FOR UPDATE",
+          [addressId, customerId],
+        )
+      : await client.query<AddressRow>(
+          `SELECT * FROM addresses WHERE customer_id = $1
+           ORDER BY is_default DESC, created_at LIMIT 1 FOR UPDATE`,
+          [customerId],
+        );
+    const address = addressResult.rows[0];
+    if (!address) {
+      if (addressId) {
+        throw AppError.badRequest(
+          "invalid_delivery_address",
+          "Choose a valid delivery address from your address book",
+        );
+      }
+      throw AppError.badRequest(
+        "delivery_address_required",
+        "Add a delivery address before placing your order",
+      );
+    }
+
+    const customer = (await client.query<{ phone: string; display_name: string | null }>(
+      `SELECT u.phone, cp.display_name FROM users u
+       LEFT JOIN customer_profiles cp ON cp.user_id = u.id WHERE u.id = $1`,
+      [customerId],
+    )).rows[0];
+    if (!customer) throw AppError.unauthorized("customer_not_found", "Customer account no longer exists");
+
+    const explicitName = recipient?.name.trim();
+    if (recipient && (!explicitName || explicitName.length > 80)) {
+      throw AppError.badRequest("invalid_recipient_name", "Recipient name must be between 1 and 80 characters");
+    }
+    const savedRecipient = address.recipient_name?.trim() && address.recipient_phone
+      ? { name: address.recipient_name.trim(), phone: address.recipient_phone }
+      : null;
+    const recipientName = explicitName ?? savedRecipient?.name ?? customer.display_name?.trim() ?? "Customer";
+    const recipientPhone = this.normalizeRecipientPhone(
+      recipient?.phone ?? savedRecipient?.phone ?? customer.phone,
+    );
+
+    const distanceResult = await client.query<{ distance_m: number }>(
+      `SELECT earth_distance(ll_to_earth($1, $2), ll_to_earth($3, $4)) AS distance_m`,
+      [shop.lat, shop.lng, address.lat, address.lng],
+    );
+    const distanceM = Math.round(distanceResult.rows[0]?.distance_m ?? 0);
+    const serviceRadiusM = await this.settings.number(
+      "discovery_radius_m",
+      this.config.shopDiscoveryRadiusM,
+    );
+    if (distanceM > serviceRadiusM) {
+      throw AppError.conflict(
+        "address_not_serviceable",
+        "This shop does not deliver to the selected address",
+        { serviceRadiusM },
+      );
+    }
+
+    return {
+      addressId: address.id,
+      label: address.label,
+      line1: address.line1,
+      line2: address.line2,
+      area: address.area,
+      city: address.city,
+      pincode: address.pincode,
+      instructions: address.delivery_instructions,
+      lat: address.lat,
+      lng: address.lng,
+      recipientName,
+      recipientPhone,
+      distanceM,
+    };
+  }
+
   async checkout(customerId: string, input: CheckoutInput) {
     if (input.offerId) return this.checkoutOffer(customerId, input);
     return this.checkoutFixed(customerId, input);
@@ -115,6 +263,15 @@ export class OrdersService {
       if (offer.customer_id !== customerId) {
         throw AppError.forbidden("offer_not_yours", "This offer belongs to another customer");
       }
+      const existingOrder = await client.query<{ id: string }>(
+        "SELECT id FROM orders WHERE offer_id = $1",
+        [offer.id],
+      );
+      if (existingOrder.rows[0]) {
+        throw AppError.conflict("offer_already_ordered", "This offer already has an order", {
+          orderId: existingOrder.rows[0].id,
+        });
+      }
       if (offer.expires_at.getTime() <= Date.now()) {
         throw AppError.conflict("offer_expired", "This offer has expired");
       }
@@ -125,6 +282,14 @@ export class OrdersService {
           status: offer.status,
         });
       }
+      const shop = await this.lockOpenShopTx(client, offer.shop_id);
+      const delivery = await this.resolveDeliveryTx(
+        client,
+        customerId,
+        shop,
+        input.addressId ?? offer.address_id,
+        input.recipient,
+      );
       if (selectable) {
         await client.query("UPDATE shop_offers SET status = 'SELECTED' WHERE id = $1", [offer.id]);
         await client.query(
@@ -171,13 +336,14 @@ export class OrdersService {
         customerId,
         shopId: offer.shop_id,
         offerId: offer.id,
-        addressId: input.addressId ?? offer.address_id,
+        addressId: delivery.addressId,
+        delivery,
         mode: offer.mode === "FIXED" ? "FIXED" : offer.mode,
         lines,
         deliveryFeePaise: offer.delivery_fee_paise,
         platformFeePaise: offer.platform_fee_paise,
         taxPaise: offer.tax_paise,
-        distanceM: offer.distance_m,
+        distanceM: delivery.distanceM,
         paymentMethod: input.paymentMethod ?? "COD",
       });
 
@@ -194,25 +360,18 @@ export class OrdersService {
         "Provide offerId, or shopId with items for fixed-price checkout",
       );
     }
-    const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [input.shopId]);
-    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
-    if (shop.status !== "APPROVED" || !shop.is_active || !shop.is_open) {
-      throw AppError.conflict("shop_unavailable", "This shop is not accepting orders");
-    }
-
     const platformFee = await this.settings.number("platform_fee_paise", this.config.platformFeePaise);
     const taxBps = await this.settings.number("tax_bps", this.config.taxBps);
-    const addressId =
-      input.addressId ??
-      (
-        await this.db.one<{ id: string }>(
-          "SELECT id FROM addresses WHERE customer_id = $1 ORDER BY is_default DESC, created_at LIMIT 1",
-          [customerId],
-        )
-      )?.id ??
-      null;
 
     const outcome = await this.db.tx(async (client) => {
+      const shop = await this.lockOpenShopTx(client, input.shopId!);
+      const delivery = await this.resolveDeliveryTx(
+        client,
+        customerId,
+        shop,
+        input.addressId,
+        input.recipient,
+      );
       const ids = input.items!.map((item) => item.shopProductId);
       const listings = await client.query<{
         id: string;
@@ -259,25 +418,18 @@ export class OrdersService {
         platformFeePaise: platformFee,
         taxBps,
       });
-      const distance = await client.query<{ distance_m: number }>(
-        `SELECT COALESCE(earth_distance(ll_to_earth(s.lat, s.lng),
-                 ll_to_earth(a.lat, a.lng)), 0) AS distance_m
-           FROM shops s LEFT JOIN addresses a ON a.id = $2
-          WHERE s.id = $1`,
-        [shop.id, addressId],
-      );
-
       return this.createOrderTx(client, {
         customerId,
         shopId: shop.id,
         offerId: null,
-        addressId,
+        addressId: delivery.addressId,
+        delivery,
         mode: "FIXED",
         lines,
         deliveryFeePaise: breakdown.deliveryFeePaise,
         platformFeePaise: breakdown.platformFeePaise,
         taxPaise: breakdown.taxPaise,
-        distanceM: Math.round(distance.rows[0]?.distance_m ?? 1000),
+        distanceM: delivery.distanceM,
         paymentMethod: input.paymentMethod ?? "COD",
       });
     });
@@ -293,6 +445,7 @@ export class OrdersService {
       shopId: string;
       offerId: string | null;
       addressId: string | null;
+      delivery: DeliverySnapshot;
       mode: string;
       lines: CheckoutLine[];
       deliveryFeePaise: number;
@@ -334,8 +487,12 @@ export class OrdersService {
           `INSERT INTO orders (code, customer_id, shop_id, offer_id, address_id, status, mode,
                                items_total_paise, delivery_fee_paise, platform_fee_paise, tax_paise,
                                total_paise, commission_paise, rider_payout_paise, payment_method,
-                               payment_status, pickup_otp_hash, delivery_otp_hash, confirmed_at)
+                               payment_status, pickup_otp_hash, delivery_otp_hash,
+                               delivery_label, delivery_line1, delivery_line2, delivery_area, delivery_city,
+                               delivery_pincode, delivery_instructions, delivery_lat, delivery_lng,
+                               recipient_name, recipient_phone, confirmed_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+                   $19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
                    CASE WHEN $6 = 'CONFIRMED' THEN now() ELSE NULL END)
            RETURNING *`,
           [
@@ -357,11 +514,27 @@ export class OrdersService {
             paymentStatus,
             hashSecret(pickupCode),
             hashSecret(deliveryCode),
+            input.delivery.label,
+            input.delivery.line1,
+            input.delivery.line2,
+            input.delivery.area,
+            input.delivery.city,
+            input.delivery.pincode,
+            input.delivery.instructions,
+            input.delivery.lat,
+            input.delivery.lng,
+            input.delivery.recipientName,
+            input.delivery.recipientPhone,
           ],
         );
         order = result.rows[0];
       } catch (error) {
-        if ((error as { code?: string }).code !== "23505") throw error;
+        const databaseError = error as { code?: string; constraint?: string };
+        if (databaseError.code !== "23505") throw error;
+        if (databaseError.constraint === "orders_one_offer_order_idx") {
+          throw AppError.conflict("offer_already_ordered", "This offer already has an order");
+        }
+        if (databaseError.constraint && databaseError.constraint !== "orders_code_key") throw error;
       }
     }
     if (!order) throw new AppError("order_code_collision", "Could not allocate an order code", 500);
@@ -548,8 +721,22 @@ export class OrdersService {
     const shop = await this.db.one("SELECT id, name, area, lat, lng, phone FROM shops WHERE id = $1", [
       order.shop_id,
     ]);
-    const address = order.address_id
-      ? await this.db.one("SELECT * FROM addresses WHERE id = $1", [order.address_id])
+    const address = order.delivery_line1 !== null
+      ? {
+          id: order.address_id,
+          label: order.delivery_label,
+          line1: order.delivery_line1,
+          line2: order.delivery_line2,
+          area: order.delivery_area,
+          city: order.delivery_city,
+          pincode: order.delivery_pincode,
+          lat: order.delivery_lat,
+          lng: order.delivery_lng,
+          delivery_instructions: order.delivery_instructions,
+        }
+      : null;
+    const recipient = order.recipient_name && order.recipient_phone
+      ? { name: order.recipient_name, phone: order.recipient_phone }
       : null;
 
     const canSeePickupCode = actor.role === "MERCHANT" || actor.role === "ADMIN";
@@ -559,6 +746,7 @@ export class OrdersService {
       ...this.presentOrder(order),
       shop,
       address,
+      recipient,
       items,
       timeline: events,
       delivery: job,
@@ -800,9 +988,9 @@ export class OrdersService {
       const updated = updatedResult.rows[0]!;
 
       const distance = await client.query<{ distance_m: number | null }>(
-        `SELECT round(earth_distance(ll_to_earth(a.lat, a.lng), ll_to_earth(s.lat, s.lng)))::int AS distance_m
-           FROM shops s LEFT JOIN addresses a ON a.id = $2 WHERE s.id = $1`,
-        [order.shop_id, order.address_id],
+        `SELECT round(earth_distance(ll_to_earth($2, $3), ll_to_earth(s.lat, s.lng)))::int AS distance_m
+           FROM shops s WHERE s.id = $1`,
+        [order.shop_id, order.delivery_lat, order.delivery_lng],
       );
       const distanceM = distance.rows[0]?.distance_m ?? 1000;
       await client.query(

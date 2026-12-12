@@ -8,6 +8,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { BiddingModule } from "./modules/bidding/bidding.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { ChatModule } from "./modules/chat/chat.module";
+import { CustomerModule } from "./modules/customer/customer.module";
 import { DeliveryModule } from "./modules/delivery/delivery.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
@@ -21,6 +22,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
     CoreModule,
     LedgerModule,
     AuthModule,
+    CustomerModule,
     CatalogModule,
     DiscoveryModule,
     BiddingModule,

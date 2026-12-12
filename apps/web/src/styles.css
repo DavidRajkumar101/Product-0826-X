@@ -1015,3 +1015,103 @@ input, select, textarea { font: inherit; color: inherit; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
   .blob { display: none; }
 }
+
+/* ---------- customer profile, address book and installation ---------- */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.success-text { color: var(--ok); }
+.field-label { display: block; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.optional-label { color: var(--muted); font-size: 10px; font-weight: 400; }
+.inline-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 12px; background: var(--danger-soft); }
+.inline-error p { margin: 0; }
+.danger-link { color: var(--danger); }
+.profile-editor, .address-book { overflow: hidden; }
+.profile-photo-row { display: flex; align-items: center; gap: 18px; }
+.profile-photo { flex: 0 0 auto; display: grid; place-items: center; width: 92px; height: 92px; overflow: hidden; border: 2px solid var(--brand-border); border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-family: var(--display); font-size: 38px; }
+.profile-photo img { width: 100%; height: 100%; object-fit: cover; }
+.profile-photo-copy { min-width: 0; display: grid; gap: 5px; }
+.profile-photo-copy > strong { overflow-wrap: anywhere; font-family: var(--display); font-size: 24px; }
+.profile-photo-copy > span { color: var(--muted); font-size: 12px; }
+.profile-name-form { display: flex; align-items: end; gap: 12px; }
+.profile-name-form .field { flex: 1; }
+.profile-name-form .btn { min-height: 44px; }
+.address-book-title { align-items: flex-start; }
+.saved-address-list { display: grid; gap: 10px; }
+.saved-address-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 13px; padding: 14px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
+.saved-address-card.default { border-color: var(--brand-border); background: var(--brand-soft); }
+.saved-address-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--surface-rare); }
+.saved-address-copy { min-width: 0; display: grid; gap: 5px; }
+.saved-address-copy h3 { font-size: 14px; }
+.saved-address-copy p, .saved-address-copy small { color: var(--muted); overflow-wrap: anywhere; font-size: 11px; }
+.saved-address-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.saved-address-actions .btn, .address-book-title .btn { min-height: 44px; }
+.address-editor { display: grid; gap: 17px; padding: 18px; border: 1px solid var(--brand-border); border-radius: 16px; background: var(--bg-tint); }
+.address-editor-heading, .address-location-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.address-editor-heading h3 { font-size: 17px; }
+.address-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.address-form-grid .field, .recipient-checkout-fields .field { min-width: 0; }
+.address-form-grid input, .address-form-grid select, .address-form-grid textarea { width: 100%; min-width: 0; }
+.address-location-heading .btn { min-height: 44px; }
+.address-form-wide { grid-column: 1 / -1; }
+.address-editor input, .address-editor textarea, .recipient-checkout-fields input { min-height: 44px; }
+.pin-map-shell { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.pin-map { z-index: 0; width: 100%; height: 270px; }
+.pin-map-shell > .hint { padding: 9px 12px; }
+.pin-map-marker-icon { background: transparent; border: 0; }
+.pin-map-marker { display: grid; place-items: center; width: 44px; height: 44px; border: 3px solid #fff; border-radius: 50% 50% 50% 8px; background: var(--brand); color: #fff; box-shadow: 0 5px 18px #0008; font-size: 25px; transform: rotate(-45deg); }
+.pin-map-marker::first-letter { transform: rotate(45deg); }
+.recipient-fieldset { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.recipient-fieldset legend { padding: 0 6px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.default-checkbox { display: flex; align-items: center; gap: 11px; min-height: 44px; cursor: pointer; }
+.default-checkbox input { width: 20px; height: 20px; accent-color: var(--brand); }
+.default-checkbox span { display: grid; gap: 2px; }
+.default-checkbox small { color: var(--muted); }
+.address-editor-actions .btn { min-height: 44px; }
+.address-option { cursor: pointer; }
+.address-option input { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand); }
+.address-option-copy { min-width: 0; display: grid; gap: 4px; }
+.address-option-copy small { overflow-wrap: anywhere; }
+.checkout-manage-addresses { display: inline-flex; align-items: center; min-height: 44px; }
+.recipient-mode { display: grid; gap: 8px; }
+.recipient-mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: var(--bg-tint); }
+.recipient-mode-options button { min-height: 44px; border-radius: 10px; color: var(--muted); font-weight: 600; }
+.recipient-mode-options button.selected { background: var(--brand); color: #fff; }
+.recipient-checkout-fields { display: grid; gap: 12px; }
+.delivery-code-hint { display: flex; align-items: flex-start; gap: 9px; padding: 11px; border-radius: 12px; background: var(--accent-soft); color: var(--ink-2); font-size: 11px; }
+.delivery-recipient-card { display: flex; align-items: flex-start; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--bg-tint); }
+.delivery-recipient-card > span { color: var(--brand); font-size: 22px; }
+.delivery-recipient-card > div { min-width: 0; display: grid; gap: 3px; }
+.delivery-recipient-card p, .delivery-recipient-card small, .delivery-recipient-card a { color: var(--ink-2); overflow-wrap: anywhere; font-size: 11px; }
+.delivery-recipient-card a { text-decoration: underline; }
+.app-install-card { position: relative; display: flex; align-items: flex-start; gap: 18px; overflow: hidden; padding: 23px; border: 1px solid var(--brand-border); border-radius: 20px; background: linear-gradient(135deg, var(--brand-soft), var(--surface) 65%); }
+.app-install-card.compact { margin: 16px 0; padding: 18px 22px; }
+.app-install-icon { flex: 0 0 auto; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 15px; background: var(--brand); color: #fff; font-size: 27px; font-weight: 700; }
+.app-install-copy { min-width: 0; display: grid; gap: 7px; padding-right: 25px; }
+.app-install-copy h2 { font-family: var(--display); font-size: 23px; }
+.app-install-copy p, .app-install-copy small { color: var(--muted); font-size: 11px; }
+.app-install-actions { margin: 5px 0; }
+.app-install-actions .btn { min-height: 44px; }
+.app-install-dismiss { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); font-size: 22px; }
+.app-install-dismiss:hover { background: var(--surface-rare); color: var(--ink); }
+.install-instructions { color: var(--muted); font-size: 11px; }
+.install-instructions summary { min-height: 32px; cursor: pointer; color: var(--ink-2); }
+.install-instructions ol { margin: 5px 0 0; padding-left: 20px; }
+
+@media (max-width: 640px) {
+  .profile-photo-row { align-items: flex-start; }
+  .profile-photo { width: 74px; height: 74px; font-size: 30px; }
+  .profile-name-form { align-items: stretch; flex-direction: column; }
+  .saved-address-card { grid-template-columns: auto minmax(0, 1fr); }
+  .saved-address-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .address-form-grid { grid-template-columns: 1fr; }
+  .address-form-wide { grid-column: auto; }
+  .address-editor { padding: 14px; }
+  .address-location-heading { flex-direction: column; }
+  .address-location-heading .btn { width: 100%; }
+  .coordinate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pin-map { height: 230px; }
+  .app-install-card, .app-install-card.compact { gap: 12px; padding: 17px 14px; }
+  .app-install-icon { width: 42px; height: 42px; }
+  .app-install-actions { align-items: stretch; flex-direction: column; }
+  .app-install-actions .btn { justify-content: center; width: 100%; }
+  .inline-error { align-items: flex-start; flex-direction: column; }
+}

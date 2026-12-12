@@ -49,12 +49,11 @@ export class DeliveryService {
       `SELECT j.id, j.payout_paise, j.distance_m, j.status, j.created_at,
               o.id AS order_id, o.code, o.total_paise, o.items_total_paise,
               s.name AS shop_name, s.area AS shop_area, s.lat AS shop_lat, s.lng AS shop_lng,
-              a.area AS drop_area, a.lat AS drop_lat, a.lng AS drop_lng,
+              o.delivery_area AS drop_area,
               (SELECT count(*)::int FROM order_items oi WHERE oi.order_id = o.id) AS item_count
          FROM delivery_jobs j
          JOIN orders o ON o.id = j.order_id
          JOIN shops s ON s.id = o.shop_id
-         LEFT JOIN addresses a ON a.id = o.address_id
         WHERE j.status = 'OFFERED'
           AND j.rider_id IS NULL
           AND o.status IN ('CONFIRMED','SHOP_ACCEPTED','PREPARING','READY_FOR_PICKUP')
@@ -64,11 +63,10 @@ export class DeliveryService {
     );
     const mine = await this.db.query(
       `SELECT j.id, j.status, j.payout_paise, j.distance_m, o.id AS order_id, o.code, o.status AS order_status,
-              s.name AS shop_name, a.area AS drop_area
+              s.name AS shop_name, o.delivery_area AS drop_area
          FROM delivery_jobs j
          JOIN orders o ON o.id = j.order_id
          JOIN shops s ON s.id = o.shop_id
-         LEFT JOIN addresses a ON a.id = o.address_id
         WHERE j.rider_id = $1 AND j.status = ANY($2::text[])
         ORDER BY j.created_at DESC`,
       [riderId, [...ACTIVE_JOB_STATUSES]],
@@ -145,7 +143,7 @@ export class DeliveryService {
       "UPDATE delivery_jobs SET status = 'ARRIVED_AT_SHOP' WHERE id = $1",
       [jobId],
     );
-    return this.jobDetail(jobId);
+    return this.jobDetail(jobId, riderId);
   }
 
   async pickup(jobId: string, riderId: string, otp: string) {
@@ -205,7 +203,7 @@ export class DeliveryService {
       status: "PICKED_UP",
     });
     this.realtime.emitToShop(order.shop_id, "order.picked_up", { orderId: order.id });
-    return this.jobDetail(jobId);
+    return this.jobDetail(jobId, riderId);
   }
 
   /** Rider leaves the shop: PICKED_UP -> OUT_FOR_DELIVERY. */
@@ -245,7 +243,7 @@ export class DeliveryService {
       orderId: order.id,
       status: "OUT_FOR_DELIVERY",
     });
-    return this.jobDetail(jobId);
+    return this.jobDetail(jobId, riderId);
   }
 
   async deliver(jobId: string, riderId: string, otp: string) {
@@ -295,7 +293,7 @@ export class DeliveryService {
     this.realtime.emitToShop(order.shop_id, "order.delivered", { orderId: order.id });
 
     await this.orders.completeDelivered(order.id);
-    return this.jobDetail(jobId);
+    return this.jobDetail(jobId, riderId);
   }
 
   async updateLocation(riderId: string, lat: number, lng: number) {
@@ -343,19 +341,20 @@ export class DeliveryService {
     };
   }
 
-  async jobDetail(jobId: string) {
+  async jobDetail(jobId: string, riderId: string) {
     const job = await this.db.one(
       `SELECT j.*, o.code AS order_code, o.status AS order_status, o.total_paise,
               s.name AS shop_name, s.address_line AS shop_address, s.area AS shop_area,
-              a.line1 AS drop_line, a.area AS drop_area, a.lat AS drop_lat, a.lng AS drop_lng
+              o.delivery_line1 AS drop_line, o.delivery_line2 AS drop_line2, o.delivery_area AS drop_area,
+              o.delivery_lat AS drop_lat, o.delivery_lng AS drop_lng,
+              o.delivery_instructions, o.recipient_name, o.recipient_phone
          FROM delivery_jobs j
          JOIN orders o ON o.id = j.order_id
          JOIN shops s ON s.id = o.shop_id
-         LEFT JOIN addresses a ON a.id = o.address_id
-        WHERE j.id = $1`,
-      [jobId],
+        WHERE j.id = $1 AND j.rider_id = $2`,
+      [jobId, riderId],
     );
-    if (!job) throw AppError.notFound("job_not_found", "Delivery job not found");
+    if (!job) throw AppError.notFound("job_not_found", "Assigned delivery job not found");
     return job;
   }
 
