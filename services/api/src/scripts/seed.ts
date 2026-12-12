@@ -178,7 +178,7 @@ async function main(): Promise<void> {
       console.log("resetting application tables...");
       await client.query(`
         TRUNCATE TABLE
-          ledger_entries, payments, delivery_jobs, inventory_movements,
+          kyc_documents, merchant_profiles, ledger_entries, payments, delivery_jobs, inventory_movements,
           inventory_reservations, order_events, order_items, orders,
           bidding_events, offer_items, shop_offers, request_shops,
           request_items, price_requests, shop_products, products, categories,
@@ -219,6 +219,18 @@ async function main(): Promise<void> {
       "INSERT INTO customer_profiles (user_id, display_name) VALUES ($1,'Arun') ON CONFLICT (user_id) DO NOTHING",
       [userIds.get("+919000000001")],
     );
+    for (const [phone, ownerName] of [
+      ["+919000000011", "Balaji Owner"],
+      ["+919000000012", "Pazhamudhir Owner"],
+      ["+919000000013", "Annapoorna Owner"],
+      ["+919000000014", "Velachery Owner"],
+    ]) {
+      await client.query(
+        "INSERT INTO merchant_profiles (user_id, owner_name) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING",
+        [userIds.get(phone!)!, ownerName!],
+      );
+    }
+
     await client.query(
       "INSERT INTO addresses (customer_id, label, line1, area, city, pincode, lat, lng, is_default) VALUES ($1,'Home','12, Thanikachalam Road','T. Nagar','Chennai','600017',$2,$3,true)",
       [userIds.get("+919000000001"), CHENNAI.lat, CHENNAI.lng],
@@ -229,8 +241,8 @@ async function main(): Promise<void> {
       { phone: "+919000000022", name: "Suresh" },
     ]) {
       await client.query(
-        `INSERT INTO rider_profiles (user_id, display_name, is_online, rating, rating_count)
-         VALUES ($1,$2,true,4.8,120) ON CONFLICT (user_id) DO NOTHING`,
+        `INSERT INTO rider_profiles (user_id, display_name, is_online, rating, rating_count, kyc_status)
+         VALUES ($1,$2,true,4.8,120,'APPROVED') ON CONFLICT (user_id) DO NOTHING`,
         [userIds.get(rider.phone), rider.name],
       );
     }

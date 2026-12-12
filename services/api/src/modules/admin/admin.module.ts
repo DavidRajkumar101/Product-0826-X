@@ -8,12 +8,14 @@ import {
   Patch,
   Query,
 } from "@nestjs/common";
-import { IsBoolean, IsIn, IsObject, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsIn, IsObject, IsOptional, IsString, Length } from "class-validator";
 import { CurrentUser, Roles, type AuthUser } from "../../common/auth";
 import { AppError } from "../../common/errors";
 import { Settings } from "../../common/settings.service";
 import { Db } from "../../db/db.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { KycModule } from "../kyc/kyc.module";
+import { KycService } from "../kyc/kyc.service";
 
 interface DashboardCounts {
   orders_today: string;
@@ -28,6 +30,7 @@ interface DashboardCounts {
 class ShopStatusDto {
   @IsOptional() @IsIn(["PENDING", "APPROVED", "SUSPENDED", "REJECTED"]) status?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsString() @Length(0, 500) note?: string;
 }
 
 class ConfigDto {
@@ -42,6 +45,7 @@ export class AdminController {
     private readonly db: Db,
     private readonly settings: Settings,
     private readonly ledger: LedgerService,
+    private readonly kyc: KycService,
   ) {}
 
   @Get("dashboard")
@@ -98,10 +102,25 @@ export class AdminController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() body: ShopStatusDto,
   ) {
+    if (body.status === "PENDING") {
+      throw AppError.badRequest("invalid_shop_transition", "Only the merchant can submit a shop for review");
+    }
+    if (body.status) {
+      const reviewed = await this.kyc.reviewShop(
+        actor.id,
+        id,
+        body.status as "APPROVED" | "REJECTED" | "SUSPENDED",
+        body.note,
+      );
+      if (body.isActive !== undefined) {
+        await this.db.query("UPDATE shops SET is_active = $2 WHERE id = $1", [id, body.isActive]);
+      }
+      return reviewed;
+    }
     const updated = await this.db.one(
-      `UPDATE shops SET status = COALESCE($2, status), is_active = COALESCE($3, is_active)
+      `UPDATE shops SET is_active = COALESCE($2, is_active)
         WHERE id = $1 RETURNING id, name, status, is_active`,
-      [id, body.status ?? null, body.isActive ?? null],
+      [id, body.isActive ?? null],
     );
     if (!updated) throw AppError.notFound("shop_not_found", "Shop not found");
     await this.audit(actor, "shop.status_changed", "shop", id, body);
@@ -198,5 +217,5 @@ export class AdminController {
   }
 }
 
-@Module({ controllers: [AdminController] })
+@Module({ imports: [KycModule], controllers: [AdminController] })
 export class AdminModule {}

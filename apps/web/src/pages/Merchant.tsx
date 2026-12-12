@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -7,6 +7,8 @@ import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import Inventory from "./Inventory";
+import { MerchantOnboarding } from "../components/MerchantOnboarding";
+import { KycStatusBadge } from "../components/KycDocumentUpload";
 
 interface ShopInfo {
   id: string;
@@ -56,32 +58,48 @@ const NEXT_STATUS: Record<string, { to: string; label: string } | undefined> = {
 export default function Merchant() {
   const { token, user } = useAuth();
   const [shops, setShops] = useState<ShopInfo[] | null>(null);
-  const [tab, setTab] = useState<"requests" | "orders" | "inventory">("requests");
+  const [tab, setTab] = useState<"setup" | "requests" | "orders" | "inventory">("requests");
   const [requests, setRequests] = useState<MerchantRequest[] | null>(null);
   const [orders, setOrders] = useState<MerchantOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-
+  const [shopNonce, setShopNonce] = useState(0);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const shop = shops?.[0];
+  const approved = shop?.status.toUpperCase() === "APPROVED";
   const loadRequests = useCallback(() => {
-    if (!token) return;
-    api<MerchantRequest[]>("/merchant/bids", { token })
-      .then((response) => setRequests(response.filter(isOpen)))
-      .catch((cause: Error) => setError(cause.message));
-  }, [token]);
+    if (!token || !approved) return;
+    const requestToken = token;
+    api<MerchantRequest[]>("/merchant/bids", { token: requestToken })
+      .then((response) => { if (tokenRef.current === requestToken) setRequests(response.filter(isOpen)); })
+      .catch((cause: Error) => { if (tokenRef.current === requestToken) setError(cause.message); });
+  }, [token, approved]);
 
   const loadOrders = useCallback(() => {
-    if (!token) return;
-    api<MerchantOrder[]>("/merchant/orders", { token })
-      .then(setOrders)
-      .catch((cause: Error) => setError(cause.message));
-  }, [token]);
+    if (!token || !approved) return;
+    const requestToken = token;
+    api<MerchantOrder[]>("/merchant/orders", { token: requestToken })
+      .then((response) => { if (tokenRef.current === requestToken) setOrders(response); })
+      .catch((cause: Error) => { if (tokenRef.current === requestToken) setError(cause.message); });
+  }, [token, approved]);
 
   useEffect(() => {
     if (!token) return;
+    let cancelled = false;
+    setShops(null);
+    setRequests(null);
+    setOrders(null);
+    setError(null);
     api<ShopInfo[]>("/merchant/shops", { token })
-      .then(setShops)
-      .catch((cause: Error) => setError(cause.message));
-  }, [token]);
+      .then((next) => {
+        if (cancelled) return;
+        setShops(next);
+        setTab(next[0]?.status === "APPROVED" ? "requests" : "setup");
+      })
+      .catch((cause: Error) => { if (!cancelled) setError(cause.message); });
+    return () => { cancelled = true; };
+  }, [token, shopNonce]);
 
   useEffect(loadRequests, [loadRequests]);
   useEffect(loadOrders, [loadOrders]);
@@ -90,7 +108,6 @@ export default function Merchant() {
   useSocketEvent(token, "order.created", loadOrders);
   useSocketEvent(token, "order.updated", loadOrders);
 
-  const shop = shops?.[0];
   const live = requests?.length ?? 0;
 
   if (!token) return <Empty glyph="🔐" title="Sign in as a merchant" hint="Use the demo merchant account." />;
@@ -105,7 +122,7 @@ export default function Merchant() {
               {shop ? `${shop.address?.area ?? shop.area ?? ""} · ${shop.status.toLowerCase()}` : "Loading shop…"}
             </p>
           </div>
-          <span className={`badge ${shop?.isOpen ? "" : "neutral"}`}>{shop?.isOpen ? "Open" : "Closed"}</span>
+          <KycStatusBadge status={shop?.status ?? "DRAFT"} />
         </div>
         <div className="kpi-grid">
           <div className="kpi">
@@ -127,10 +144,13 @@ export default function Merchant() {
       </section>
 
       <div className="tabs">
-        <button className={tab === "requests" ? "active" : ""} onClick={() => setTab("requests")}>
+        <button className={tab === "setup" ? "active" : ""} onClick={() => setTab("setup")}>
+          Shop setup
+        </button>
+        <button disabled={!approved} className={tab === "requests" ? "active" : ""} onClick={() => setTab("requests")}>
           Requests {live > 0 ? `(${live})` : ""}
         </button>
-        <button className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>
+        <button disabled={!approved} className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>
           Orders
         </button>
         <button className={tab === "inventory" ? "active" : ""} onClick={() => setTab("inventory")}>
@@ -140,7 +160,9 @@ export default function Merchant() {
 
       {error ? <Empty glyph="⚠️" title="Could not load" hint={error} /> : null}
 
-      {tab === "requests" ? (
+      {tab === "setup" ? (
+        <MerchantOnboarding token={token} onShopChanged={() => setShopNonce((value) => value + 1)} />
+      ) : tab === "requests" ? (
         <>
           {!requests ? <Skeleton height={140} /> : null}
           {requests && requests.length === 0 ? (

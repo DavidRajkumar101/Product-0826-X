@@ -19,6 +19,8 @@ export interface ShopRow {
   lat: number;
   lng: number;
   status: string;
+  photo_data?: Buffer | null;
+  photo_mime?: string | null;
   is_active: boolean;
   is_open: boolean;
   opens_at: string;
@@ -121,9 +123,16 @@ export class CatalogService {
     return row;
   }
 
-  async shop(id: string) {
+  async requirePublicShop(id: string): Promise<ShopRow> {
     const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [id]);
-    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+    if (!shop || shop.status !== "APPROVED" || !shop.is_active) {
+      throw AppError.notFound("shop_not_found", "Shop not found");
+    }
+    return shop;
+  }
+
+  async shop(id: string) {
+    const shop = await this.requirePublicShop(id);
     const categories = await this.db.query(
       `SELECT c.id, c.name, count(*)::int AS product_count
          FROM shop_products sp
@@ -166,8 +175,7 @@ export class CatalogService {
   /** Cart preview for fixed-price shopping: shows the real landed cost. */
   async quoteForBasket(shopId: string, lines: BasketLine[]): Promise<LandedCostBreakdown> {
     if (lines.length === 0) throw AppError.badRequest("empty_basket", "Basket is empty");
-    const shop = await this.db.one<ShopRow>("SELECT * FROM shops WHERE id = $1", [shopId]);
-    if (!shop) throw AppError.notFound("shop_not_found", "Shop not found");
+    const shop = await this.requirePublicShop(shopId);
 
     const ids = lines.map((line) => line.shopProductId);
     const listings = await this.db.query<{ id: string; price_paise: number; stock_qty: number; is_available: boolean; name: string }>(
@@ -275,6 +283,12 @@ export class CatalogService {
     patch: Partial<{
       name: string;
       description: string;
+      phone: string;
+      addressLine: string;
+      area: string;
+      pincode: string;
+      lat: number;
+      lng: number;
       isOpen: boolean;
       isActive: boolean;
       deliveryFeePaise: number;
@@ -285,17 +299,32 @@ export class CatalogService {
     }>,
   ) {
     const shop = await this.assertOwnedShop(ownerUserId, shopId);
+    const changesIdentity = patch.name !== undefined || patch.description !== undefined ||
+      patch.phone !== undefined || patch.addressLine !== undefined || patch.area !== undefined ||
+      patch.pincode !== undefined || patch.lat !== undefined || patch.lng !== undefined;
+    if (changesIdentity && !["DRAFT", "REJECTED"].includes(shop.status)) {
+      throw AppError.conflict("review_locked", "Shop identity details can be edited only during draft or rejection");
+    }
+    if (patch.isOpen === true && (shop.status !== "APPROVED" || !shop.is_active)) {
+      throw AppError.forbidden("shop_not_approved", "Admin approval is required before opening the shop");
+    }
     const updated = await this.db.one<ShopRow>(
       `UPDATE shops SET
          name = COALESCE($3, name),
          description = COALESCE($4, description),
-         is_open = COALESCE($5, is_open),
-         is_active = COALESCE($6, is_active),
-         delivery_fee_paise = COALESCE($7, delivery_fee_paise),
-         min_order_paise = COALESCE($8, min_order_paise),
-         prep_time_minutes = COALESCE($9, prep_time_minutes),
-         opens_at = COALESCE($10::time, opens_at),
-         closes_at = COALESCE($11::time, closes_at)
+         phone = COALESCE($5, phone),
+         address_line = COALESCE($6, address_line),
+         area = COALESCE($7, area),
+         pincode = COALESCE($8, pincode),
+         lat = COALESCE($9, lat),
+         lng = COALESCE($10, lng),
+         is_open = COALESCE($11, is_open),
+         is_active = COALESCE($12, is_active),
+         delivery_fee_paise = COALESCE($13, delivery_fee_paise),
+         min_order_paise = COALESCE($14, min_order_paise),
+         prep_time_minutes = COALESCE($15, prep_time_minutes),
+         opens_at = COALESCE($16::time, opens_at),
+         closes_at = COALESCE($17::time, closes_at)
        WHERE id = $1 AND owner_user_id = $2
        RETURNING *`,
       [
@@ -303,6 +332,12 @@ export class CatalogService {
         ownerUserId,
         patch.name ?? null,
         patch.description ?? null,
+        patch.phone ?? null,
+        patch.addressLine ?? null,
+        patch.area ?? null,
+        patch.pincode ?? null,
+        patch.lat ?? null,
+        patch.lng ?? null,
         patch.isOpen ?? null,
         patch.isActive ?? null,
         patch.deliveryFeePaise ?? null,
@@ -445,6 +480,9 @@ export class CatalogService {
       status: shop.status,
       isActive: shop.is_active,
       isOpen: shop.is_open,
+      photoUrl: shop.photo_mime && shop.status === "APPROVED" && shop.is_active
+        ? `/shops/${shop.id}/photo`
+        : null,
       isAcceptingOrders: shop.status === "APPROVED" && shop.is_active && shop.is_open,
       hours: { opensAt: shop.opens_at, closesAt: shop.closes_at },
       rating: Number(shop.rating),

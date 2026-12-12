@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { Type } from "class-transformer";
 import { ArrayMinSize, IsArray, IsInt, IsUUID, Min, ValidateNested } from "class-validator";
 import { Public } from "../../common/auth";
 import { CatalogService } from "./catalog.service";
+import { KycService } from "../kyc/kyc.service";
 
 class BasketLineDto {
   @IsUUID()
@@ -23,7 +25,10 @@ class QuoteDto {
 
 @Controller("shops")
 export class ShopsController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly kyc: KycService,
+  ) {}
 
   @Public()
   @Get(":id")
@@ -33,16 +38,30 @@ export class ShopsController {
 
   @Public()
   @Get(":id/products")
-  listings(
+  async listings(
     @Param("id", new ParseUUIDPipe()) id: string,
     @Query("categoryId") categoryId?: string,
   ) {
+    await this.catalog.requirePublicShop(id);
     return this.catalog.listings(id, categoryId || undefined);
   }
 
   @Public()
   @Post(":id/quote")
-  quote(@Param("id", new ParseUUIDPipe()) id: string, @Body() body: QuoteDto) {
+  async quote(@Param("id", new ParseUUIDPipe()) id: string, @Body() body: QuoteDto) {
+    await this.catalog.requirePublicShop(id);
     return this.catalog.quoteForBasket(id, body.items);
+  }
+
+  @Public()
+  @Get(":id/photo")
+  async photo(@Param("id", new ParseUUIDPipe()) id: string, @Res() response: Response) {
+    const photo = await this.kyc.shopPhoto(id, "PUBLIC");
+    response.status(200);
+    response.setHeader("Content-Type", photo.mime);
+    response.setHeader("Content-Length", photo.bytes.length);
+    response.setHeader("Cache-Control", "public, max-age=300");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.end(photo.bytes);
   }
 }

@@ -5,10 +5,11 @@ interface PinMapProps {
   lat: number;
   lng: number;
   onChange: (lat: number, lng: number) => void;
+  interactive?: boolean;
 }
 
 /** A small controlled Leaflet map; no React-Leaflet wrapper is required. */
-export function PinMap({ lat, lng, onChange }: PinMapProps) {
+export function PinMap({ lat, lng, onChange, interactive = true }: PinMapProps) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -42,7 +43,7 @@ export function PinMap({ lat, lng, onChange }: PinMapProps) {
         iconAnchor: [22, 46],
       });
       const marker = L.marker([initial.lat, initial.lng], {
-        draggable: true,
+        draggable: interactive,
         keyboard: true,
         icon,
         title: "Delivery location. Drag to adjust.",
@@ -52,9 +53,11 @@ export function PinMap({ lat, lng, onChange }: PinMapProps) {
         const point = marker.getLatLng();
         changeRef.current(point.lat, point.lng);
       });
-      map.on("click", (event: LeafletMouseEvent) => {
-        changeRef.current(event.latlng.lat, event.latlng.lng);
-      });
+      if (interactive) {
+        map.on("click", (event: LeafletMouseEvent) => {
+          changeRef.current(event.latlng.lat, event.latlng.lng);
+        });
+      }
       mapRef.current = map;
       markerRef.current = marker;
       if (typeof ResizeObserver === "function") {
@@ -86,9 +89,9 @@ export function PinMap({ lat, lng, onChange }: PinMapProps) {
       <div
         ref={host}
         className="pin-map"
-        aria-label="Delivery pin map. Drag the pin or select a point to adjust the location."
+        aria-label={interactive ? "Delivery pin map. Drag the pin or select a point to adjust the location." : "Shop location map"}
       />
-      <p className="hint">Drag the pin or tap the map to fine-tune the entrance. You can also edit the coordinates below.</p>
+      {interactive ? <p className="hint">Drag the pin or tap the map to fine-tune the entrance. You can also edit the coordinates below.</p> : null}
     </div>
   );
 }

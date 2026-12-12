@@ -30,6 +30,14 @@ export class AppConfig {
   readonly otpMaxAttempts = num("OTP_MAX_ATTEMPTS", 5);
   readonly isTest = this.nodeEnv === "test";
 
+  // KYC accepts explicitly fake documents only by default. Real documents have
+  // an independent production gate and always require KYC_MASTER_KEY.
+  readonly kycTestMode = bool("KYC_TEST_MODE", this.isTest);
+  readonly kycAllowRealDocuments = bool("KYC_ALLOW_REAL_DOCUMENTS", false);
+  readonly kycHttpsConfirmed = bool("KYC_HTTPS_CONFIRMED", false);
+  readonly kycBackupsConfirmed = bool("KYC_BACKUPS_CONFIRMED", false);
+  readonly kycKeyVersion = num("KYC_KEY_VERSION", 1);
+
   // Razorpay credentials are server-only. Only the public key id is returned
   // to an authenticated customer when initializing Checkout.
   readonly razorpayKeyId = process.env.RAZORPAY_KEY_ID ?? "";

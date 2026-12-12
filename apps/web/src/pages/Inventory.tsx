@@ -48,7 +48,7 @@ export default function Inventory() {
     if (!token || !shop) return;
     setBusyShop(true);
     try {
-      const updated = await api<ShopInfo>(`/catalog/shops/${shop.id}`, {
+      const updated = await api<ShopInfo>(`/merchant/shops/${shop.id}`, {
         method: "PATCH",
         token,
         body: { isOpen: !shop.isOpen },

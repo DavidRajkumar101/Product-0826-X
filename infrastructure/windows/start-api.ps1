@@ -36,6 +36,11 @@ if (-not $env:DATABASE_URL) {
 if (-not $env:OTP_DEV_MODE) {
     $env:OTP_DEV_MODE = "true"
 }
+# Local development accepts explicitly declared fake KYC documents only.
+# Real documents require separate production configuration in .env.
+if (-not $env:KYC_TEST_MODE) {
+    $env:KYC_TEST_MODE = "true"
+}
 
 $envFile = "C:\Users\aks\nego\.env"
 if (Test-Path $envFile) {

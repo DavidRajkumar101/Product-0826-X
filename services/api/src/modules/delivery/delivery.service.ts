@@ -36,16 +36,28 @@ export class DeliveryService {
   ) {}
 
   async setAvailability(riderId: string, isOnline: boolean) {
-    const updated = await this.db.one(
-      `UPDATE rider_profiles SET is_online = $2 WHERE user_id = $1 RETURNING user_id, is_online`,
+    const updated = await this.db.one<{ user_id: string; is_online: boolean; kyc_status: string }>(
+      `UPDATE rider_profiles SET is_online = $2
+        WHERE user_id = $1 AND ($2 = false OR kyc_status = 'APPROVED')
+        RETURNING user_id, is_online, kyc_status`,
       [riderId, isOnline],
     );
-    if (!updated) throw AppError.notFound("rider_profile_missing", "Rider profile not found");
+    if (!updated) {
+      const rider = await this.db.one("SELECT user_id FROM rider_profiles WHERE user_id = $1", [riderId]);
+      if (!rider) throw AppError.notFound("rider_profile_missing", "Rider profile not found");
+      throw AppError.forbidden("rider_not_approved", "Admin approval is required before going online");
+    }
+    this.realtime.setRiderEligibility(riderId, updated.kyc_status === "APPROVED" && updated.is_online);
     return updated;
   }
 
   async availableJobs(riderId: string) {
-    const rows = await this.db.query(
+    const rider = await this.db.one<{ kyc_status: string; is_online: boolean }>(
+      "SELECT kyc_status, is_online FROM rider_profiles WHERE user_id = $1",
+      [riderId],
+    );
+    if (!rider) throw AppError.notFound("rider_profile_missing", "Rider profile not found");
+    const rows = rider.kyc_status === "APPROVED" && rider.is_online ? await this.db.query(
       `SELECT j.id, j.payout_paise, j.distance_m, j.status, j.created_at,
               o.id AS order_id, o.code, o.total_paise, o.items_total_paise,
               s.name AS shop_name, s.area AS shop_area, s.lat AS shop_lat, s.lng AS shop_lng,
@@ -60,7 +72,7 @@ export class DeliveryService {
         ORDER BY j.payout_paise DESC, j.created_at ASC
         LIMIT 30`,
       [],
-    );
+    ) : [];
     const mine = await this.db.query(
       `SELECT j.id, j.status, j.payout_paise, j.distance_m, o.id AS order_id, o.code, o.status AS order_status,
               s.name AS shop_name, o.delivery_area AS drop_area
@@ -76,12 +88,18 @@ export class DeliveryService {
 
   async acceptJob(jobId: string, riderId: string) {
     const outcome = await this.db.tx(async (client) => {
-      const rider = await client.query<{ is_online: boolean }>(
-        "SELECT is_online FROM rider_profiles WHERE user_id = $1 FOR UPDATE",
+      const rider = await client.query<{ is_online: boolean; kyc_status: string }>(
+        "SELECT is_online, kyc_status FROM rider_profiles WHERE user_id = $1 FOR UPDATE",
         [riderId],
       );
       if (rider.rowCount === 0) {
         throw AppError.forbidden("rider_profile_missing", "Complete rider onboarding first");
+      }
+      if (rider.rows[0]!.kyc_status !== "APPROVED") {
+        throw AppError.forbidden("rider_not_approved", "Admin approval is required before accepting jobs");
+      }
+      if (!rider.rows[0]!.is_online) {
+        throw AppError.conflict("rider_offline", "Go online before accepting jobs");
       }
       const active = await client.query(
         "SELECT 1 FROM delivery_jobs WHERE rider_id = $1 AND status = ANY($2::text[])",

@@ -6,6 +6,7 @@ import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { OrderChat } from "../components/OrderChat";
 import { FeedbackLauncher } from "../components/OrderFeedback";
+import { RiderOnboarding } from "../components/RiderOnboarding";
 
 interface AvailableJob {
   id: string;
@@ -58,12 +59,17 @@ export default function Rider() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [kycState, setKycState] = useState<{ token: string; status: string | null } | null>(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const loadVersion = useRef(0);
+  const kycStatus = token && kycState?.token === token ? kycState.status : null;
+  const handleKycStatus = useCallback((status: string | null) => {
+    if (token) setKycState({ token, status });
+  }, [token]);
 
   const load = useCallback(() => {
-    if (!token) return;
+    if (!token || kycStatus !== "APPROVED") return;
     const requestToken = token;
     const version = ++loadVersion.current;
     const current = () => version === loadVersion.current && tokenRef.current === requestToken;
@@ -84,10 +90,11 @@ export default function Rider() {
     api<Earnings>("/riders/earnings", { token: requestToken })
       .then((response) => { if (current()) setEarnings(response); })
       .catch(() => undefined);
-  }, [token]);
+  }, [token, kycStatus]);
 
   useEffect(() => {
     loadVersion.current += 1;
+    setKycState(null);
     setJobs(null);
     setEarnings(null);
     setActiveJob(null);
@@ -102,16 +109,16 @@ export default function Rider() {
   useSocketEvent(token, "order.updated", load);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || kycStatus !== "APPROVED") return;
     let cancelled = false;
     api<{ rider?: { is_online: boolean } }>("/auth/me", { token })
       .then((me) => { if (!cancelled) setOnline(Boolean(me.rider?.is_online)); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, kycStatus]);
 
   useEffect(() => {
-    if (!token || !activeJob?.id) return;
+    if (!token || kycStatus !== "APPROVED" || !activeJob?.id) return;
     let cancelled = false;
     api<ActiveJob>(`/delivery/jobs/${activeJob.id}`, { token })
       .then((detail) => {
@@ -119,13 +126,13 @@ export default function Rider() {
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [token, activeJob?.id]);
+  }, [token, kycStatus, activeJob?.id]);
 
   // Share the rider's position while a run is active so the customer's
   // tracking map has something real to show. Browsers may deny geolocation;
   // the run still works without it.
   useEffect(() => {
-    if (!token || !activeJob) return;
+    if (!token || kycStatus !== "APPROVED" || !activeJob) return;
     const share = () => {
       navigator.geolocation?.getCurrentPosition(
         (position) => {
@@ -142,7 +149,7 @@ export default function Rider() {
     share();
     const timer = window.setInterval(share, 30000);
     return () => window.clearInterval(timer);
-  }, [token, activeJob?.id, activeJob?.status]);
+  }, [token, kycStatus, activeJob?.id, activeJob?.status]);
 
   async function toggleOnline() {
     if (!token) return;
@@ -203,6 +210,13 @@ export default function Rider() {
   }
 
   if (!token) return <Empty glyph="🔐" title="Sign in as a rider" hint="Use the demo rider account." />;
+  if (kycStatus !== "APPROVED") {
+    return (
+      <div className="page">
+        <RiderOnboarding key={token} token={token} onStatusChange={handleKycStatus} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">

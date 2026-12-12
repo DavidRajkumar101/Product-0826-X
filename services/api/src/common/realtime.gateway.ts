@@ -54,7 +54,16 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       await client.join(`role:${role}`);
 
       if (role === "CUSTOMER") await client.join(`customer:${userId}`);
-      if (role === "RIDER") await client.join(`rider:${userId}`);
+      if (role === "RIDER") {
+        await client.join(`rider:${userId}`);
+        const rider = await this.db.one<{ kyc_status: string; is_online: boolean }>(
+          "SELECT kyc_status, is_online FROM rider_profiles WHERE user_id = $1",
+          [userId],
+        );
+        if (rider?.kyc_status === "APPROVED" && rider.is_online) {
+          await client.join("riders:eligible");
+        }
+      }
       if (role === "MERCHANT") {
         const shops = await this.db.query<{ id: string }>(
           "SELECT id FROM shops WHERE owner_user_id = $1",
@@ -102,6 +111,21 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   emitToRole(role: Role, event: string, payload: unknown): void {
     this.server?.to(`role:${role}`).emit(event, payload);
+  }
+
+  /** Move rider sockets when availability or admin approval changes. */
+  setRiderEligibility(riderId: string, eligible: boolean): void {
+    if (!this.server) return;
+    void this.server.in(`rider:${riderId}`).fetchSockets().then((sockets) => {
+      for (const socket of sockets) {
+        if (eligible) void socket.join("riders:eligible");
+        else void socket.leave("riders:eligible");
+      }
+    }).catch(() => undefined);
+  }
+
+  emitToEligibleRiders(event: string, payload: unknown): void {
+    this.server?.to("riders:eligible").emit(event, payload);
   }
 
   /** Test helper: how many sockets are currently in a room. */

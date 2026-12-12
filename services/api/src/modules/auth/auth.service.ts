@@ -137,6 +137,12 @@ export class AuthService {
         [user!.id],
       );
     }
+    if (otp.role === "MERCHANT") {
+      await this.db.query(
+        "INSERT INTO merchant_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+        [user!.id],
+      );
+    }
 
     const tokens = await this.issueTokens({ id: user!.id, phone: user!.phone, role: user!.role });
     return { ...tokens, user: this.publicUser(user!) };

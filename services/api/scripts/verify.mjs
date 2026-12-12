@@ -118,6 +118,22 @@ async function multipart(method, path, options = {}) {
   return { status: response.status, body };
 }
 
+async function kycMultipart(method, path, options = {}) {
+  const { token, bytes, mime = "image/png", testDocument } = options;
+  const form = new FormData();
+  if (bytes) form.append("document", new Blob([bytes], { type: mime }), mime === "application/pdf" ? "fake.pdf" : "fake.png");
+  if (testDocument !== undefined) form.append("testDocument", testDocument);
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const text = await response.text();
+  let body;
+  try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  return { status: response.status, body };
+}
+
 async function binary(path, token) {
   const response = await fetch(`${BASE}${path}`, {
     headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -905,6 +921,280 @@ async function main() {
     }
     const profileAfterOrders = await call("GET", "/customer/profile", { token: customer.token });
     check("recipient ordering never renames purchaser", profileAfterOrders.body.displayName === "Arun Customer", profileAfterOrders.body);
+
+    // --------------------------------------------------- KYC onboarding
+    section("rider KYC and eligibility");
+    const freshRider = await login("+919000000023", "RIDER");
+    const freshRiderSocket = io(`${HTTP}/rt`, {
+      auth: { token: freshRider.token },
+      transports: ["websocket"],
+      reconnection: false,
+      autoConnect: false,
+    });
+    sockets.push(freshRiderSocket);
+    freshRiderSocket.connect();
+    const freshSocketStarted = Date.now();
+    while (!freshRiderSocket.connected && Date.now() - freshSocketStarted < 8000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    check("fresh rider socket connected", freshRiderSocket.connected === true, {
+      state: freshRiderSocket.io.engine?.readyState,
+      transport: freshRiderSocket.io.engine?.transport?.name,
+    });
+    const freshRiderOffers = [];
+    freshRiderSocket.on("rider.job.offered", (payload) => freshRiderOffers.push(payload));
+
+    const initialRider = await call("GET", "/rider/onboarding", { token: freshRider.token });
+    check("new rider starts in DRAFT", initialRider.status === 200 && initialRider.body.kycStatus === "DRAFT" && initialRider.body.testMode === true, initialRider);
+    const unapprovedOnline = await call("PATCH", "/riders/availability", { token: freshRider.token, body: { isOnline: true } });
+    check("unapproved rider cannot go online", unapprovedOnline.status === 403 && unapprovedOnline.body.error.code === "rider_not_approved", unapprovedOnline);
+    const riderDetails = await call("PATCH", "/rider/onboarding", {
+      token: freshRider.token,
+      body: { displayName: "Test Rider", vehicleType: "BIKE", vehicleRegistration: "TN09AB1234", localAddress: "Fake local address, Chennai" },
+    });
+    check("rider details saved", riderDetails.status === 200 && riderDetails.body.displayName === "Test Rider", riderDetails);
+    const incompleteRider = await call("POST", "/rider/onboarding/submit", { token: freshRider.token });
+    check("incomplete rider submission denied", incompleteRider.status === 409 && incompleteRider.body.error.code === "kyc_incomplete", incompleteRider);
+    const incompleteRiderApproval = await call("PATCH", `/admin/kyc/riders/${freshRider.user.id}`, {
+      token: admin.token,
+      body: { status: "APPROVED" },
+    });
+    check("incomplete rider cannot be admin approved", incompleteRiderApproval.status === 409, incompleteRiderApproval);
+    const missingDeclaration = await kycMultipart("PUT", "/rider/onboarding/documents/driving-licence", {
+      token: freshRider.token,
+      bytes: validPng,
+    });
+    check("KYC requires explicit fake declaration", missingDeclaration.status === 400 && missingDeclaration.body.error.code === "test_declaration_required", missingDeclaration);
+    const invalidDocument = await kycMultipart("PUT", "/rider/onboarding/documents/driving-licence", {
+      token: freshRider.token,
+      bytes: Buffer.from("not a real document"),
+      testDocument: "true",
+    });
+    check("KYC document signature is validated", invalidDocument.status === 400 && invalidDocument.body.error.code === "invalid_document_content", invalidDocument);
+
+    const riderDocuments = {};
+    for (const [type, marker] of [
+      ["driving-licence", "FAKE_RIDER_DL_MARKER"],
+      ["rc-book", "FAKE_RIDER_RC_MARKER"],
+      ["address-proof", "FAKE_RIDER_ADDRESS_MARKER"],
+      ["aadhaar", "FAKE_RIDER_AADHAAR_MARKER"],
+    ]) {
+      const bytes = Buffer.concat([validPng, Buffer.from(marker)]);
+      const uploaded = await kycMultipart("PUT", `/rider/onboarding/documents/${type}`, {
+        token: freshRider.token,
+        bytes,
+        testDocument: "true",
+      });
+      check(`${type} encrypted upload accepted`, uploaded.status === 200 && uploaded.body.isTest === true, uploaded);
+      riderDocuments[type] = { id: uploaded.body.id, bytes };
+    }
+    const encryptedRiderDocuments = await databaseQuery(
+      "SELECT document_type, ciphertext FROM kyc_documents WHERE owner_user_id = $1 AND is_current",
+      [freshRider.user.id],
+    );
+    check(
+      "rider ciphertext does not contain plaintext markers",
+      encryptedRiderDocuments.rowCount === 4 && encryptedRiderDocuments.rows.every((row) => !row.ciphertext.includes("FAKE_RIDER")),
+      encryptedRiderDocuments.rows.map((row) => row.document_type),
+    );
+    const pendingRider = await call("POST", "/rider/onboarding/submit", { token: freshRider.token });
+    check("complete rider submitted for review", pendingRider.status === 200 && pendingRider.body.kycStatus === "PENDING", pendingRider);
+    const pendingRiderJobs = await call("GET", "/delivery/jobs", { token: freshRider.token });
+    check("pending rider receives no available jobs", pendingRiderJobs.status === 200 && pendingRiderJobs.body.available.length === 0, pendingRiderJobs.body);
+    const riderAdminDetail = await call("GET", `/admin/kyc/riders/${freshRider.user.id}`, { token: admin.token });
+    check("admin sees rider metadata without document bytes", riderAdminDetail.status === 200 && riderAdminDetail.body.documents.length === 4 && !("ciphertext" in riderAdminDetail.body), riderAdminDetail.body);
+    const riderDocumentRead = await binary(`/admin/kyc/documents/${riderDocuments["driving-licence"].id}/content`, admin.token);
+    check("admin decrypts the exact rider document", riderDocumentRead.status === 200 && riderDocumentRead.bytes.equals(riderDocuments["driving-licence"].bytes) && riderDocumentRead.cacheControl.includes("no-store"), { status: riderDocumentRead.status, cacheControl: riderDocumentRead.cacheControl });
+    const originalAuthTag = await databaseQuery("SELECT auth_tag FROM kyc_documents WHERE id = $1", [riderDocuments["driving-licence"].id]);
+    await databaseQuery("UPDATE kyc_documents SET auth_tag = $2 WHERE id = $1", [riderDocuments["driving-licence"].id, Buffer.alloc(16)]);
+    const tamperedDocumentRead = await binary(`/admin/kyc/documents/${riderDocuments["driving-licence"].id}/content`, admin.token);
+    check("tampered GCM tag fails closed", tamperedDocumentRead.status === 400 && tamperedDocumentRead.bytes.toString().includes("document_decrypt_failed"), tamperedDocumentRead.status);
+    await databaseQuery("UPDATE kyc_documents SET auth_tag = $2 WHERE id = $1", [riderDocuments["driving-licence"].id, originalAuthTag.rows[0].auth_tag]);
+    const restoredDocumentRead = await binary(`/admin/kyc/documents/${riderDocuments["driving-licence"].id}/content`, admin.token);
+    check("restored GCM tag recovers exact bytes", restoredDocumentRead.status === 200 && restoredDocumentRead.bytes.equals(riderDocuments["driving-licence"].bytes), restoredDocumentRead.status);
+    const applicantDocumentRead = await binary(`/admin/kyc/documents/${riderDocuments["driving-licence"].id}/content`, freshRider.token);
+    check("applicant cannot use admin document route", applicantDocumentRead.status === 403, applicantDocumentRead.status);
+    const customerDocumentRead = await binary(`/admin/kyc/documents/${riderDocuments["driving-licence"].id}/content`, customer.token);
+    check("customer cannot read rider KYC", customerDocumentRead.status === 403, customerDocumentRead.status);
+
+    const rejectedRc = await call("PATCH", `/admin/kyc/documents/${riderDocuments["rc-book"].id}`, {
+      token: admin.token,
+      body: { status: "REJECTED", note: "Replace the fake RC copy" },
+    });
+    check("admin rejects one rider document", rejectedRc.status === 200, rejectedRc);
+    const rejectedRider = await call("GET", "/rider/onboarding", { token: freshRider.token });
+    check("document rejection returns rider to changes required", rejectedRider.body.kycStatus === "REJECTED" && rejectedRider.body.reviewNote.includes("RC"), rejectedRider.body);
+    const replacementRcBytes = Buffer.concat([validPng, Buffer.from("FAKE_RIDER_RC_REPLACEMENT")]);
+    const replacementRc = await kycMultipart("PUT", "/rider/onboarding/documents/rc-book", {
+      token: freshRider.token,
+      bytes: replacementRcBytes,
+      testDocument: "true",
+    });
+    check("rejected rider document can be replaced", replacementRc.status === 200, replacementRc);
+    const supersededRc = await databaseQuery("SELECT status, is_current FROM kyc_documents WHERE id = $1", [riderDocuments["rc-book"].id]);
+    check("replaced document is superseded", supersededRc.rows[0].status === "SUPERSEDED" && supersededRc.rows[0].is_current === false, supersededRc.rows);
+    const resubmittedRider = await call("POST", "/rider/onboarding/submit", { token: freshRider.token });
+    check("rider resubmits after replacement", resubmittedRider.status === 200 && resubmittedRider.body.kycStatus === "PENDING", resubmittedRider);
+    const approvedRider = await call("PATCH", `/admin/kyc/riders/${freshRider.user.id}`, {
+      token: admin.token,
+      body: { status: "APPROVED" },
+    });
+    check("admin approves complete rider", approvedRider.status === 200 && approvedRider.body.kycStatus === "APPROVED", approvedRider);
+    const lockedRiderEdit = await call("PATCH", "/rider/onboarding", {
+      token: freshRider.token,
+      body: { displayName: "Should Not Replace" },
+    });
+    check("approved rider details stay locked", lockedRiderEdit.status === 409, lockedRiderEdit);
+    const lockedRiderUpload = await kycMultipart("PUT", "/rider/onboarding/documents/driving-licence", {
+      token: freshRider.token,
+      bytes: validPng,
+      testDocument: "true",
+    });
+    check("approved rider document cannot be replaced", lockedRiderUpload.status === 409, lockedRiderUpload);
+    const approvedOnline = await call("PATCH", "/riders/availability", { token: freshRider.token, body: { isOnline: true } });
+    check("approved rider can go online", approvedOnline.status === 200 && approvedOnline.body.is_online === true, approvedOnline);
+    const riderAudit = await call("GET", `/admin/kyc/audit?subjectType=RIDER&subjectId=${freshRider.user.id}`, { token: admin.token });
+    check("rider review audit is preserved", riderAudit.status === 200 && riderAudit.body.some((entry) => entry.action === "kyc.rider.reviewed"), riderAudit.body);
+
+    // A job created while this rider is offline never reaches its socket or
+    // transactional accept path. The next job reaches it after going online.
+    const approvedOffline = await call("PATCH", "/riders/availability", { token: freshRider.token, body: { isOnline: false } });
+    check("approved rider can go offline", approvedOffline.status === 200, approvedOffline);
+    const preApprovalOrder = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "kyc-pre-approval-order" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: familyAddress.body.id, paymentMethod: "COD" },
+    });
+    check("pre-approval test order created", preApprovalOrder.status === 201, preApprovalOrder);
+    const preApprovalJob = await databaseQuery("SELECT id FROM delivery_jobs WHERE order_id = $1", [preApprovalOrder.body.id]);
+    const preApprovalAccept = await call("POST", `/delivery/jobs/${preApprovalJob.rows[0].id}/accept`, { token: freshRider.token });
+    check("approved rider cannot accept an old job while offline", preApprovalAccept.status === 409 && preApprovalAccept.body.error.code === "rider_offline", preApprovalAccept);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    check("no pre-approval realtime offer was received", freshRiderOffers.length === 0, freshRiderOffers);
+    await call("POST", `/orders/${preApprovalOrder.body.id}/cancel`, { token: customer.token, body: { reason: "KYC test cleanup" } });
+    await call("PATCH", `/merchant/orders/${preApprovalOrder.body.id}/status`, { token: merchantA.token, body: { status: "CANCELLED", reason: "KYC test cleanup" } });
+
+    const onlineAgain = await call("PATCH", "/riders/availability", { token: freshRider.token, body: { isOnline: true } });
+    check("rider can resume eligible offers", onlineAgain.status === 200, onlineAgain);
+    const approvedOfferEvent = waitForEvent(freshRiderSocket, "rider.job.offered");
+    const postApprovalOrder = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "kyc-post-approval-order" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: familyAddress.body.id, paymentMethod: "COD" },
+    });
+    check("post-approval test order created", postApprovalOrder.status === 201, postApprovalOrder);
+    const approvedOffer = await approvedOfferEvent;
+    check("approved online rider receives realtime offer", approvedOffer.orderId === postApprovalOrder.body.id, approvedOffer);
+    await call("POST", `/orders/${postApprovalOrder.body.id}/cancel`, { token: customer.token, body: { reason: "KYC test cleanup" } });
+    await call("PATCH", `/merchant/orders/${postApprovalOrder.body.id}/status`, { token: merchantA.token, body: { status: "CANCELLED", reason: "KYC test cleanup" } });
+
+    section("merchant and shop KYC");
+    const freshMerchant = await login("+919000000015", "MERCHANT");
+    const ownerSaved = await call("PATCH", "/merchant/owner", { token: freshMerchant.token, body: { ownerName: "Test Shop Owner" } });
+    check("merchant owner profile saved", ownerSaved.status === 200 && ownerSaved.body.ownerName === "Test Shop Owner", ownerSaved);
+    const draftShop = await call("POST", "/merchant/shop", {
+      token: freshMerchant.token,
+      body: {
+        name: "Fake KYC Shop",
+        description: "Test only",
+        phone: "+919876543210",
+        addressLine: "1 Fake Shop Street",
+        area: "T. Nagar",
+        pincode: "600017",
+        lat: 13.0418,
+        lng: 80.2341,
+      },
+    });
+    check("new shop starts in DRAFT", draftShop.status === 201 && draftShop.body.status === "DRAFT", draftShop);
+    const draftShopId = draftShop.body.id;
+    const incompleteShopApproval = await call("PATCH", `/admin/shops/${draftShopId}`, {
+      token: admin.token,
+      body: { status: "APPROVED" },
+    });
+    check("legacy admin route cannot approve incomplete shop", incompleteShopApproval.status === 409 && incompleteShopApproval.body.error.code === "kyc_incomplete", incompleteShopApproval);
+    const draftListing = await call("POST", "/merchant/shop/products", {
+      token: freshMerchant.token,
+      body: { productId: milk.id, pricePaise: 3000, stockQty: 5 },
+    });
+    check("inventory drafting works before approval", draftListing.status === 201, draftListing);
+    const openDraft = await call("PATCH", `/merchant/shops/${draftShopId}`, { token: freshMerchant.token, body: { isOpen: true } });
+    check("draft shop cannot open", openDraft.status === 403, openDraft);
+    const publicDraft = await call("GET", `/shops/${draftShopId}`);
+    check("draft shop is not public", publicDraft.status === 404, publicDraft);
+    const publicDraftListings = await call("GET", `/shops/${draftShopId}/products`);
+    check("draft inventory is not public", publicDraftListings.status === 404, publicDraftListings);
+    const merchantBidsDraft = await call("GET", "/merchant/bids", { token: freshMerchant.token });
+    check("draft shop cannot receive bid inbox", merchantBidsDraft.status === 403, merchantBidsDraft);
+    const draftCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "kyc-draft-shop-checkout" },
+      body: { shopId: draftShopId, items: [{ shopProductId: draftListing.body.id, quantity: 1 }], addressId: familyAddress.body.id },
+    });
+    check("draft shop cannot accept checkout", draftCheckout.status === 409 && draftCheckout.body.error.code === "shop_unavailable", draftCheckout);
+    const incompleteShopSubmit = await call("POST", `/merchant/shops/${draftShopId}/submit`, { token: freshMerchant.token });
+    check("incomplete shop submission denied", incompleteShopSubmit.status === 409, incompleteShopSubmit);
+
+    const merchantAadhaarBytes = Buffer.from("%PDF-1.4\nFAKE_MERCHANT_AADHAAR_MARKER");
+    const merchantAadhaar = await kycMultipart("PUT", "/merchant/onboarding/aadhaar", {
+      token: freshMerchant.token,
+      bytes: merchantAadhaarBytes,
+      mime: "application/pdf",
+      testDocument: "true",
+    });
+    check("merchant uploads one owner Aadhaar", merchantAadhaar.status === 200 && merchantAadhaar.body.isTest === true, merchantAadhaar);
+    const shopPhotoBytes = Buffer.concat([validPng, Buffer.from("FAKE_SHOP_PHOTO_MARKER")]);
+    const shopPhoto = await kycMultipart("PUT", `/merchant/shops/${draftShopId}/photo`, {
+      token: freshMerchant.token,
+      bytes: shopPhotoBytes,
+      testDocument: "true",
+    });
+    check("shop photo uploads privately", shopPhoto.status === 200 && shopPhoto.body.shops[0].hasPhoto === true, shopPhoto);
+    const pendingShopPhoto = await binary(`/shops/${draftShopId}/photo`);
+    check("pending shop photo is not public", pendingShopPhoto.status === 404, pendingShopPhoto.status);
+    const ownerShopPhoto = await binary(`/merchant/shops/${draftShopId}/photo`, freshMerchant.token);
+    check("owner can privately preview shop photo", ownerShopPhoto.status === 200 && ownerShopPhoto.bytes.equals(shopPhotoBytes), ownerShopPhoto.status);
+    const pendingShop = await call("POST", `/merchant/shops/${draftShopId}/submit`, { token: freshMerchant.token });
+    check("complete shop submitted for review", pendingShop.status === 200 && pendingShop.body.shops[0].status === "PENDING", pendingShop);
+    const encryptedMerchantDocument = await databaseQuery("SELECT ciphertext FROM kyc_documents WHERE id = $1", [merchantAadhaar.body.id]);
+    check("merchant Aadhaar is encrypted", !encryptedMerchantDocument.rows[0].ciphertext.includes("FAKE_MERCHANT"), "ciphertext marker absent");
+    const merchantDocumentRead = await binary(`/admin/kyc/documents/${merchantAadhaar.body.id}/content`, admin.token);
+    check("admin decrypts exact merchant Aadhaar", merchantDocumentRead.status === 200 && merchantDocumentRead.bytes.equals(merchantAadhaarBytes), merchantDocumentRead.status);
+    const rejectedAadhaar = await call("PATCH", `/admin/kyc/documents/${merchantAadhaar.body.id}`, {
+      token: admin.token,
+      body: { status: "REJECTED", note: "Replace the fake Aadhaar PDF" },
+    });
+    check("admin rejects merchant Aadhaar", rejectedAadhaar.status === 200, rejectedAadhaar);
+    const rejectedShop = await call("GET", "/merchant/onboarding", { token: freshMerchant.token });
+    check("Aadhaar rejection rejects pending shop", rejectedShop.body.shops[0].status === "REJECTED", rejectedShop.body);
+    const replacementAadhaarBytes = Buffer.from("%PDF-1.4\nFAKE_MERCHANT_AADHAAR_REPLACEMENT");
+    const replacementAadhaar = await kycMultipart("PUT", "/merchant/onboarding/aadhaar", {
+      token: freshMerchant.token,
+      bytes: replacementAadhaarBytes,
+      mime: "application/pdf",
+      testDocument: "true",
+    });
+    check("merchant replaces rejected Aadhaar", replacementAadhaar.status === 200, replacementAadhaar);
+    const resubmittedShop = await call("POST", `/merchant/shops/${draftShopId}/submit`, { token: freshMerchant.token });
+    check("shop resubmits with replacement", resubmittedShop.status === 200 && resubmittedShop.body.shops[0].status === "PENDING", resubmittedShop);
+    const approvedShop = await call("PATCH", `/admin/kyc/shops/${draftShopId}`, {
+      token: admin.token,
+      body: { status: "APPROVED" },
+    });
+    check("admin approves complete shop", approvedShop.status === 200 && approvedShop.body.status === "APPROVED", approvedShop);
+    const lockedShopPhoto = await kycMultipart("PUT", `/merchant/shops/${draftShopId}/photo`, {
+      token: freshMerchant.token,
+      bytes: validPng,
+      testDocument: "true",
+    });
+    check("approved shop photo cannot be replaced", lockedShopPhoto.status === 409, lockedShopPhoto);
+    const publicApprovedShop = await call("GET", `/shops/${draftShopId}`);
+    check("approved shop becomes public with photo URL", publicApprovedShop.status === 200 && publicApprovedShop.body.photoUrl === `/shops/${draftShopId}/photo`, publicApprovedShop.body);
+    const publicApprovedPhoto = await binary(`/shops/${draftShopId}/photo`);
+    check("approved shop photo is publicly readable", publicApprovedPhoto.status === 200 && publicApprovedPhoto.bytes.equals(shopPhotoBytes), publicApprovedPhoto.status);
+    const openedShop = await call("PATCH", `/merchant/shops/${draftShopId}`, { token: freshMerchant.token, body: { isOpen: true } });
+    check("approved shop can open", openedShop.status === 200 && openedShop.body.isOpen === true, openedShop);
+    const shopAudit = await call("GET", `/admin/kyc/audit?subjectType=SHOP&subjectId=${draftShopId}`, { token: admin.token });
+    check("shop review audit is preserved", shopAudit.status === 200 && shopAudit.body.some((entry) => entry.action === "kyc.shop.reviewed"), shopAudit.body);
 
     // --------------------------------------------------- token rotation
     section("sessions");

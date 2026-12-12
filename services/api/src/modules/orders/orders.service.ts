@@ -635,7 +635,7 @@ export class OrdersService {
         itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
         totalPaise: order.total_paise,
       });
-      this.realtime.emitToRole("RIDER", "rider.job.offered", {
+      this.realtime.emitToEligibleRiders("rider.job.offered", {
         orderId: order.id,
         payoutPaise: order.rider_payout_paise,
         distanceM: 0,
@@ -846,11 +846,14 @@ export class OrdersService {
       if (!order) throw AppError.notFound("order_not_found", "Order not found");
 
       if (actor.role === "MERCHANT") {
-        const owned = await client.query("SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2", [
-          order.shop_id,
-          actor.id,
-        ]);
+        const owned = await client.query<{ status: string; is_active: boolean }>(
+          "SELECT status, is_active FROM shops WHERE id = $1 AND owner_user_id = $2",
+          [order.shop_id, actor.id],
+        );
         if (owned.rowCount === 0) throw AppError.forbidden("not_shop_owner", "Order belongs to another shop");
+        if (to === "SHOP_ACCEPTED" && (owned.rows[0]!.status !== "APPROVED" || !owned.rows[0]!.is_active)) {
+          throw AppError.forbidden("shop_not_approved", "Shop approval is required to accept new orders");
+        }
       }
       if (actor.role === "RIDER") {
         const assigned = await client.query(
@@ -1018,7 +1021,7 @@ export class OrdersService {
         code: outcome.order.code,
         totalPaise: outcome.order.total_paise,
       });
-      this.realtime.emitToRole("RIDER", "rider.job.offered", {
+      this.realtime.emitToEligibleRiders("rider.job.offered", {
         orderId: outcome.order.id,
         payoutPaise: outcome.payout,
         distanceM: outcome.distanceM,

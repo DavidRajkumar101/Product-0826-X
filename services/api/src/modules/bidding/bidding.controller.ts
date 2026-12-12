@@ -131,7 +131,7 @@ export class MerchantBiddingController {
 
   @Get()
   async list(@CurrentUser() user: AuthUser, @Query("shopId") shopId?: string) {
-    const shop = await this.catalog.assertOwnedShop(user.id, shopId || undefined);
+    const shop = await this.catalog.requireApprovedShop(user.id, shopId || undefined);
     return this.bidding.merchantRequests(shop.id);
   }
 
@@ -153,7 +153,7 @@ export class MerchantBiddingController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Query("shopId") shopId?: string,
   ) {
-    const shop = await this.catalog.assertOwnedShop(user.id, shopId || undefined);
+    const shop = await this.catalog.requireApprovedShop(user.id, shopId || undefined);
     return this.bidding.rejectRequest(shop, id);
   }
 }

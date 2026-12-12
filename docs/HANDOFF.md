@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
 **Last updated:** 2026-12-12
-**Status:** Release 1 customer foundation deployed: editable customer name/private photo, four-address book, recipient ordering with immutable delivery snapshots, transactional offer-checkout safeguards, responsive account/checkout UI, PWA install support, and a GitHub Releases Android download. Backend runs locally behind IIS through a Cloudflare quick tunnel. Rider/shop KYC and structured chat locations are the next independent releases. Live Razorpay and Twilio delivery require valid provider credentials.
+**Status:** Release 2 verified onboarding deployed: encrypted fake-document rider/shop KYC, guided onboarding, private admin review, rejection/resubmission, audit history, and complete rider/shop approval enforcement. Release 1 customer profiles, addresses and delivery snapshots remain live. Backend runs locally behind IIS through a Cloudflare quick tunnel. Structured chat location sharing is the next independent release. Live Razorpay and Twilio delivery require valid provider credentials; real KYC documents remain disabled by an explicit production gate.
 
 ---
 
@@ -44,6 +44,10 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 - OTP auth (dev code `123456`), JWT access/refresh rotation, role guards, admin dev OTP gating.
 - Customer profile name editing and optional JPEG/PNG/WebP photo with canvas resize, MIME/signature/size validation, PostgreSQL storage and authenticated `private, no-store` downloads; photo bytes never appear in `/auth/me` or session payloads.
 - Maximum four customer addresses enforced transactionally and by a database trigger, one-default partial unique index, full ownership checks, map coordinates, instructions and optional saved recipients.
+- Rider/merchant KYC (`008_verified_onboarding.sql`, `009_kyc_legacy_and_status_guards.sql`): rider vehicle/address/DL/RC/Aadhaar, merchant owner profile with one Aadhaar per user, and separate shop details/pin/photo/status. New registrations start in `DRAFT`; only known seeded demo riders/shops retain legacy approval. Applicant writes recheck editable status under the same subject locks as admin review.
+- Private KYC documents use AES-256-GCM with environment-managed 32-byte keys, per-document IV/tag/AAD/key version, current-document uniqueness and supersession, magic-byte/MIME/size checks, admin-only no-store decryption, and no bytes in JSON/log/audit/realtime payloads.
+- Fake-only mode requires `testDocument=true` in multipart. Real documents additionally require `KYC_ALLOW_REAL_DOCUMENTS`, `KYC_MASTER_KEY`, HTTPS/backup confirmations, admin OTP disabled and a strong non-default JWT secret.
+- Transactional admin approve/reject/suspend with notes, per-document decisions, resubmission and append-only audit. The legacy admin shop route uses the same completeness checks.
 - Catalog, shops, categories, products, basket quote.
 - Discovery radius/serviceability with open approved shops ordered by distance.
 - Bidding:
@@ -72,6 +76,7 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
   - explicit `POST /delivery/jobs/:id/start`;
   - active job statuses include customer-bound states so rider UI does not lose the job after pickup;
   - exact recipient/drop details restricted to the assigned rider; unassigned offers expose only approximate area, never exact coordinates;
+  - only approved + online riders list/accept new jobs or receive eligible-room realtime offers; offline/suspended riders keep only already assigned fulfilment;
   - rider location posting and earnings.
 - Settlement: on delivery, three ledger entries (SHOP = items − commission, RIDER = payout, PLATFORM = remainder) must sum to order total.
 - Admin dashboard, shops/orders/config/ledger/audit views plus feedback moderation.
@@ -87,6 +92,9 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 - Cart and bid-offer checkout share saved-address selection plus **For me / For someone else**, formatted-phone normalization and manual delivery-code guidance. Order and assigned-rider views show the immutable recipient/drop snapshot.
 - Home and You include a dismissible **Get the nego app** card with a stable GitHub Releases APK link and optional browser PWA install prompt; it is hidden in native Android. A network-only service worker never caches private/API data.
 - Bidding: target-price/quote builder with saved delivery address, live offers with ranked factors, and atomic select-and-checkout with fingerprint-stable retry keys.
+- Guided rider and merchant **Details → Documents → Review** onboarding with declared fake samples, per-document rejection/resubmission and status panels. Pending shops keep Inventory drafting but cannot open or receive requests/orders.
+- Admin **KYC Review** includes rider/shop queues, status filters, applicant/map details, encrypted document and private shop-photo viewing, per-document/overall decisions, notes and audit history. Private object URLs are revoked on close, selection or account switch.
+- Public shop photos appear only for approved active shops; owner/admin private previews remain authenticated and no-store.
 - Merchant: live bid inbox, offer composer, order accept/pack/ready, pickup-code reveal, cancellation approval.
 - Rider: available/active jobs, accept/arrive/pickup/start/deliver with OTP, availability toggle, location sharing, earnings.
 - Admin: GMV/open bids/riders online/platform margin, live config, recent orders.
@@ -127,8 +135,8 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,089 bytes / 6.88 MiB; SHA-256 `113FFB58F12924740D097884289B7EC773AD781455BF425777F6D02912C60651`). Latest build embeds the current public API and Release 1 bundle `index-BFUO52b9.js`.
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.2.0-customer-foundation`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 7,211,089 bytes and the matching server-side digest `sha256:113ffb58f12924740d097884289b7ec773ad781455bf425777f6d02912c60651`.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,459 bytes / 6.88 MiB; SHA-256 `ABDFB6E849C0593587F631055625C4A6AE4169CCAFB7D443031E8DCBF0A69E23`). Latest build embeds the current public API and Release 2 bundle `index-CwlJviBi.js`.
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.3.0-verified-onboarding`, asset name `nego-android.apk`; APK binary is not committed to Git).
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -176,7 +184,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
-   Latest Release 1 customer-foundation deployment: Cloudflare Version ID `6dd9a818-ac52-4b03-ae5b-35e4a8b718c1`.
+   Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -185,7 +193,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 ## 8. Verification history
 
 - `npm test -w @nego/domain` — **14 tests passed**.
-- `node services/api/scripts/verify.mjs` — **133 checks passed, `VERIFY OK`**, including the original marketplace lifecycle plus customer profile/photo privacy, concurrent fifth-address rejection, default/ownership rules, formatted recipients, closed-shop/direct-offer recovery, duplicate-offer prevention, delivery snapshots, coordinate privacy, paid finalization, stock restoration and refresh rotation.
+- `node services/api/scripts/verify.mjs` — **202 checks passed, `VERIFY OK`**, including all Release 1 checks plus rider/merchant KYC, encrypted marker absence, exact admin decryption, GCM tamper rejection/recovery, rejection/resubmission, post-approval write denial, draft inventory, approval eligibility, private/public shop photos and audit history.
 - Chat unit tests — **6/6 passed**; feedback integration suite — **24 checks passed**; Razorpay checkout/raw-webhook signature checks — **11 passed**.
 - Local + public release feature E2E — text chat authorization, voice byte/MIME integrity, all six mutual reviews, admin approvals, exact shop/rider aggregates, 22-point OSRM geometry and balanced ledger.
 - Browser checks — storefront/shop/cart, online demo payment, map route/recenter/unmount with no console errors, chat send, customer feedback submit, and admin approval.
@@ -195,6 +203,9 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 - Release 1 browser checks — customer name/photo editing, address create/default/map pin, recipient checkout, GPS-denial visibility, valid PWA icons/service worker, no console errors, and no viewport overflow or sub-44 px address-editor buttons at 390 px.
 - Session regressions — multipart photo `PUT 401 → refresh 201 → PUT 200`; delayed customer-A address mutation cannot overwrite customer-B after account switch; NewBid/Rider clear private state and reject stale responses.
 - Public Release 1 E2E — recipient address → formatted-phone COD checkout → address edit/delete with unchanged order snapshot → cancellation → stock restoration (`PUBLIC RELEASE1 OK`, cancelled test order `227ffb72-4c41-438c-987c-9c72c5d902fd`).
+- Release 2 browser checks — fresh rider details/documents/review, admin private preview, RC rejection/replacement/approval, rider online unlock, merchant draft/Aadhaar/photo/review, admin shop approval/open, and no 390 px overflow or sub-44 px KYC controls.
+- Public Release 2 E2E — **25 checks, `PUBLIC KYC OK`**: fresh rider upload/decrypt/reject/replace/approve/online plus merchant draft/Aadhaar/photo/reject/replace/approve/open/public photo; test rider/shop then suspended and hidden (`c9f15e0c-6152-42f4-a996-a1cfdbef0982`, `48085775-b962-4a40-85ba-1c8dddb8f0bd`).
+- Public KYC hardening — post-approval edits denied, and seeded demo riders/shops still work after migration `009` (`PUBLIC KYC HARDENING OK`). Independent review identified legacy-scope and post-approval race concerns; both were corrected and rerun before release.
 - Android final build — `BUILD SUCCESSFUL`; current public API embedded; coarse/fine permissions present in both merged debug manifests.
 - Manual end-to-end browser/API passes:
   - customer COD order through merchant pack and rider pickup/delivery to `COMPLETED`;

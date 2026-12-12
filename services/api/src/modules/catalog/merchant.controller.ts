@@ -30,8 +30,8 @@ class CreateShopDto {
   @IsString() @Length(3, 200) addressLine!: string;
   @IsOptional() @IsString() area?: string;
   @IsOptional() @IsString() pincode?: string;
-  @IsNumber() @Min(-90) @Max(90) lat!: number;
-  @IsNumber() @Min(-180) @Max(180) lng!: number;
+  @Type(() => Number) @IsNumber() @Min(-90) @Max(90) lat!: number;
+  @Type(() => Number) @IsNumber() @Min(-180) @Max(180) lng!: number;
   @IsOptional() @IsInt() @Min(0) @Max(20_000) deliveryFeePaise?: number;
   @IsOptional() @IsInt() @Min(0) minOrderPaise?: number;
   @IsOptional() @IsInt() @Min(0) @Max(240) prepTimeMinutes?: number;
@@ -40,6 +40,12 @@ class CreateShopDto {
 class UpdateShopDto {
   @IsOptional() @IsString() @Length(2, 80) name?: string;
   @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() @Length(10, 20) phone?: string;
+  @IsOptional() @IsString() @Length(3, 200) addressLine?: string;
+  @IsOptional() @IsString() @Length(0, 100) area?: string;
+  @IsOptional() @IsString() @Length(6, 6) pincode?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-90) @Max(90) lat?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-180) @Max(180) lng?: number;
   @IsOptional() @IsBoolean() isOpen?: boolean;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(20_000) deliveryFeePaise?: number;
@@ -116,7 +122,7 @@ export class MerchantController {
 
   @Post("shop/products")
   async upsertListing(@CurrentUser() user: AuthUser, @Body() body: UpsertListingDto) {
-    const shop = await this.catalog.requireApprovedShop(user.id);
+    const shop = await this.catalog.assertOwnedShop(user.id);
     return this.catalog.upsertListing(shop, body);
   }
 
@@ -126,7 +132,7 @@ export class MerchantController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() body: UpdateListingDto,
   ) {
-    const shop = await this.catalog.requireApprovedShop(user.id);
+    const shop = await this.catalog.assertOwnedShop(user.id);
     return this.catalog.updateListing(shop, id, body);
   }
 

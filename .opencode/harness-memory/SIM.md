@@ -58,6 +58,7 @@ which had to be revised.
 | 2026-12-11 | openrouter/nvidia/nemotron-3.5-super-vl:free | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-11; all model-agnostic, no harness edits required |
 | 2026-12-12 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/nvidia/nemotron-3.5-bolt-e4b | pending |
 | 2026-12-12 | nvidia/nvidia/nemotron-3.5-bolt-e4b | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-12; all model-agnostic, no harness rules removed |
+| 2026-12-12 | openrouter/openrouter/free | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-13; all model-agnostic, no harness rules changed |
 
 ---
 
@@ -363,3 +364,10 @@ Rules:
 - **Predicted:** Address ownership and immutable delivery snapshots are proven server-side, while profile/install UI and existing marketplace flows remain independently releasable and regressions are caught before deployment.
 - **Observed:** Release 1 deployed and pushed (`e9151ca`) with Cloudflare version `6dd9a818-ac52-4b03-ae5b-35e4a8b718c1`; 133 API E2E checks, 14 domain tests, API/web builds and Android `BUILD SUCCESSFUL` passed. Browser tests covered profile/photo/address/recipient flows, 390 px overflow/touch targets, GPS denial, multipart 401?refresh?retry and delayed account-switch isolation. Public cancelled-order E2E preserved recipient snapshots after address deletion and restored stock. Independent review exposed and led to fixes for offer stranding/duplication, rider coordinate privacy, formatted phones, session retention/races and mobile overflow. GitHub release `v0.2.0-customer-foundation` reports uploaded 7,211,089-byte APK with matching SHA-256; release-assets download timed out locally and remains a documented handset/network check.
 - **Decision:** kept (independent verification and public E2E caught integration/privacy failures before release; deployment evidence and remaining network limitation recorded)
+
+##### A04 — 2026-12-12 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added an approved Release 2 verified-onboarding design and native implementation plan (`2026-12-12-verified-onboarding-design.md`, `2026-12-12-verified-onboarding.md`) for AES-GCM fake-document KYC, rider/merchant onboarding, admin review/audit/resubmission, and complete approval/realtime enforcement.
+- **Rationale:** Sensitive document handling and cross-module eligibility need a separate security-focused release gate rather than being mixed into customer profiles or chat location work.
+- **Predicted:** Fake documents remain encrypted and admin-only, incomplete/unapproved applicants cannot bypass eligibility through legacy routes, and rejection/resubmission is provable end to end without enabling real KYC.
+- **Observed:** Release 2 deployed with migrations `008`/`009` and Cloudflare version `5dff04dc-b3dc-4cce-ac8d-038563d39c59`; 202 API checks, 14 domain tests and web/API builds passed. Browser rider/merchant onboarding, private admin viewing, rejection/replacement/approval and 390 px checks passed. Public fake-document E2E completed 25 checks including decryption, rejection/replacement, approval, public photo access and test suspension; public hardening confirmed post-approval write denial and demo compatibility. Independent review identified legacy-scope and post-approval race concerns; both were corrected and rerun. Android `BUILD SUCCESSFUL`; APK 7,211,459 bytes, SHA-256 `ABDFB6E849C0593587F631055625C4A6AE4169CCAFB7D443031E8DCBF0A69E23`. Real KYC remains disabled by explicit production configuration gates.
+- **Decision:** kept (encrypted fake-only KYC is independently releasable; eligibility, privacy, resubmission and public lifecycle evidence recorded)
