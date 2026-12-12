@@ -7,11 +7,14 @@ import { AdminModule } from "./modules/admin/admin.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BiddingModule } from "./modules/bidding/bidding.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
+import { ChatModule } from "./modules/chat/chat.module";
 import { DeliveryModule } from "./modules/delivery/delivery.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
+import { FeedbackModule } from "./modules/feedback/feedback.module";
 import { HealthModule } from "./modules/health/health.module";
 import { LedgerModule } from "./modules/ledger/ledger.module";
 import { OrdersModule } from "./modules/orders/orders.module";
+import { PaymentsModule } from "./modules/payments/payments.module";
 
 @Module({
   imports: [
@@ -22,7 +25,10 @@ import { OrdersModule } from "./modules/orders/orders.module";
     DiscoveryModule,
     BiddingModule,
     OrdersModule,
+    PaymentsModule,
     DeliveryModule,
+    ChatModule,
+    FeedbackModule,
     AdminModule,
     HealthModule,
   ],

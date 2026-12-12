@@ -5,7 +5,7 @@ import { AppModule } from "./app.module";
 import { AppConfig } from "./config/app-config";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  const app = await NestFactory.create(AppModule, { bufferLogs: false, rawBody: true });
   const config = app.get(AppConfig);
 
   // API responses are all live data. Express' default ETag made browsers send

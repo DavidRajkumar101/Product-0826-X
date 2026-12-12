@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -6,6 +7,9 @@ import { clockTime, rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { OrderMap } from "../components/OrderMap";
+import { OrderChat } from "../components/OrderChat";
+import { PaymentPanel } from "../components/PaymentPanel";
+import { OrderFeedback } from "../components/OrderFeedback";
 
 interface OrderSummary {
   id: string;
@@ -41,36 +45,44 @@ export function OrdersList() {
 
   return (
     <div className="page">
-      <div className="section-head">
-        <h2>Orders</h2>
-        <Link className="link-quiet" to="/bids">
-          Price requests →
-        </Link>
+      <div className="page-heading">
+        <div>
+          <span className="section-eyebrow">YOUR PURCHASES</span>
+          <h1>Orders</h1>
+          <p>Track deliveries, review receipts and manage your orders.</p>
+        </div>
+        <Link className="btn sm" to="/bids/new">+ New price request</Link>
       </div>
       {error ? <Empty glyph="⚠️" title="Could not load orders" hint={error} /> : null}
       {!orders && !error ? <Skeleton height={96} /> : null}
       {orders && orders.length === 0 ? (
         <Empty glyph="📦" title="No orders yet" hint="Start with a nearby shop or name your price." />
       ) : null}
-      {orders?.map((order) => (
-        <Link className="list-card" key={order.id} to={`/orders/${order.id}`}>
-          <div className="list-head">
-            <div>
-              <h4>
-                {order.code}
-                {order.shopName ? ` · ${order.shopName}` : ""}
-              </h4>
-              <p>
-                {timeAgo(order.placedAt)} · {order.mode} · {order.payment.method}
-              </p>
-            </div>
-            <div style={{ textAlign: "right", display: "grid", gap: 6 }}>
-              <StatusBadge status={order.status} label={statusLabel(order.status)} />
-              <strong>{rupees(order.totals.totalPaise)}</strong>
-            </div>
-          </div>
-        </Link>
-      ))}
+      <div className="orders-list">
+        {orders?.map((order, index) => (
+          <motion.div key={order.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.05, 0.25) }}>
+            <Link className="list-card order-list-card" to={`/orders/${order.id}`}>
+              <div className="order-list-icon" aria-hidden>📦</div>
+              <div className="order-list-main">
+                <div className="list-head">
+                  <div>
+                    <h4>{order.shopName ?? "Neighbourhood order"}</h4>
+                    <p>{order.code} · {timeAgo(order.placedAt)} · {order.mode}</p>
+                  </div>
+                  <div className="order-list-price">
+                    <StatusBadge status={order.status} label={statusLabel(order.status)} />
+                    <strong>{rupees(order.totals.totalPaise)}</strong>
+                  </div>
+                </div>
+                <div className="order-list-foot">
+                  <span>{order.payment.method} · {order.payment.status.replaceAll("_", " ").toLowerCase()}</span>
+                  <span>View order <b>→</b></span>
+                </div>
+              </div>
+            </Link>
+          </motion.div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -130,6 +142,7 @@ export function OrderDetailPage() {
     available: boolean;
     distanceM?: number;
     etaMinutes?: number;
+    path?: { lat: number; lng: number }[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<{ kind: string; code: string } | null>(null);
@@ -197,20 +210,6 @@ export function OrderDetailPage() {
     }
   }
 
-  async function pay() {
-    if (!token) return;
-    setBusy(true);
-    try {
-      await api(`/orders/${id}/pay`, { method: "POST", token });
-      setToast("Payment confirmed (demo gateway)");
-      load();
-    } catch (cause) {
-      setToast((cause as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const activeIndex = useMemo(() => {
     if (!order) return -1;
     const index = FLOW.indexOf(order.status);
@@ -250,13 +249,11 @@ export function OrderDetailPage() {
           shop={order.shop ? { lat: Number(order.shop.lat), lng: Number(order.shop.lng), name: order.shop.name } : null}
           customer={order.address ? { lat: Number(order.address.lat), lng: Number(order.address.lng) } : null}
           rider={rider && rider.lat != null && rider.lng != null ? { lat: Number(rider.lat), lng: Number(rider.lng), name: rider.display_name } : null}
+          route={routeInfo?.available ? routeInfo.path : null}
+          distanceM={routeInfo?.available ? routeInfo.distanceM : undefined}
+          etaMinutes={routeInfo?.available ? routeInfo.etaMinutes : undefined}
         />
-        <p className="hint">
-          {routeInfo?.available && routeInfo.distanceM !== undefined
-            ? `Road route ${(routeInfo.distanceM / 1000).toFixed(1)} km · ETA ${routeInfo.etaMinutes} min (OSRM)`
-            : "Straight-line estimate · OSRM route unavailable"}
-        </p>
-        <p className="hint">Live rider position after pickup · OpenStreetMap</p>
+        <p className="map-caption"><span>🛡️</span> Live position after pickup · exact address visible only to order participants</p>
 
         {order.status === "COMPLETED" || order.status === "DELIVERED" ? null : (
           <div className="timeline">
@@ -305,6 +302,8 @@ export function OrderDetailPage() {
           </div>
         </section>
       ) : null}
+
+      <OrderChat orderId={id} peerName={rider?.display_name ?? "your rider"} />
 
       {order.codeAccess.delivery && ["PICKED_UP", "OUT_FOR_DELIVERY"].includes(order.status) ? (
         <section className="panel stack">
@@ -355,17 +354,10 @@ export function OrderDetailPage() {
         </p>
       </section>
 
+      {["DELIVERED", "COMPLETED"].includes(order.status) ? <OrderFeedback orderId={id} /> : null}
+
       {order.status === "AWAITING_PAYMENT" ? (
-        <section className="panel stack" style={{ borderColor: "var(--accent)" }}>
-          <h2 style={{ fontSize: 17 }}>Payment pending</h2>
-          <p className="small muted">
-            UPI is stubbed in this build. Confirming here simulates a successful gateway callback and
-            releases the order to the shop.
-          </p>
-          <button className="btn accent" disabled={busy} onClick={pay}>
-            {busy ? "Confirming…" : "Confirm UPI payment (demo)"}
-          </button>
-        </section>
+        <PaymentPanel orderId={id} orderCode={order.code} totalPaise={order.totals.totalPaise} onPaid={load} onToast={setToast} />
       ) : null}
 
       {canCancel ? (

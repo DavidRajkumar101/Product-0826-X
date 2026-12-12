@@ -1,0 +1,67 @@
+import type { ReactNode } from "react";
+import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
+import { rupees } from "../lib/format";
+import { ProductImage } from "./ProductImage";
+
+interface ProductCardProps {
+  name: string;
+  pack: string;
+  pricePaise: number | null;
+  mrpPaise?: number | null;
+  imageUrl?: string | null;
+  emoji?: string;
+  eyebrow?: string;
+  to?: string;
+  action?: ReactNode;
+  index?: number;
+}
+
+/** Image-led product tile used by discovery rails and shop shelves. */
+export function ProductCard({
+  name,
+  pack,
+  pricePaise,
+  mrpPaise,
+  imageUrl,
+  emoji = "🛍️",
+  eyebrow,
+  to,
+  action,
+  index = 0,
+}: ProductCardProps) {
+  const discount = mrpPaise && pricePaise && mrpPaise > pricePaise
+    ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100)
+    : 0;
+
+  const media = (
+    <>
+      <ProductImage src={imageUrl} alt={name} emoji={emoji} fill />
+      {discount > 0 ? <span className="product-badge new">{discount}% OFF</span> : null}
+      {eyebrow ? <span className="product-badge product-badge-right">{eyebrow}</span> : null}
+    </>
+  );
+
+  return (
+    <motion.article
+      className="product-card"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(index * 0.045, 0.28), duration: 0.3 }}
+      layout
+    >
+      {to ? <Link className="product-media" to={to} aria-label={name}>{media}</Link> : <div className="product-media">{media}</div>}
+      <div className="product-card-copy">
+        <p className="product-pack">{pack}</p>
+        <h4>{name}</h4>
+      </div>
+      <div className="product-card-bottom">
+        <div className="price-tag">
+          {pricePaise ? rupees(pricePaise) : "Price on request"}
+          {mrpPaise && pricePaise && mrpPaise > pricePaise ? <s>{rupees(mrpPaise)}</s> : null}
+        </div>
+        {action}
+      </div>
+    </motion.article>
+  );
+}

@@ -4,6 +4,8 @@ import { useAuth } from "../lib/auth";
 import { rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
+import { OrderChat } from "../components/OrderChat";
+import { FeedbackLauncher } from "../components/OrderFeedback";
 
 interface AvailableJob {
   id: string;
@@ -199,6 +201,7 @@ export default function Rider() {
       {error ? <Empty glyph="⚠️" title="Could not load runs" hint={error} /> : null}
 
       {activeJob ? (
+        <>
         <section className="panel stack" style={{ borderColor: "var(--brand)" }}>
           <div className="row wrap">
             <div style={{ flex: 1 }}>
@@ -264,6 +267,8 @@ export default function Rider() {
             </div>
           ) : null}
         </section>
+        <OrderChat orderId={activeJob.order_id} peerName="the customer" />
+        </>
       ) : null}
 
       <div className="section-head">
@@ -306,11 +311,12 @@ export default function Rider() {
         <section className="panel stack">
           <h2 style={{ fontSize: 17 }}>Recent payouts</h2>
           {earnings.recent.map((entry) => (
-            <div className="summary-row" key={`${entry.order_id}-${entry.created_at}`}>
-              <span>
-                {entry.code} · {timeAgo(entry.created_at)}
-              </span>
-              <span>{rupees(entry.amount_paise)}</span>
+            <div className="payout-entry" key={`${entry.order_id}-${entry.created_at}`}>
+              <div className="summary-row">
+                <span>{entry.code} · {timeAgo(entry.created_at)}</span>
+                <span>{rupees(entry.amount_paise)}</span>
+              </div>
+              <FeedbackLauncher orderId={entry.order_id} />
             </div>
           ))}
         </section>

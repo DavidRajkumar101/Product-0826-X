@@ -415,7 +415,7 @@ export class OrdersService {
        VALUES ($1, $2, $3, $4, $5)`,
       [
         order.id,
-        input.paymentMethod === "COD" ? "cash" : "razorpay-stub",
+        input.paymentMethod === "COD" ? "cash" : this.config.razorpayEnabled ? "razorpay" : "razorpay-stub",
         input.paymentMethod,
         total,
         input.paymentMethod === "COD" ? "COD_DUE" : "PENDING",
@@ -449,19 +449,19 @@ export class OrdersService {
     riderPayout: number;
   }) {
     const { order } = outcome;
-    this.realtime.emitToCustomer(order.customer_id, "order.confirmed", {
-      orderId: order.id,
-      code: order.code,
-      status: order.status,
-      totalPaise: order.total_paise,
-    });
-    this.realtime.emitToShop(order.shop_id, "order.created", {
-      orderId: order.id,
-      code: order.code,
-      itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
-      totalPaise: order.total_paise,
-    });
     if (order.status === "CONFIRMED") {
+      this.realtime.emitToCustomer(order.customer_id, "order.confirmed", {
+        orderId: order.id,
+        code: order.code,
+        status: order.status,
+        totalPaise: order.total_paise,
+      });
+      this.realtime.emitToShop(order.shop_id, "order.created", {
+        orderId: order.id,
+        code: order.code,
+        itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
+        totalPaise: order.total_paise,
+      });
       this.realtime.emitToRole("RIDER", "rider.job.offered", {
         orderId: order.id,
         payoutPaise: order.rider_payout_paise,
@@ -582,6 +582,7 @@ export class OrdersService {
         distanceM: route.distanceM,
         durationSeconds: route.durationSeconds,
         etaMinutes: Math.max(1, Math.round(route.durationSeconds / 60)),
+        path: route.path,
         provider: "osrm",
       };
     } catch {
@@ -718,77 +719,139 @@ export class OrdersService {
   }
 
   /**
-   * Demo payment confirmation for the UPI stub. A real integration would call
-   * this from the gateway webhook after signature verification; here the
-   * customer confirms explicitly so the whole order flow can be exercised.
+   * One idempotent, system-authorized completion path for verified gateway
+   * payments and the explicitly gated development gateway. Provider validation
+   * happens before this method; ownership, references and state are rechecked
+   * under row locks here before stock becomes a fulfilment job.
    */
-  async markPaid(orderId: string, customerId: string) {
-    const base = await this.settings.number("rider_payout_base_paise", this.config.riderPayoutBasePaise);
-    const perKm = await this.settings.number(
-      "rider_payout_per_km_paise",
-      this.config.riderPayoutPerKmPaise,
-    );
-
+  async finalizePaidOrder(input: {
+    orderId: string;
+    customerId: string;
+    source: "RAZORPAY" | "DEMO";
+    providerOrderId: string | null;
+    providerPaymentId: string;
+  }) {
     const outcome = await this.db.tx(async (client) => {
-      const result = await client.query<OrderRow>(
-        `UPDATE orders SET status = 'CONFIRMED', payment_status = 'PAID', confirmed_at = now(), updated_at = now()
-          WHERE id = $1 AND customer_id = $2 AND status = 'AWAITING_PAYMENT'
-          RETURNING *`,
-        [orderId, customerId],
+      const orderResult = await client.query<OrderRow>(
+        "SELECT * FROM orders WHERE id = $1 FOR UPDATE",
+        [input.orderId],
       );
-      const order = result.rows[0];
-      if (!order) {
-        const existing = await client.query(
-          "SELECT 1 FROM orders WHERE id = $1 AND customer_id = $2",
-          [orderId, customerId],
-        );
-        if (existing.rowCount === 0) throw AppError.notFound("order_not_found", "Order not found");
-        throw AppError.conflict("not_awaiting_payment", "This order is not waiting for payment");
+      const order = orderResult.rows[0];
+      if (!order) throw AppError.notFound("order_not_found", "Order not found");
+      if (order.customer_id !== input.customerId) {
+        throw AppError.forbidden("order_not_yours", "This order belongs to another customer");
       }
 
-      await client.query("UPDATE payments SET status = 'PAID', updated_at = now() WHERE order_id = $1", [
-        orderId,
-      ]);
+      const paymentResult = await client.query<{
+        id: string;
+        order_id: string;
+        provider: string;
+        provider_order_id: string | null;
+        provider_payment_id: string | null;
+        amount_paise: number;
+        status: string;
+      }>(
+        `SELECT id, order_id, provider, provider_order_id, provider_payment_id, amount_paise, status
+           FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [order.id],
+      );
+      const payment = paymentResult.rows[0];
+      if (!payment) throw AppError.notFound("payment_not_found", "Payment not found");
+      if (payment.amount_paise !== order.total_paise) {
+        throw AppError.conflict("payment_amount_mismatch", "Stored payment amount does not match the order total");
+      }
+
+      if (order.payment_status === "PAID" || payment.status === "PAID" || order.status === "CONFIRMED") {
+        const samePayment = payment.provider_payment_id === input.providerPaymentId &&
+          payment.provider_order_id === input.providerOrderId;
+        if (samePayment) return { order, payout: order.rider_payout_paise, distanceM: 0, replayed: true };
+        throw AppError.conflict("order_already_paid", "This order was already paid with a different payment");
+      }
+      if (order.status !== "AWAITING_PAYMENT" || order.payment_status !== "PENDING") {
+        throw AppError.conflict("not_awaiting_payment", "This order is not waiting for payment");
+      }
+      if (input.source === "RAZORPAY" && payment.provider_order_id !== input.providerOrderId) {
+        throw AppError.conflict("payment_order_mismatch", "The provider order does not match this payment");
+      }
+
+      const reused = await client.query(
+        "SELECT order_id FROM payments WHERE provider_payment_id = $1 AND order_id <> $2",
+        [input.providerPaymentId, order.id],
+      );
+      if ((reused.rowCount ?? 0) > 0) {
+        throw AppError.conflict("payment_already_used", "This provider payment was already used for another order");
+      }
+
+      assertTransition("order", order.status, "CONFIRMED", "SYSTEM");
+      const provider = input.source === "RAZORPAY" ? "razorpay" : "razorpay-stub";
+      await client.query(
+        `UPDATE payments
+            SET provider = $2, provider_order_id = $3, provider_payment_id = $4,
+                status = 'PAID', verified_at = COALESCE(verified_at, now()), updated_at = now()
+          WHERE id = $1`,
+        [payment.id, provider, input.providerOrderId, input.providerPaymentId],
+      );
+      const updatedResult = await client.query<OrderRow>(
+        `UPDATE orders
+            SET status = 'CONFIRMED', payment_status = 'PAID', confirmed_at = now(), updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [order.id],
+      );
+      const updated = updatedResult.rows[0]!;
 
       const distance = await client.query<{ distance_m: number | null }>(
         `SELECT round(earth_distance(ll_to_earth(a.lat, a.lng), ll_to_earth(s.lat, s.lng)))::int AS distance_m
-           FROM shops s LEFT JOIN addresses a ON a.id = $2
-          WHERE s.id = $1`,
+           FROM shops s LEFT JOIN addresses a ON a.id = $2 WHERE s.id = $1`,
         [order.shop_id, order.address_id],
       );
       const distanceM = distance.rows[0]?.distance_m ?? 1000;
-      const payout = base + Math.round((distanceM / 1000) * perKm);
-
       await client.query(
         `INSERT INTO delivery_jobs (order_id, status, payout_paise, distance_m, offered_at)
-         VALUES ($1, 'OFFERED', $2, $3, now())`,
-        [order.id, payout, distanceM],
+         VALUES ($1, 'OFFERED', $2, $3, now()) ON CONFLICT (order_id) DO NOTHING`,
+        [order.id, order.rider_payout_paise, distanceM],
       );
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
-         VALUES ($1, 'AWAITING_PAYMENT', 'CONFIRMED', $2, 'CUSTOMER')`,
-        [order.id, customerId],
+         VALUES ($1, 'AWAITING_PAYMENT', 'CONFIRMED', NULL, 'SYSTEM')`,
+        [order.id],
       );
-      return { order, payout };
+      return { order: updated, payout: order.rider_payout_paise, distanceM, replayed: false };
     });
 
-    this.realtime.emitToCustomer(outcome.order.customer_id, "order.confirmed", {
-      orderId: outcome.order.id,
-      code: outcome.order.code,
-      status: "CONFIRMED",
-      totalPaise: outcome.order.total_paise,
-    });
-    this.realtime.emitToShop(outcome.order.shop_id, "order.created", {
-      orderId: outcome.order.id,
-      code: outcome.order.code,
-      totalPaise: outcome.order.total_paise,
-    });
-    this.realtime.emitToRole("RIDER", "rider.job.offered", {
-      orderId: outcome.order.id,
-      payoutPaise: outcome.payout,
-    });
+    if (!outcome.replayed) {
+      this.realtime.emitToCustomer(outcome.order.customer_id, "order.confirmed", {
+        orderId: outcome.order.id,
+        code: outcome.order.code,
+        status: "CONFIRMED",
+        totalPaise: outcome.order.total_paise,
+      });
+      this.realtime.emitToShop(outcome.order.shop_id, "order.created", {
+        orderId: outcome.order.id,
+        code: outcome.order.code,
+        totalPaise: outcome.order.total_paise,
+      });
+      this.realtime.emitToRole("RIDER", "rider.job.offered", {
+        orderId: outcome.order.id,
+        payoutPaise: outcome.payout,
+        distanceM: outcome.distanceM,
+      });
+    }
+    return outcome;
+  }
 
-    return this.orderDetail(outcome.order.id, { id: customerId, role: "CUSTOMER" });
+  /** Development/test-only gateway. Never available with real Razorpay keys. */
+  async markPaid(orderId: string, customerId: string) {
+    if (!this.config.paymentsDemoMode || this.config.razorpayEnabled) {
+      throw AppError.forbidden("demo_payments_disabled", "The demo payment gateway is disabled");
+    }
+    const finalized = await this.finalizePaidOrder({
+      orderId,
+      customerId,
+      source: "DEMO",
+      providerOrderId: null,
+      providerPaymentId: `demo-${orderId}`,
+    });
+    return this.orderDetail(finalized.order.id, { id: customerId, role: "CUSTOMER" });
   }
 
   async cancelOrder(orderId: string, actor: { id: string; role: Role }, reason: string) {

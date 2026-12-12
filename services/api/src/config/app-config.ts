@@ -30,6 +30,18 @@ export class AppConfig {
   readonly otpMaxAttempts = num("OTP_MAX_ATTEMPTS", 5);
   readonly isTest = this.nodeEnv === "test";
 
+  // Razorpay credentials are server-only. Only the public key id is returned
+  // to an authenticated customer when initializing Checkout.
+  readonly razorpayKeyId = process.env.RAZORPAY_KEY_ID ?? "";
+  readonly razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET ?? "";
+  readonly razorpayWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
+  readonly razorpayApiBase = (
+    process.env.RAZORPAY_API_BASE?.trim() || "https://api.razorpay.com/v1"
+  ).replace(/\/+$/, "");
+  readonly razorpayEnabled =
+    this.razorpayKeyId.trim().length > 0 && this.razorpayKeySecret.trim().length > 0;
+  readonly paymentsDemoMode = bool("PAYMENTS_DEMO_MODE", this.isTest);
+
   // Open-source SMS Gateway for Android. Empty values keep dev OTP fallback.
   readonly smsGatewayUrl = process.env.SMS_GATEWAY_URL ?? "";
   readonly smsGatewayUsername = process.env.SMS_GATEWAY_USERNAME ?? "";

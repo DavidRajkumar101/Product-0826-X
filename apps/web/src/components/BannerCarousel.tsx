@@ -1,85 +1,122 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 
 const SLIDES = [
   {
-    kicker: "Chennai · 1 km market",
+    kicker: "Chennai · your 1 km market",
     title: "Your street. Your price.",
-    text: "Shop the shops around you, or tell them what you want to pay and let the neighbourhood compete for your basket.",
-    cta: "🤝 Name your price",
+    text: "Shop trusted neighbourhood stores, or name your price and watch local shops compete for your basket.",
+    cta: "Name your price",
     to: "/bids/new",
-    calloutTitle: "How bidding works",
-    callout: "Post your basket with a target price. Nearby shops accept or counter in two minutes. Pick the best total, then pay on delivery.",
+    secondary: "Explore shops",
+    secondaryTo: "#nearby",
+    calloutTitle: "A better deal, together",
+    callout: "Post your basket and target price. Nearby shops respond in about two minutes—you choose the best landed total.",
+    stat: "2 min",
+    statLabel: "typical response",
+    colors: ["#c90b50", "#720b62"],
+    icon: "🤝",
   },
   {
-    kicker: "Fresh from your local shops",
-    title: "Real products. Real prices.",
-    text: "Photos, MRP and discounts from the stores around you — compare the full landed total before you buy.",
-    cta: "Browse shops",
-    to: "#nearby",
-    calloutTitle: "Compare the full total",
-    callout: "Items, delivery, platform fee and tax are shown up front, so you never compare product price alone.",
+    kicker: "Fresh picks · transparent prices",
+    title: "Everyday essentials, elevated.",
+    text: "Discover real products with clear prices, useful discounts and no surprises at checkout.",
+    cta: "Shop fresh picks",
+    to: "#fresh-picks",
+    secondary: "Build a basket",
+    secondaryTo: "/bids/new",
+    calloutTitle: "The full total, up front",
+    callout: "Compare items, delivery, platform fee and tax before you buy. The best price is the whole price.",
+    stat: "100%",
+    statLabel: "price transparency",
+    colors: ["#9a4b08", "#713006"],
+    icon: "✨",
   },
   {
-    kicker: "Live delivery tracking",
-    title: "Watch every order arrive.",
-    text: "Follow the rider on OpenStreetMap with pickup and delivery codes, then see your payout and order timeline.",
+    kicker: "Live delivery · secure handoff",
+    title: "From their shelf to your door.",
+    text: "Follow every milestone and your rider live on the map, with secure pickup and delivery codes.",
     cta: "Track orders",
     to: "/orders",
-    calloutTitle: "Pickup & delivery codes",
-    callout: "Rotating codes keep the handoff secure while the rider moves from shop to your door.",
+    secondary: "Browse shops",
+    secondaryTo: "#nearby",
+    calloutTitle: "Always in the know",
+    callout: "Real-time order updates, road distance and ETA keep you informed from acceptance to arrival.",
+    stat: "Live",
+    statLabel: "map & ETA",
+    colors: ["#075e54", "#083b55"],
+    icon: "🛵",
   },
 ];
 
 export function BannerCarousel() {
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % SLIDES.length), 4500);
+    if (paused) return;
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % SLIDES.length), 6000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [paused, index]);
 
   const slide = SLIDES[index]!;
+  const style = { "--hero-a": slide.colors[0], "--hero-b": slide.colors[1] } as CSSProperties;
 
   return (
-    <section className="hero">
-      <AnimatePresence mode="wait">
+    <section
+      className="hero premium-hero"
+      style={style}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      aria-roledescription="carousel"
+      aria-label="nego highlights"
+    >
+      <div className="hero-noise" aria-hidden />
+      <div className="hero-orb" aria-hidden>{slide.icon}</div>
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={index}
           className="hero-grid"
-          initial={{ opacity: 0, x: 24 }}
+          initial={{ opacity: 0, x: 28 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -24 }}
-          transition={{ duration: 0.3 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div>
-            <span className="badge accent" style={{ marginBottom: 12 }}>
-              {slide.kicker}
-            </span>
+          <div className="hero-copy">
+            <span className="hero-kicker"><span className="live-dot" />{slide.kicker}</span>
             <h1>{slide.title}</h1>
             <p>{slide.text}</p>
             <div className="hero-actions">
-              <Link className="btn accent" to={slide.to}>
-                {slide.cta}
-              </Link>
+              <Link className="btn accent" to={slide.to}>{slide.cta}<span aria-hidden>→</span></Link>
+              <Link className="hero-secondary" to={slide.secondaryTo}>{slide.secondary}</Link>
             </div>
           </div>
           <div className="hero-callout">
+            <span className="hero-callout-label">WHY NEGO</span>
             <h3>{slide.calloutTitle}</h3>
             <p>{slide.callout}</p>
+            <div className="hero-stat">
+              <strong>{slide.stat}</strong>
+              <span>{slide.statLabel}</span>
+            </div>
           </div>
         </motion.div>
       </AnimatePresence>
-      <div className="hero-dots" aria-label="Choose banner">
-        {SLIDES.map((entry, i) => (
-          <button
-            key={entry.title}
-            className={`hero-dot ${i === index ? "active" : ""}`}
-            aria-label={`Show banner ${i + 1}`}
-            onClick={() => setIndex(i)}
-          />
-        ))}
+      <div className="hero-footer">
+        <div className="hero-dots" aria-label="Choose banner">
+          {SLIDES.map((entry, i) => (
+            <button
+              key={entry.title}
+              className={`hero-dot ${i === index ? "active" : ""}`}
+              aria-label={`Show banner ${i + 1}`}
+              aria-current={i === index ? "true" : undefined}
+              onClick={() => setIndex(i)}
+            />
+          ))}
+        </div>
+        <span className="hero-count">0{index + 1} / 0{SLIDES.length}</span>
       </div>
     </section>
   );

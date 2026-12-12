@@ -1,0 +1,24 @@
+.payment-panel { position: relative; overflow: hidden; display: grid; gap: 15px; padding: 22px; border: 1px solid var(--accent); border-radius: var(--radius); background: linear-gradient(145deg, rgba(249,211,16,0.08), var(--surface-soft) 48%, rgba(249,16,94,0.08)); box-shadow: var(--shadow-accent); }
+.payment-panel-glow { position: absolute; width: 180px; height: 180px; right: -70px; top: -80px; border-radius: 50%; background: var(--accent); opacity: 0.07; filter: blur(20px); }
+.payment-panel-head { position: relative; display: flex; align-items: center; gap: 12px; }
+.payment-panel-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); font-size: 21px; }
+.payment-panel-head > div { flex: 1; }
+.payment-panel-head h2 { font-family: var(--display); font-size: 20px; }
+.payment-panel-head > strong { font-family: var(--display); color: var(--accent); font-size: 25px; }
+.payment-panel-copy { color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+.payment-methods { display: flex; flex-wrap: wrap; gap: 7px; }
+.payment-methods span { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10,14,18,0.25); color: var(--ink-2); font-size: 9.5px; font-weight: 650; }
+.payment-button { position: relative; padding: 13px 18px; }
+.payment-security { display: flex; align-items: flex-start; gap: 9px; padding-top: 12px; border-top: 1px solid var(--line); }
+.payment-security > span { font-size: 16px; }
+.payment-security p { display: grid; gap: 2px; }
+.payment-security strong { color: var(--ink-2); font-size: 10.5px; }
+.payment-security small { color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+.demo-payment-note { text-align: center; color: var(--muted); font-size: 9.5px; }
+.payment-loading { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 45px; color: var(--muted); font-size: 11px; }
+.payment-error, .payment-unavailable { padding: 10px 12px; border-radius: 11px; background: var(--danger-soft); color: #fca5a5; font-size: 11px; }
+@media (max-width: 640px) {
+  .payment-panel { padding: 18px; }
+  .payment-panel-head { flex-wrap: wrap; }
+  .payment-panel-head > strong { margin-left: 56px; }
+}

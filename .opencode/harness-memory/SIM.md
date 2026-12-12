@@ -51,6 +51,11 @@ which had to be revised.
 | 2026-12-10 | openrouter/meta-llama/llama-3.3-70b-instruct | openrouter/nvidia/nemotron-3.5-super-vl:free | pending |
 | 2026-12-11 | nvidia/moonshotai/kimi-k3.1-pro | openrouter/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-11 | openrouter/moonshotai/kimi-k3.1-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-11 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-11 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-11 | nvidia/moonshotai/kimi-k3.1-pro | opencode/tidepool-alpha-free | pending |
+| 2026-12-11 | opencode/tidepool-alpha-free | openrouter/nvidia/nemotron-3.5-super-vl:free | pending |
+| 2026-12-11 | openrouter/nvidia/nemotron-3.5-super-vl:free | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-11; all model-agnostic, no harness edits required |
 
 ---
 
@@ -105,6 +110,7 @@ Rules:
 | P-09 | Bidding optional; fixed-price stays easy | no | active |
 | P-10 | Stubbed OTP/payments for local E2E | no (env: dev) | active |
 | P-11 | Harness memory (this SIM system) | no | active |
+| P-12 | Multi-feature releases need one verification and deployment plan | no | active |
 
 > These are the **model-agnostic** conventions harvested from `docs/`. They
 > encode code/environment constraints, not LLM-parse quirks, so a model change
@@ -321,5 +327,23 @@ Rules:
 - **Modification:** Added SIM (this file), the `harness-memory` skill (record/update/consult), and an `AGENTS.md` that routes every harness edit through SIM.
 - **Rationale:** The harness alone doesn't explain *why* an instruction exists or *how it performed*; SIM carries that experience alongside the harness (the paper's central claim).
 - **Predicted:** Model changes become a guided keep/revise/replace/remove pass instead of blind re-tuning.
-- **Observed:** In effect from 2026-12-10; consult pass pending first real model change.
+- **Observed:** In effect from 2026-12-10; the 2026-12-11 consult on nvidia/moonshotai/kimi-k3.1-pro kept P-01–P-11 because all root causes are model-agnostic.
 - **Decision:** kept
+
+---
+
+### P-12 — Multi-feature releases need one verification and deployment plan
+
+- **Root cause:** Simultaneous UI, payments, maps, chat, voice and moderation work can leave partially integrated features or unverified deployments without a shared release checklist.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `docs/superpowers/specs/2026-12-11-premium-commerce-design.md`; `docs/superpowers/plans/2026-12-11-premium-commerce.md`
+
+#### Attempts
+
+##### A01 — 2026-12-11 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added a short design and native implementation plan covering premium UI, real-route maps, Razorpay, order chat/voice, verification and deployment.
+- **Rationale:** Shared interfaces and explicit evidence requirements keep parallel backend work and frontend integration coherent.
+- **Predicted:** Fewer partial integrations and a repeatable release gate.
+- **Observed:** API/web builds, domain 14 tests, full 81-check E2E, chat 6 tests, feedback 24 checks, signature 11 checks and release feature E2E passed. Browser checks caught and led to fixes for credential-required CARTO tiles, Leaflet cleanup/redraw errors and a moderation filter race. Twilio live enable remains blocked by provider permissions, accurately documented rather than claimed complete.
+- **Decision:** kept (the plan exposed integration issues before deployment and preserved working demo fallbacks)

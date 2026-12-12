@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { AppConfig } from "../../config/app-config";
 import { AppError } from "../../common/errors";
+import { TwilioSmsService } from "./twilio-sms.service";
 
 /**
  * Sends OTPs through the open-source SMS Gateway for Android.
@@ -13,13 +14,17 @@ import { AppError } from "../../common/errors";
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);
 
-  constructor(private readonly config: AppConfig) {}
+  constructor(
+    private readonly config: AppConfig,
+    private readonly twilio: TwilioSmsService,
+  ) {}
 
   get configured(): boolean {
-    return this.config.smsGatewayUrl.trim().length > 0;
+    return this.twilio.configured || this.config.smsGatewayUrl.trim().length > 0;
   }
 
   async sendOtp(phone: string, code: string): Promise<void> {
+    if (this.twilio.configured) return this.twilio.sendOtp(phone, code);
     if (!this.configured) {
       this.logger.warn(
         `SMS gateway not configured; OTP not sent to ${phone.slice(0, 3)}****${phone.slice(-2)}`,

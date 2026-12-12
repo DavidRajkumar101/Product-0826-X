@@ -11,73 +11,158 @@ interface OrderMapProps {
   shop: (Point & { name: string }) | null;
   customer: Point | null;
   rider: (Point & { name?: string }) | null;
+  route?: Point[] | null;
+  distanceM?: number;
+  etaMinutes?: number;
 }
 
-const DEFAULT_CENTER: L.LatLngExpression = [13.0418, 80.2341]; // T. Nagar
+const DEFAULT_CENTER: L.LatLngExpression = [13.0418, 80.2341];
 
-function markerIcon(glyph: string, className: string): L.DivIcon {
+function markerIcon(glyph: string, className: string, label: string): L.DivIcon {
   return L.divIcon({
-    html: `<span class="map-marker ${className}">${glyph}</span>`,
-    className: "",
-    iconSize: [30, 30],
-    iconAnchor: [15, 30],
+    html: `<span class="tracking-marker ${className}"><span class="tracking-marker-ring"></span><span class="tracking-marker-core">${glyph}</span><span class="tracking-marker-label">${label}</span></span>`,
+    className: "tracking-marker-icon",
+    iconSize: [58, 70],
+    iconAnchor: [29, 58],
   });
 }
 
-/** Live OpenStreetMap view of the shop, delivery address, and rider. */
-export function OrderMap({ shop, customer, rider }: OrderMapProps) {
+function popup(title: string, subtitle: string): HTMLElement {
+  const element = document.createElement("div");
+  element.className = "tracking-popup";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const small = document.createElement("small");
+  small.textContent = subtitle;
+  element.append(strong, small);
+  return element;
+}
+
+/** Premium dark live order map with real road geometry and non-disruptive rider updates. */
+export function OrderMap({ shop, customer, rider, route, distanceM, etaMinutes }: OrderMapProps) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const markersRef = useRef<L.LayerGroup | null>(null);
+  const contentRef = useRef<L.FeatureGroup | null>(null);
+  const fitSignatureRef = useRef("");
+  const fitTimerRef = useRef<number | null>(null);
+
+  function fitToContent(animate = false) {
+    const map = mapRef.current;
+    const content = contentRef.current;
+    if (!map || !content) return;
+    map.stop();
+    const bounds = content.getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds.pad(0.22), { animate, duration: 0.45, maxZoom: 16 });
+    } else {
+      map.setView(DEFAULT_CENTER, 14, { animate: false });
+    }
+  }
 
   useEffect(() => {
     if (!host.current || mapRef.current) return;
-    const map = L.map(host.current, { zoomControl: true });
+    const map = L.map(host.current, {
+      zoomControl: false,
+      scrollWheelZoom: false,
+      doubleClickZoom: true,
+      attributionControl: true,
+      preferCanvas: false,
+    });
     map.setView(DEFAULT_CENTER, 14);
+    L.control.zoom({ position: "bottomright" }).addTo(map);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      detectRetina: true,
+      className: "dark-osm-tiles",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
-    markersRef.current = L.layerGroup().addTo(map);
+    contentRef.current = L.featureGroup().addTo(map);
     mapRef.current = map;
     window.setTimeout(() => map.invalidateSize(), 0);
 
     return () => {
+      if (fitTimerRef.current !== null) window.clearTimeout(fitTimerRef.current);
+      fitTimerRef.current = null;
+      map.stop();
       map.remove();
       mapRef.current = null;
-      markersRef.current = null;
+      contentRef.current = null;
+      fitSignatureRef.current = "";
     };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    const markers = markersRef.current;
-    if (!map || !markers) return;
-    markers.clearLayers();
-    const points: L.LatLngExpression[] = [];
+    const content = contentRef.current;
+    if (!map || !content) return;
+    if (fitTimerRef.current !== null) window.clearTimeout(fitTimerRef.current);
+    fitTimerRef.current = null;
+    map.stop();
+    content.clearLayers();
+
+    const path = (route ?? [])
+      .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
+      .map((point): L.LatLngExpression => [Number(point.lat), Number(point.lng)]);
+
+    if (path.length > 1) {
+      L.polyline(path, { color: "#080b10", weight: 11, opacity: 0.75, lineCap: "round", lineJoin: "round" }).addTo(content);
+      L.polyline(path, { color: "#f9105e", weight: 6, opacity: 0.20, lineCap: "round", lineJoin: "round" }).addTo(content);
+      L.polyline(path, { color: "#ff4d89", weight: 3, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(content);
+    } else if (shop && customer) {
+      L.polyline(
+        [[Number(shop.lat), Number(shop.lng)], [Number(customer.lat), Number(customer.lng)]],
+        { color: "#f9105e", weight: 2, opacity: 0.55, dashArray: "6 9" },
+      ).addTo(content);
+    }
 
     if (shop) {
-      const point: L.LatLngExpression = [Number(shop.lat), Number(shop.lng)];
-      L.marker(point, { icon: markerIcon("🏪", "shop") }).bindPopup(shop.name).addTo(markers);
-      points.push(point);
+      L.marker([Number(shop.lat), Number(shop.lng)], { icon: markerIcon("🏪", "shop", "SHOP"), keyboard: true })
+        .bindPopup(popup(shop.name, "Pickup location"))
+        .addTo(content);
     }
     if (customer) {
-      const point: L.LatLngExpression = [Number(customer.lat), Number(customer.lng)];
-      L.marker(point, { icon: markerIcon("🏠", "customer") }).bindPopup("Delivery address").addTo(markers);
-      points.push(point);
+      L.marker([Number(customer.lat), Number(customer.lng)], { icon: markerIcon("🏠", "customer", "HOME"), keyboard: true })
+        .bindPopup(popup("Delivery address", "Your drop-off location"))
+        .addTo(content);
     }
     if (rider && Number.isFinite(rider.lat) && Number.isFinite(rider.lng)) {
-      const point: L.LatLngExpression = [Number(rider.lat), Number(rider.lng)];
-      L.marker(point, { icon: markerIcon("🛵", "rider") })
-        .bindPopup(rider.name ?? "Rider")
-        .addTo(markers);
-      points.push(point);
+      L.marker([Number(rider.lat), Number(rider.lng)], {
+        icon: markerIcon("🛵", "rider", "RIDER"),
+        keyboard: true,
+        zIndexOffset: 1000,
+      })
+        .bindPopup(popup(rider.name ?? "Your rider", "Live rider position"))
+        .addTo(content);
     }
 
-    if (points.length > 1) map.fitBounds(L.latLngBounds(points).pad(0.35));
-    else if (points.length === 1) map.setView(points[0]!, 15);
-    else map.setView(DEFAULT_CENTER, 14);
-  }, [shop, customer, rider]);
+    const signature = JSON.stringify({
+      shop: shop ? [shop.lat, shop.lng] : null,
+      customer: customer ? [customer.lat, customer.lng] : null,
+      routeLength: path.length,
+      first: path[0] ?? null,
+      last: path[path.length - 1] ?? null,
+    });
+    if (signature !== fitSignatureRef.current) {
+      fitSignatureRef.current = signature;
+      fitTimerRef.current = window.setTimeout(() => fitToContent(false), 30);
+    }
+  }, [shop, customer, rider, route]);
 
-  return <div ref={host} className="order-map" aria-label="Order tracking map" />;
+  return (
+    <div className="tracking-map-shell">
+      <div ref={host} className="order-map" aria-label="Live order tracking map" />
+      <div className="map-top-overlay">
+        <span className={`map-live-pill ${rider ? "active" : ""}`}>
+          <span className="live-dot" />{rider ? "Rider live" : route?.length ? "Road route" : "Order map"}
+        </span>
+        <button className="map-recenter" onClick={() => fitToContent(true)} aria-label="Recenter map" title="Recenter map">⌖</button>
+      </div>
+      <div className="map-bottom-overlay">
+        <div><span>DISTANCE</span><strong>{distanceM !== undefined ? `${(distanceM / 1000).toFixed(1)} km` : "—"}</strong></div>
+        <i />
+        <div><span>ESTIMATED ARRIVAL</span><strong>{etaMinutes !== undefined ? `${etaMinutes} min` : "Calculating"}</strong></div>
+        <span className="map-provider">OSRM · OSM</span>
+      </div>
+    </div>
+  );
 }

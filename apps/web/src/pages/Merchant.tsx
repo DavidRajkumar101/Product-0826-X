@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { countdown, productName, rupees, statusLabel, timeAgo } from "../lib/format";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Skeleton, StatusBadge, Toast } from "../components/ui";
+import { FeedbackLauncher } from "../components/OrderFeedback";
 import Inventory from "./Inventory";
 
 interface ShopInfo {
@@ -377,6 +378,7 @@ function OrderRow({
         ) : null}
         <div className="spacer" />
       </div>
+      {["DELIVERED", "COMPLETED"].includes(order.status) ? <FeedbackLauncher orderId={order.id} /> : null}
     </div>
   );
 }

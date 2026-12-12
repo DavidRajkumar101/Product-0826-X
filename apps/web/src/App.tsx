@@ -1,37 +1,48 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell, AuthGate } from "./components/AppShell";
+import { AmbientBackground } from "./components/AmbientBackground";
 import { AuthProvider } from "./lib/auth";
 import { CartProvider } from "./lib/cart";
 import { LocationProvider } from "./lib/location";
 import Home from "./pages/Home";
-import ShopPage from "./pages/Shop";
-import CartPage from "./pages/Cart";
-import { BidDetail, BidsList, NewBid } from "./pages/Bids";
-import { OrderDetailPage, OrdersList } from "./pages/Orders";
-import Merchant from "./pages/Merchant";
-import Rider from "./pages/Rider";
-import Admin from "./pages/Admin";
-import { Account, Login } from "./pages/Auth";
+
+const ShopPage = lazy(() => import("./pages/Shop"));
+const CartPage = lazy(() => import("./pages/Cart"));
+const Merchant = lazy(() => import("./pages/Merchant"));
+const Rider = lazy(() => import("./pages/Rider"));
+const Admin = lazy(() => import("./pages/Admin"));
+const BidsList = lazy(() => import("./pages/Bids").then((module) => ({ default: module.BidsList })));
+const NewBid = lazy(() => import("./pages/Bids").then((module) => ({ default: module.NewBid })));
+const BidDetail = lazy(() => import("./pages/Bids").then((module) => ({ default: module.BidDetail })));
+const OrdersList = lazy(() => import("./pages/Orders").then((module) => ({ default: module.OrdersList })));
+const OrderDetailPage = lazy(() => import("./pages/Orders").then((module) => ({ default: module.OrderDetailPage })));
+const Login = lazy(() => import("./pages/Auth").then((module) => ({ default: module.Login })));
+const Account = lazy(() => import("./pages/Auth").then((module) => ({ default: module.Account })));
+
+function RouteLoader({ fullScreen = false }: { fullScreen?: boolean }) {
+  return (
+    <div className={`route-loader ${fullScreen ? "full-screen" : ""}`} role="status">
+      <span className="loading-spinner" />
+      <span>Preparing your experience…</span>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
+      <AmbientBackground />
       <AuthProvider>
         <LocationProvider>
           <CartProvider>
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route
-                path="*"
-                element={
-                  <AppShell>
-                    <RoutedPages />
-                  </AppShell>
-                }
-              />
-            </Routes>
+            <Suspense fallback={<RouteLoader fullScreen />}>
+              <Routes>
+                <Route path="/login" element={<Login />} />
+                <Route path="*" element={<AppShell><RoutedPages /></AppShell>} />
+              </Routes>
+            </Suspense>
           </CartProvider>
         </LocationProvider>
       </AuthProvider>
@@ -53,77 +64,23 @@ function RoutedPages() {
         exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.2 }}
       >
-        <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/shops/:id" element={<ShopPage />} />
-        <Route path="/cart" element={<CartPage />} />
-        <Route
-          path="/bids"
-          element={
-            <AuthGate role="CUSTOMER">
-              <BidsList />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/bids/new"
-          element={
-            <AuthGate role="CUSTOMER">
-              <NewBid />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/bids/:id"
-          element={
-            <AuthGate role="CUSTOMER">
-              <BidDetail />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/orders"
-          element={
-            <AuthGate role="CUSTOMER">
-              <OrdersList />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/orders/:id"
-          element={
-            <AuthGate role="CUSTOMER">
-              <OrderDetailPage />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/merchant"
-          element={
-            <AuthGate role="MERCHANT">
-              <Merchant />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/rider"
-          element={
-            <AuthGate role="RIDER">
-              <Rider />
-            </AuthGate>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <AuthGate role="ADMIN">
-              <Admin />
-            </AuthGate>
-          }
-        />
-        <Route path="/account" element={<Account />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<RouteLoader />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/shops/:id" element={<ShopPage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/bids" element={<AuthGate role="CUSTOMER"><BidsList /></AuthGate>} />
+            <Route path="/bids/new" element={<AuthGate role="CUSTOMER"><NewBid /></AuthGate>} />
+            <Route path="/bids/:id" element={<AuthGate role="CUSTOMER"><BidDetail /></AuthGate>} />
+            <Route path="/orders" element={<AuthGate role="CUSTOMER"><OrdersList /></AuthGate>} />
+            <Route path="/orders/:id" element={<AuthGate role="CUSTOMER"><OrderDetailPage /></AuthGate>} />
+            <Route path="/merchant" element={<AuthGate role="MERCHANT"><Merchant /></AuthGate>} />
+            <Route path="/rider" element={<AuthGate role="RIDER"><Rider /></AuthGate>} />
+            <Route path="/admin" element={<AuthGate role="ADMIN"><Admin /></AuthGate>} />
+            <Route path="/account" element={<Account />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </motion.div>
     </AnimatePresence>
   );

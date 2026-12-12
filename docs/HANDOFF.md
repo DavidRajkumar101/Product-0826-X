@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-11  
-**Status:** Latest polished version is deployed publicly and pushed to **https://github.com/DavidRajkumar101/Product-0826-X**. Backend runs locally on this laptop behind IIS, exposed publicly through a Cloudflare quick tunnel. Docker is installed, but Cloudflare Containers requires Workers Paid, so it is not used for the current deployment.
+**Last updated:** 2026-12-12
+**Status:** Premium commerce release completed and verified: premium responsive UI, real road-route maps, Razorpay + signed webhooks, customer/rider text and voice chat, and admin-moderated mutual feedback. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay and Twilio delivery require valid provider credentials.
 
 ---
 
@@ -57,7 +57,9 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
   - idempotency-key replay and conflicting-body 409;
   - atomic stock reservation at checkout and stock restore on cancellation;
   - COD goes straight to `CONFIRMED`;
-  - UPI starts `AWAITING_PAYMENT` (stub) and can be demo-confirmed via `POST /orders/:id/pay`;
+  - UPI/CARD starts `AWAITING_PAYMENT`; Razorpay orders are created server-side, then signature, amount, INR currency and captured status are verified before confirmation;
+  - signed Razorpay webhook uses exact raw-body HMAC, durable event deduplication and the same idempotent finalizer; late capture after cancellation is flagged for refund review;
+  - demo confirmation via `POST /orders/:id/pay` is restricted to explicit development/test mode and disabled when real Razorpay keys are present;
   - merchant lifecycle `CONFIRMED → SHOP_ACCEPTED → PREPARING → READY_FOR_PICKUP`;
   - customer cancellation request and merchant approval.
 - Delivery:
@@ -67,7 +69,10 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
   - active job statuses include customer-bound states so rider UI does not lose the job after pickup;
   - rider location posting and earnings.
 - Settlement: on delivery, three ledger entries (SHOP = items − commission, RIDER = payout, PLATFORM = remainder) must sum to order total.
-- Admin dashboard, shops/orders/config/ledger/audit views.
+- Admin dashboard, shops/orders/config/ledger/audit views plus feedback moderation.
+- Order chat: participant-authorized customer/rider text, realtime `order.message.created`, 60-second / 2 MiB voice notes stored as PostgreSQL `bytea`, and authenticated audio downloads.
+- Mutual post-delivery feedback in all six customer/shop/rider directions. Every rating starts `PENDING`; only admin-approved reviews are public and contribute to exact shop/rider aggregates.
+- Twilio Programmable SMS provider using API-key authentication, alongside SMS Gateway for Android and dev OTP fallback.
 - Health at `/api/v1/health`.
 
 ## 4. Frontend behavior
@@ -84,17 +89,22 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 
 Storefront was re-themed to a Zepto-inspired **dark + magenta** palette:
 
-- dark base `#101418`, card `#2e3642`, ink `#eaedf1`;
-- magenta `#f9105e`, yellow `#f9d310`, green `#42b347`, red `#ed2724`;
+- layered near-black base `#0a0e12`, glass surfaces, gradient borders and ambient colour blobs;
+- Inter body type with Playfair Display headings; magenta `#f9105e`, yellow `#f9d310`, green `#22c55e`;
+- time-aware greeting, premium carousel, visual category tiles, image-led product cards, rich shop shelf and premium checkout;
+- lazy-loaded route bundles, reduced-motion support and responsive mobile layouts;
 - five-tab customer nav: Home, Cart (with count badge), Bids, Orders, You;
 - verified in browser: dark body, magenta brand mark, cart badge;
 - real product photos for 29 of 31 seeded products (Unsplash CDN), with emoji fallback for missing URLs;
 - `framer-motion` animations on the hero, category chips, product/shop/offer cards, add-to-cart stepper, quantity bump, and bottom cart bar;
 - animated banner carousel and horizontal `ProductRail` on Home, plus animated route transitions and a condensing sticky header;
 - merchant **Inventory** tab to edit price, stock, availability, and open/close the shop (`pages/Inventory.tsx`);
-- real OSRM road distance and ETA on order tracking (`GET /orders/:id/route`);
-- live Leaflet/OpenStreetMap tracking (`components/OrderMap.tsx`) with shop, address, and rider markers;
-- real OTP integration through the open-source SMS Gateway for Android, configured via `SMS_GATEWAY_URL` / `SMS_GATEWAY_USERNAME` / `SMS_GATEWAY_PASSWORD` (dev OTP remains the fallback).
+- real OSRM road distance, ETA and full GeoJSON geometry on `GET /orders/:id/route`;
+- stable dark SVG Leaflet/OpenStreetMap tracking with road polyline, custom shop/home/rider markers, rider pulse, ETA overlays and recenter control;
+- real-time order text/voice chat in customer tracking and rider active runs;
+- mutual 1–5 star feedback forms and admin approve/reject queue with moderation notes;
+- Razorpay Standard Checkout with a development-only demo fallback;
+- Twilio + SMS Gateway for Android OTP providers (dev OTP remains the fallback until valid Twilio sender credentials are supplied).
 
 The full storefront enhancement plan is in `docs/superpowers/plans/2026-12-10-rich-storefront.md`; remaining work includes richer carousel/banner layouts and further polish.
 
@@ -153,6 +163,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
+   Latest premium commerce release: Cloudflare Version ID `bc52d835-40a6-49d6-82f3-59eae278b2ba`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -162,6 +173,9 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: emulator defaults 
 
 - `npm test -w @nego/domain` — **14 tests passed**.
 - `node services/api/scripts/verify.mjs` — **81 checks passed, `VERIFY OK`**, including auth, discovery, catalog, bidding, idempotency, order lifecycle, rider lifecycle, codes, tracking, completion, ledger, earnings, admin, fixed price, cancellation/stock restore, UPI demo pay, and refresh rotation.
+- Chat unit tests — **6/6 passed**; feedback integration suite — **24 checks passed**; Razorpay checkout/raw-webhook signature checks — **11 passed**.
+- Local + public release feature E2E — text chat authorization, voice byte/MIME integrity, all six mutual reviews, admin approvals, exact shop/rider aggregates, 22-point OSRM geometry and balanced ledger.
+- Browser checks — storefront/shop/cart, online demo payment, map route/recenter/unmount with no console errors, chat send, customer feedback submit, and admin approval.
 - Manual end-to-end browser/API passes:
   - customer COD order through merchant pack and rider pickup/delivery to `COMPLETED`;
   - bid → merchant accepted-at-target → customer select → order;
@@ -206,15 +220,15 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 
 1. **Temporary backend URL:** replace the quick tunnel with a stable production API deployment or named tunnel + domain. A URL change requires rebuilding `apps/web` with a new `VITE_API_BASE` and rerunning `wrangler deploy`.
 2. **Docker Desktop and WSL now work, but Cloudflare Containers requires Workers Paid:** after the laptop restart, `docker version` reports both client and server, and the API image builds successfully. Deployment then fails at activation with `401 Unauthorized: You do not have access to Cloudflare Containers. Deploying containers requires the Workers Paid plan`. Upgrade the plan to finish `wrangler deploy --config wrangler.api.jsonc`, or use the current quick tunnel / an alternative backend host. Wrangler may need `WRANGLER_DOCKER_BIN=C:\Program Files\Docker\Docker\resources\bin\docker.exe`.
-3. **Storefront enhancement unfinished:** real product photos and the remaining Zepto-style layout/animation tasks are pending.
-4. **Stubs:** OTP SMS is dev-only, UPI uses a demo confirmation endpoint, maps are static, ETA/distance is straight-line rather than routed.
-5. **Offline/native:** product images (when added via hotlinks) need internet; release signing and production app icons are follow-ups.
-6. **Production hardening:** custom domain + HTTPS, real SMS/payment providers, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed.
+3. **Razorpay credentials:** set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, then point the Razorpay webhook to `/api/v1/payments/razorpay/webhook`. Demo payments remain available only for local development/test.
+4. **Twilio sender and key permissions:** the supplied API key was rejected with HTTP 401 / code 8001 (`actor doesn't have any assertions`). Provide a Standard API key with Messaging permission and a Messaging Service SID with an SMS-capable sender. No live SMS claim is made until that succeeds.
+5. **Offline/native:** product images need internet; release signing and production app icons are follow-ups.
+6. **Production hardening:** custom domain + HTTPS, provider credential rotation, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed.
 
 ## 13. Recommended next steps
 
-1. Finish the storefront plan (real product images, rich Zepto layout, animations).
-2. Install Docker Desktop, then containerize and deploy the API + DB to Cloudflare Containers.
-3. Replace the quick tunnel with that stable API URL and redeploy the frontend.
-4. Re-run `npm test -w @nego/domain` and `node services/api/scripts/verify.mjs` after changes.
-5. Rebuild/re-sync the Android app when the storefront changes are finalized.
+1. Configure valid Twilio Messaging and Razorpay credentials; run provider smoke tests without exposing secrets.
+2. Replace the quick tunnel with a stable named tunnel/domain or stable backend host and redeploy with its `VITE_API_BASE`.
+3. Add reorder, push/WhatsApp order alerts, ratings discovery, refunds/disputes and production monitoring/backups.
+4. Rebuild/re-sync the Android app and add release signing/icons.
+5. Keep running `npm test -w @nego/domain`, `npm run verify`, the release feature E2E and browser smoke checks after changes.

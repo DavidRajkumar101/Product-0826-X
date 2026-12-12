@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { compactRupees, rupees, statusLabel, timeAgo } from "../lib/format";
 import { Empty, Skeleton, StatusBadge } from "../components/ui";
+import { FeedbackModeration } from "../components/FeedbackModeration";
 
 interface Dashboard {
   today: { orders: number; gmvPaise: number; offers: number };
@@ -102,6 +103,8 @@ export default function Admin() {
           ))}
         </div>
       </section>
+
+      <FeedbackModeration />
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Latest orders</h2>

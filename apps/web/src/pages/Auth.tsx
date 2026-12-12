@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { DEMO_ACCOUNTS, useAuth } from "../lib/auth";
 import { getApiOverride, setApiOverride } from "../lib/config";
@@ -6,10 +7,10 @@ import { Brand } from "../components/AppShell";
 import { Empty, Toast } from "../components/ui";
 
 const ROLES = [
-  { key: "CUSTOMER", label: "Customer", hint: "shop & bid" },
-  { key: "MERCHANT", label: "Merchant", hint: "counter & offers" },
-  { key: "RIDER", label: "Rider", hint: "pickups & drops" },
-  { key: "ADMIN", label: "Admin", hint: "city ops" },
+  { key: "CUSTOMER", label: "Customer", hint: "shop & bid", icon: "🛍️" },
+  { key: "MERCHANT", label: "Merchant", hint: "counter & offers", icon: "🏪" },
+  { key: "RIDER", label: "Rider", hint: "pickups & drops", icon: "🛵" },
+  { key: "ADMIN", label: "Admin", hint: "city ops", icon: "📊" },
 ] as const;
 
 export function Login() {
@@ -39,73 +40,61 @@ export function Login() {
 
   return (
     <div className="auth-wrap">
-      <div className="auth-card">
-        <Brand />
-        <h1>Welcome to nego</h1>
-        <p className="lead">
-          Your neighbourhood market in Chennai. Sign in with a phone number; OTP is fixed in dev mode.
-        </p>
-
-        {user ? (
-          <p className="small muted" style={{ marginTop: 12 }}>
-            Signed in as {user.role.toLowerCase()} · {user.phone}
-          </p>
-        ) : null}
-
-        <div className="tabs" style={{ marginTop: 18 }}>
-          {ROLES.map((entry) => (
-            <button
-              key={entry.key}
-              className={role === entry.key ? "active" : ""}
-              onClick={() => setRole(entry.key)}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
-
-        <form
-          style={{ display: "grid", gap: 12, marginTop: 18 }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void signIn();
-          }}
-        >
-          <div className="field">
-            <label>Mobile number</label>
-            <input
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="+91 90000 00001"
-              inputMode="tel"
-              autoComplete="tel"
-            />
-            <span className="hint">
-              The {role.toLowerCase()} demo number is {DEMO_ACCOUNTS[role]}.
-            </span>
+      <div className="auth-layout">
+        <motion.section className="auth-story" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
+          <span className="auth-story-badge"><span className="live-dot" /> Chennai’s neighbourhood market</span>
+          <h1>Local shopping.<br /><em>Beautifully</em> connected.</h1>
+          <p>Discover trusted shops, name your price, follow every delivery and speak directly with your rider—all in one place.</p>
+          <div className="auth-story-points">
+            <div><span>🏘️</span><p><strong>Local first</strong><small>Real shops within a kilometre</small></p></div>
+            <div><span>🤝</span><p><strong>Your price</strong><small>Customer-driven price discovery</small></p></div>
+            <div><span>🛡️</span><p><strong>Secure by design</strong><small>Protected orders and handoffs</small></p></div>
           </div>
-          {error ? <p className="small" style={{ color: "var(--danger)" }}>{error}</p> : null}
-          <button className="btn block" disabled={busy || phone.replace(/\D/g, "").length < 10}>
-            {busy ? "Signing in…" : "Send code & sign in"}
-          </button>
-        </form>
+          <div className="auth-quote">“The market around the corner, now at your fingertips.”</div>
+        </motion.section>
 
-        <p className="hint" style={{ marginTop: 16, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-          One-tap demo
-        </p>
-        <div className="demo-grid">
-          {ROLES.map((entry) => (
-            <button
-              key={entry.key}
-              className="demo-btn"
-              disabled={busy}
-              onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}
-            >
-              <strong>{entry.label}</strong>
-              <span>{entry.hint}</span>
+        <motion.div className="auth-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
+          <Brand />
+          <div className="auth-card-heading">
+            <span className="section-eyebrow">WELCOME BACK</span>
+            <h1>Sign in to nego</h1>
+            <p className="lead">Choose your surface and sign in securely with your phone.</p>
+          </div>
+
+          {user ? <p className="signed-in-note"><span className="live-dot" /> Signed in as {user.role.toLowerCase()} · {user.phone}</p> : null}
+
+          <div className="tabs auth-role-tabs">
+            {ROLES.map((entry) => (
+              <button key={entry.key} className={role === entry.key ? "active" : ""} onClick={() => setRole(entry.key)}>
+                {entry.label}
+              </button>
+            ))}
+          </div>
+
+          <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void signIn(); }}>
+            <div className="field phone-field">
+              <label>Mobile number</label>
+              <div><span>+91</span><input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="90000 00001" inputMode="tel" autoComplete="tel" /></div>
+              <span className="hint">Demo {role.toLowerCase()} number: {DEMO_ACCOUNTS[role]} · OTP 123456</span>
+            </div>
+            {error ? <p className="small error-text">{error}</p> : null}
+            <button className="btn block auth-submit" disabled={busy || phone.replace(/\D/g, "").length < 10}>
+              {busy ? <><span className="loading-spinner light" /> Signing you in…</> : <>Continue securely <span>→</span></>}
             </button>
-          ))}
-        </div>
+          </form>
+
+          <div className="auth-divider"><span>ONE-TAP DEMO</span></div>
+          <div className="demo-grid">
+            {ROLES.map((entry) => (
+              <button key={entry.key} className="demo-btn" disabled={busy} onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}>
+                <span className="demo-icon">{entry.icon}</span>
+                <span className="demo-copy"><strong>{entry.label}</strong><span>{entry.hint}</span></span>
+                <span className="demo-arrow">→</span>
+              </button>
+            ))}
+          </div>
+          <p className="auth-privacy">🔒 OTP protected · No password needed</p>
+        </motion.div>
       </div>
       <Toast message={toast} />
     </div>

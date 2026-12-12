@@ -63,7 +63,7 @@ export class Db implements OnModuleInit, OnModuleDestroy {
   async reset(): Promise<void> {
     await this.pool.query(`
       TRUNCATE TABLE
-        ledger_entries, payments, delivery_jobs, inventory_movements,
+        payment_webhook_events, ledger_entries, payments, delivery_jobs, inventory_movements,
         inventory_reservations, order_events, order_items, orders,
         bidding_events, offer_items, shop_offers, request_shops,
         request_items, price_requests, shop_products, products, categories,

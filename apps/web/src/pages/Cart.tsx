@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -52,15 +53,16 @@ export default function CartPage() {
       setQuote(null);
       return;
     }
+    let cancelled = false;
+    setQuote(null);
+    setQuoteError(null);
     api<Quote>(`/shops/${cart.shopId}/quote`, {
       method: "POST",
       body: { items: cart.lines.map((line) => ({ shopProductId: line.shopProductId, quantity: line.quantity })) },
     })
-      .then((response) => {
-        setQuote(response);
-        setQuoteError(null);
-      })
-      .catch((cause: Error) => setQuoteError(cause.message));
+      .then((response) => { if (!cancelled) setQuote(response); })
+      .catch((cause: Error) => { if (!cancelled) setQuoteError(cause.message); });
+    return () => { cancelled = true; };
   }, [cart.shopId, cart.lines]);
 
   async function checkout() {
@@ -89,125 +91,126 @@ export default function CartPage() {
     }
   }
 
+  const savings = cart.lines.reduce((total, line) => total + Math.max(0, line.mrpPaise - line.pricePaise) * line.quantity, 0);
+
   if (cart.lines.length === 0) {
     return (
-      <div className="page">
-        <Empty glyph="🛒" title="Your basket is empty" hint="Pick a nearby shop and add a few things." />
-        <Link className="btn" to="/" style={{ justifySelf: "center" }}>
-          Browse shops
-        </Link>
+      <div className="page empty-cart-page">
+        <div className="empty-cart-visual" aria-hidden><span>🛒</span><i>✦</i><b>＋</b></div>
+        <div className="empty-cart-copy">
+          <span className="section-eyebrow">YOUR BASKET</span>
+          <h1>A little empty. A lot of possibility.</h1>
+          <p>Discover everyday essentials from neighbourhood shops, or name your price for the whole basket.</p>
+        </div>
+        <div className="row wrap" style={{ justifyContent: "center" }}>
+          <Link className="btn" to="/">Explore nearby shops <span>→</span></Link>
+          <Link className="btn secondary" to="/bids/new">Name your price</Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="page">
-      <div className="section-head">
-        <h2>Review basket</h2>
-        <p>{cart.shopName}</p>
+    <div className="page cart-page">
+      <div className="checkout-heading">
+        <div>
+          <span className="section-eyebrow">SECURE CHECKOUT</span>
+          <h1>Review your basket</h1>
+          <p>{cart.count} item{cart.count === 1 ? "" : "s"} from <strong>{cart.shopName}</strong></p>
+        </div>
+        <span className="secure-pill">🛡️ Stock reserved at checkout</span>
       </div>
 
-      <div className="two-col">
-        <div>
-          <div className="panel stack">
-            {cart.lines.map((line) => (
-              <div className="product-row" key={line.shopProductId}>
-                <ProductImage src={line.imageUrl} alt={line.name} emoji="🛍️" />
-                <div className="product-info">
-                  <h4>{line.name}</h4>
-                  <p>
-                    {line.packSize ?? line.unit} · {rupees(line.pricePaise)} each
-                  </p>
-                </div>
-                <div className="qty">
-                  <button onClick={() => cart.setQuantity(line.shopProductId, line.quantity - 1)}>−</button>
-                  <span>{line.quantity}</span>
-                  <button
-                    disabled={line.quantity >= line.stockQty}
-                    onClick={() => cart.setQuantity(line.shopProductId, line.quantity + 1)}
-                  >
-                    +
-                  </button>
-                </div>
-                <div className="price-tag">{rupees(line.pricePaise * line.quantity)}</div>
-              </div>
-            ))}
-          </div>
+      <div className="checkout-steps" aria-label="Checkout progress">
+        <span className="active"><b>1</b>Basket</span><i /><span className="active"><b>2</b>Details</span><i /><span><b>3</b>Track</span>
+      </div>
 
-          <div className="panel stack" style={{ marginTop: 14 }}>
-            <h2 style={{ fontSize: 17 }}>Delivery details</h2>
+      <div className="two-col checkout-grid">
+        <div className="checkout-main">
+          <section className="panel stack basket-panel">
+            <div className="panel-title-row"><h2>Your items</h2><Link className="section-link" to={`/shops/${cart.shopId}`}>Add more <span>＋</span></Link></div>
+            {savings > 0 ? <div className="savings-banner"><span>🎉</span><p>You’re saving <strong>{rupees(savings)}</strong> on this basket</p></div> : null}
+            <AnimatePresence initial={false}>
+              {cart.lines.map((line) => (
+                <motion.div
+                  className="product-row cart-line"
+                  key={line.shopProductId}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -30, height: 0 }}
+                >
+                  <ProductImage src={line.imageUrl} alt={line.name} emoji="🛍️" size={58} />
+                  <div className="product-info">
+                    <h4>{line.name}</h4>
+                    <p>{line.packSize ?? line.unit} · {rupees(line.pricePaise)} each</p>
+                    <button className="remove-line" onClick={() => cart.setQuantity(line.shopProductId, 0)}>Remove</button>
+                  </div>
+                  <div className="cart-line-end">
+                    <div className="price-tag">{rupees(line.pricePaise * line.quantity)}</div>
+                    <div className="qty">
+                      <button onClick={() => cart.setQuantity(line.shopProductId, line.quantity - 1)} aria-label={`Decrease ${line.name}`}>−</button>
+                      <span>{line.quantity}</span>
+                      <button disabled={line.quantity >= line.stockQty} onClick={() => cart.setQuantity(line.shopProductId, line.quantity + 1)} aria-label={`Increase ${line.name}`}>+</button>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </section>
+
+          <section className="panel stack checkout-details">
+            <div className="panel-title-row"><div><h2>Delivery details</h2><p className="panel-sub">Where should your rider bring this?</p></div><span className="detail-icon">📍</span></div>
             {addresses.length === 0 ? (
-              <p className="small muted">
-                No saved address yet. Orders will use your default T. Nagar location.
-              </p>
+              <div className="default-address"><span>🏠</span><p><strong>Default delivery location</strong><small>T. Nagar, Chennai · used for this demo account</small></p></div>
             ) : (
-              <Field label="Deliver to">
-                <select value={addressId} onChange={(event) => setAddressId(event.target.value)}>
-                  {addresses.map((address) => (
-                    <option key={address.id} value={address.id}>
-                      {address.label} · {address.line1}, {address.area}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <div className="address-options">
+                {addresses.map((address) => (
+                  <button key={address.id} className={`address-option ${addressId === address.id ? "selected" : ""}`} onClick={() => setAddressId(address.id)}>
+                    <span className="address-radio">{addressId === address.id ? "●" : "○"}</span>
+                    <span><strong>{address.label}</strong><small>{address.line1}, {address.area} · {address.pincode}</small></span>
+                  </button>
+                ))}
+              </div>
             )}
-            <Field label="Payment">
-              <select
-                value={paymentMethod}
-                onChange={(event) => setPaymentMethod(event.target.value as "COD" | "UPI")}
-              >
-                <option value="COD">Cash on delivery</option>
-                <option value="UPI">UPI (stub: order awaits payment)</option>
-              </select>
+
+            <div className="divider" />
+            <Field label="Payment method">
+              <div className="payment-options">
+                <button className={paymentMethod === "COD" ? "selected" : ""} onClick={() => setPaymentMethod("COD")}>
+                  <span>💵</span><strong>Cash</strong><small>Pay on delivery</small>
+                </button>
+                <button className={paymentMethod === "UPI" ? "selected" : ""} onClick={() => setPaymentMethod("UPI")}>
+                  <span>📱</span><strong>Online</strong><small>UPI, cards & more</small>
+                </button>
+              </div>
             </Field>
-            {paymentMethod === "UPI" ? (
-              <p className="hint">
-                The gateway is a stub in this build. The order is created in AWAITING_PAYMENT and the
-                shop is not notified until payment succeeds.
-              </p>
-            ) : null}
-          </div>
+            {paymentMethod === "UPI" ? <p className="hint">Pay securely on the next screen with Razorpay. A demo gateway is available only in development.</p> : null}
+          </section>
         </div>
 
-        <aside className="panel stack">
-          <h2>Bill</h2>
-          {quoteError ? <p className="small" style={{ color: "var(--danger)" }}>{quoteError}</p> : null}
+        <aside className="panel stack bill-card">
+          <div className="panel-title-row"><h2>Bill summary</h2><span className="badge neutral">{cart.count} items</span></div>
+          {quoteError ? <p className="small error-text">{quoteError}</p> : null}
           {quote ? (
-            <>
-              <div className="summary-row">
-                <span>Items</span>
-                <span>{rupees(quote.itemsTotalPaise)}</span>
-              </div>
-              <div className="summary-row">
-                <span>Delivery</span>
-                <span>{rupees(quote.deliveryFeePaise)}</span>
-              </div>
-              <div className="summary-row">
-                <span>Platform fee</span>
-                <span>{rupees(quote.platformFeePaise)}</span>
-              </div>
-              <div className="summary-row">
-                <span>Taxes</span>
-                <span>{rupees(quote.taxPaise)}</span>
-              </div>
-              <div className="summary-row total">
-                <span>To pay</span>
-                <span>{rupees(quote.totalPaise)}</span>
-              </div>
-            </>
-          ) : (
-            <p className="small muted">Calculating…</p>
-          )}
-          {error ? <p className="small" style={{ color: "var(--danger)" }}>{error}</p> : null}
-          <button className="btn block" disabled={placing || !quote || !user} onClick={checkout}>
-            {placing ? "Placing…" : "Place order"}
-          </button>
-          {!user ? (
-            <Link className="btn secondary block" to="/login">
-              Sign in
-            </Link>
+            <motion.div className="stack" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <div className="summary-row"><span>Item total</span><span>{rupees(quote.itemsTotalPaise)}</span></div>
+              {savings > 0 ? <div className="summary-row savings-row"><span>Product savings</span><span>− {rupees(savings)}</span></div> : null}
+              <div className="summary-row"><span>Delivery fee</span><span>{quote.deliveryFeePaise === 0 ? <b className="free-label">FREE</b> : rupees(quote.deliveryFeePaise)}</span></div>
+              <div className="summary-row"><span>Platform fee</span><span>{rupees(quote.platformFeePaise)}</span></div>
+              <div className="summary-row"><span>Taxes</span><span>{rupees(quote.taxPaise)}</span></div>
+              <div className="summary-row total"><span>To pay</span><span>{rupees(quote.totalPaise)}</span></div>
+            </motion.div>
+          ) : !quoteError ? (
+            <div className="bill-loading"><span className="loading-spinner" /><p className="small muted">Calculating your landed total…</p></div>
           ) : null}
-          <p className="hint">Prices are locked when the shop accepts. Stock is reserved at checkout.</p>
+          {error ? <p className="small error-text">{error}</p> : null}
+          <button className="btn block checkout-button" disabled={placing || !quote || !user} onClick={checkout}>
+            <span>{placing ? "Placing your order…" : "Place order"}</span>
+            {quote && !placing ? <strong>{rupees(quote.totalPaise)} →</strong> : null}
+          </button>
+          {!user ? <Link className="btn secondary block" to="/login">Sign in to checkout</Link> : null}
+          <div className="checkout-assurance"><span>🔒</span><p><strong>Simple, secure ordering</strong><small>Prices lock when the shop accepts. Stock is reserved atomically.</small></p></div>
         </aside>
       </div>
       <Toast message={toast} />

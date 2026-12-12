@@ -4,10 +4,10 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
-import { Empty, Section, Skeleton } from "../components/ui";
-import { ProductImage } from "../components/ProductImage";
+import { Empty, Skeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail } from "../components/ProductRail";
+import { ProductCard } from "../components/ProductCard";
 
 interface ShopSummary {
   id: string;
@@ -50,28 +50,29 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState<ProductHit[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     setShops(null);
-    api<{ items: ShopSummary[] }>(
-      `/discovery/shops?lat=${location.lat}&lng=${location.lng}&radiusM=1000`,
-    )
+    setShopError(null);
+    api<{ items: ShopSummary[] }>(`/discovery/shops?lat=${location.lat}&lng=${location.lng}&radiusM=1000`)
       .then((response) => {
         if (!cancelled) setShops(response.items);
       })
       .catch((error: Error) => {
         if (!cancelled) setShopError(error.message);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [location.lat, location.lng]);
 
   useEffect(() => {
-    api<Category[]>("/catalog/categories")
-      .then((response) => setCategories(response))
-      .catch(() => setCategories([]));
+    api<Category[]>("/catalog/categories").then(setCategories).catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
@@ -87,15 +88,9 @@ export default function Home() {
       if (activeCategory) params.set("categoryId", activeCategory);
       params.set("limit", "24");
       api<{ items: ProductHit[] }>(`/catalog/products?${params.toString()}`)
-        .then((response) => {
-          if (!cancelled) setProducts(response.items);
-        })
-        .catch(() => {
-          if (!cancelled) setProducts([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
+        .then((response) => { if (!cancelled) setProducts(response.items); })
+        .catch(() => { if (!cancelled) setProducts([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
     }, 220);
     return () => {
       cancelled = true;
@@ -116,28 +111,60 @@ export default function Home() {
   }, [categories]);
 
   const showResults = Boolean(query.trim() || activeCategory);
+  const openShops = shops?.filter((shop) => shop.isAcceptingOrders).length;
+  const hour = now.getHours();
+  const greeting = hour >= 5 && hour < 12
+    ? "Good morning"
+    : hour >= 12 && hour < 17
+      ? "Good afternoon"
+      : hour >= 17 && hour < 22
+        ? "Good evening"
+        : "Up late? We’re local";
+  const daypartMessage = hour >= 5 && hour < 12
+    ? "Fresh essentials for a fresh start."
+    : hour >= 12 && hour < 17
+      ? "Your neighbourhood, ready when you are."
+      : hour >= 17 && hour < 22
+        ? "Dinner essentials and daily favourites."
+        : "Everyday essentials from shops nearby.";
+
+  function clearSearch() {
+    setQuery("");
+    setActiveCategory(null);
+  }
 
   return (
-    <div className="page">
+    <div className="page home-page">
+      <motion.div className="welcome-strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <div>
+          <span className="welcome-overline">{greeting}, Chennai <span aria-hidden>✦</span></span>
+          <p>{daypartMessage}</p>
+        </div>
+        <span className={`neighbourhood-status ${openShops ? "online" : ""}`}>
+          <span className="live-dot" />
+          {shops === null ? "Finding local shops…" : `${openShops ?? 0} shops open nearby`}
+        </span>
+      </motion.div>
+
       <BannerCarousel />
 
-      <div className="search">
-        <span aria-hidden>🔍</span>
+      <div className="search premium-search">
+        <span className="search-icon" aria-hidden>⌕</span>
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search milk, tomato, atta…"
+          placeholder="Search for atta, milk, tomatoes…"
           aria-label="Search products"
         />
-        {searching ? <span className="search-hint">searching…</span> : <span className="search-hint">1 km</span>}
+        {query ? (
+          <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">×</button>
+        ) : (
+          <span className="search-hint">{searching ? "searching…" : "within 1 km"}</span>
+        )}
       </div>
 
-      <div className="chips">
-        <motion.button
-          whileTap={{ scale: 0.95 }}
-          className={`chip ${activeCategory === null ? "active" : ""}`}
-          onClick={() => setActiveCategory(null)}
-        >
+      <div className="chips category-chips" aria-label="Product categories">
+        <motion.button whileTap={{ scale: 0.95 }} className={`chip ${activeCategory === null ? "active" : ""}`} onClick={() => setActiveCategory(null)}>
           All
         </motion.button>
         {flatCategories.slice(0, 10).map((category) => (
@@ -153,84 +180,91 @@ export default function Home() {
       </div>
 
       {showResults ? (
-        <Section
-          title={query.trim() ? `Results for “${query.trim()}”` : "In this aisle"}
-          action={
-            <button
-              className="link-quiet"
-              onClick={() => {
-                setQuery("");
-                setActiveCategory(null);
-              }}
-            >
-              Clear
-            </button>
-          }
-        >
+        <section className="section search-results">
+          <div className="section-head">
+            <div>
+              <span className="section-eyebrow">DISCOVERY</span>
+              <h2>{query.trim() ? `Results for “${query.trim()}”` : "In this aisle"}</h2>
+            </div>
+            <button className="section-link" onClick={clearSearch}>Clear <span>×</span></button>
+          </div>
           {products === null ? (
-            <div className="stack">
-              <Skeleton />
-              <Skeleton />
-              <Skeleton />
+            <div className="search-product-grid">
+              {[0, 1, 2, 3].map((item) => <Skeleton height={250} key={item} />)}
             </div>
           ) : products.length === 0 ? (
-            <Empty glyph="🔎" title="Nothing in the aisle yet" hint="Try milk, eggs, atta or tomato." />
+            <Empty glyph="🔎" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
           ) : (
-            <div className="panel stack">
-              {products.map((product, index) => (
-                <motion.div
-                  className="product-row"
-                  key={product.id}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: Math.min(index * 0.035, 0.3), duration: 0.22 }}
-                >
-                  <ProductImage
-                    src={product.image_url}
-                    alt={productName(product.name, product.brand)}
+            <div className="search-product-grid">
+              {products.map((product, index) => {
+                const name = productName(product.name, product.brand);
+                const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
+                return (
+                  <ProductCard
+                    key={product.id}
+                    name={name}
+                    pack={`${product.pack_size ?? product.unit} · ${product.shop_count} shop${product.shop_count === 1 ? "" : "s"}`}
+                    pricePaise={product.best_price_paise}
+                    imageUrl={product.image_url}
                     emoji={glyphFor(product.name, product.brand)}
+                    to={bidUrl}
+                    index={index}
+                    action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
                   />
-                  <div className="product-info">
-                    <h4>{productName(product.name, product.brand)}</h4>
-                    <p>
-                      {product.pack_size ?? product.unit} · {product.shop_count} shop
-                      {product.shop_count === 1 ? "" : "s"} nearby
-                    </p>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div className="price-tag">
-                      {product.best_price_paise ? rupees(product.best_price_paise) : "—"}
-                    </div>
-                    <Link
-                      className="link-quiet"
-                      to={`/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`}
-                    >
-                      Bid
-                    </Link>
-                  </div>
-                </motion.div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </Section>
-      ) : null}
+        </section>
+      ) : (
+        <>
+          <section className="section category-section">
+            <div className="section-head">
+              <div>
+                <span className="section-eyebrow">SHOP BY AISLE</span>
+                <h2>What are you looking for?</h2>
+              </div>
+            </div>
+            <div className="category-grid">
+              {flatCategories.slice(0, 8).map((category, index) => (
+                <motion.button
+                  key={category.id}
+                  className={`category-tile tone-${index % 6}`}
+                  whileHover={{ y: -3 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setActiveCategory(category.id)}
+                >
+                  <span className="category-glyph" aria-hidden>{categoryGlyph(category.name)}</span>
+                  <span>{category.name}</span>
+                  <span className="category-arrow" aria-hidden>↗</span>
+                </motion.button>
+              ))}
+            </div>
+          </section>
 
-      <ProductRail />
+          <ProductRail />
+
+          <section className="trust-strip" aria-label="Why shop with nego">
+            <div><span>🏘️</span><p><strong>Truly local</strong><small>Independent shops near you</small></p></div>
+            <div><span>🛡️</span><p><strong>Secure handoff</strong><small>Rotating delivery codes</small></p></div>
+            <div><span>⚖️</span><p><strong>Fair by design</strong><small>Transparent landed totals</small></p></div>
+          </section>
+        </>
+      )}
 
       <section className="section" id="nearby">
         <div className="section-head">
-          <h2>Nearby shops</h2>
+          <div>
+            <span className="section-eyebrow">YOUR NEIGHBOURHOOD</span>
+            <h2>Nearby shops</h2>
+          </div>
           <p>within 1 km of {location.label}</p>
         </div>
         {shopError ? <Empty glyph="⚠️" title="Could not load shops" hint={shopError} /> : null}
         {!shopError && shops === null ? (
-          <div className="shop-grid">
-            <Skeleton height={132} />
-            <Skeleton height={132} />
-            <Skeleton height={132} />
-          </div>
+          <div className="shop-grid">{[0, 1, 2].map((item) => <Skeleton height={170} key={item} />)}</div>
         ) : null}
-        {!shopError && shops && shops.length === 0 ? (
+        {!shopError && shops?.length === 0 ? (
           <Empty glyph="🛵" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
         ) : null}
         {shops && shops.length > 0 ? (
@@ -238,8 +272,9 @@ export default function Home() {
             {shops.map((shop, index) => (
               <motion.div
                 key={shop.id}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-30px" }}
                 transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 24 }}
               >
                 <ShopCard shop={shop} />
@@ -249,17 +284,17 @@ export default function Home() {
         ) : null}
       </section>
 
-      <section className="panel" style={{ display: "grid", gap: 10 }}>
-        <div className="row wrap">
-          <span className="badge">Three ways to buy</span>
-          <span className="badge accent">FIXED</span>
-          <span className="badge neutral">BID</span>
-          <span className="badge neutral">QUOTE</span>
+      <section className="buy-modes">
+        <div className="buy-modes-intro">
+          <span className="section-eyebrow">BUY YOUR WAY</span>
+          <h2>One market. Three ways to shop.</h2>
+          <p>Speed when you need it. Price discovery when you want it.</p>
         </div>
-        <p className="small muted">
-          Fixed prices when you want speed. A bid when you know what a basket should cost.
-          A quote when the shop should inspect and price it for you.
-        </p>
+        <div className="buy-mode-grid">
+          <div><span>⚡</span><strong>Fixed</strong><p>Add to basket and checkout at listed prices.</p></div>
+          <div className="featured"><span>🤝</span><strong>Bid</strong><p>Name your target and let nearby shops respond.</p></div>
+          <div><span>💬</span><strong>Quote</strong><p>Let the shop inspect your list and price it for you.</p></div>
+        </div>
       </section>
     </div>
   );
@@ -269,26 +304,45 @@ export function ShopCard({ shop }: { shop: ShopSummary }) {
   return (
     <Link className="shop-card" to={`/shops/${shop.id}`}>
       <div className="shop-card-top">
-        <div className="shop-avatar">{shop.name.slice(0, 1)}</div>
-        <div style={{ minWidth: 0 }}>
+        <div className="shop-avatar"><span>{shop.name.slice(0, 1)}</span></div>
+        <div className="shop-card-title">
           <h3>{shop.name}</h3>
           <div className="shop-meta">
             <span className="rating-pill">★ {shop.rating.toFixed(1)}</span>
             <span>{shop.area}</span>
-            {shop.distanceM !== undefined ? <span>{metres(shop.distanceM)}</span> : null}
+            {shop.distanceM !== undefined ? <span>{metres(shop.distanceM)} away</span> : null}
           </div>
         </div>
+        <span className="shop-open-indicator" aria-hidden>↗</span>
+      </div>
+      <div className="shop-delivery-row">
+        <span><b>{shop.prepTimeMinutes} min</b><small>prep time</small></span>
+        <i />
+        <span><b>{rupees(shop.deliveryFeePaise)}</b><small>delivery</small></span>
+        <i />
+        <span><b>{shop.listingCount ?? "Local"}</b><small>{shop.listingCount ? "products" : "favourites"}</small></span>
       </div>
       <div className="shop-foot">
-        <span>
-          {shop.prepTimeMinutes} min · {rupees(shop.deliveryFeePaise)} delivery
-        </span>
-        <span className={`badge ${shop.isAcceptingOrders ? "" : "neutral"}`}>
+        <span className={`badge ${shop.isAcceptingOrders ? "open" : "neutral"}`}>
+          {shop.isAcceptingOrders ? <span className="live-dot" /> : null}
           {shop.isAcceptingOrders ? "Open now" : "Closed"}
         </span>
+        <span className="shop-browse">Browse shop <b>→</b></span>
       </div>
     </Link>
   );
+}
+
+function categoryGlyph(name: string): string {
+  const value = name.toLowerCase();
+  if (value.includes("fruit") || value.includes("veget")) return "🥬";
+  if (value.includes("dairy") || value.includes("milk") || value.includes("bread") || value.includes("egg")) return "🥛";
+  if (value.includes("staple") || value.includes("rice") || value.includes("atta")) return "🌾";
+  if (value.includes("snack") || value.includes("biscuit")) return "🍪";
+  if (value.includes("drink") || value.includes("beverage") || value.includes("tea")) return "🥤";
+  if (value.includes("home") || value.includes("clean")) return "🧼";
+  if (value.includes("care") || value.includes("beauty")) return "🧴";
+  return "🛍️";
 }
 
 function glyphFor(name: string, brand: string | null): string {

@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
-import { productName, rupees } from "../lib/format";
-import { ProductImage } from "./ProductImage";
+import { productName } from "../lib/format";
+import { ProductCard } from "./ProductCard";
 import { Empty, Skeleton } from "./ui";
 
 interface ProductHit {
@@ -13,6 +12,7 @@ interface ProductHit {
   unit: string;
   pack_size: string | null;
   best_price_paise: number | null;
+  shop_count?: number;
   image_url: string | null;
 }
 
@@ -27,41 +27,38 @@ export function ProductRail() {
   }, []);
 
   return (
-    <section className="section">
+    <section className="section" id="fresh-picks">
       <div className="section-head">
-        <h2>Fresh picks</h2>
-        <Link className="link-quiet" to="/bids/new">
-          Bid your price →
-        </Link>
+        <div>
+          <span className="section-eyebrow">CURATED NEAR YOU</span>
+          <h2>Fresh picks</h2>
+        </div>
+        <Link className="section-link" to="/bids/new">Bid your price <span>→</span></Link>
       </div>
       {error ? <Empty glyph="⚠️" title="Could not load products" hint={error} /> : null}
       {!products && !error ? (
         <div className="product-rail">
-          <Skeleton height={170} />
-          <Skeleton height={170} />
-          <Skeleton height={170} />
+          {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}
         </div>
       ) : null}
       <div className="product-rail">
-        {products?.map((product, index) => (
-          <motion.div
-            className="rail-card"
-            key={product.id}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(index * 0.05, 0.3), duration: 0.25 }}
-          >
-            <ProductImage src={product.image_url} alt={productName(product.name, product.brand)} emoji="🛍️" size={84} />
-            <h4>{productName(product.name, product.brand)}</h4>
-            <p className="small muted">{product.pack_size ?? product.unit}</p>
-            <div className="price-tag">
-              {product.best_price_paise ? rupees(product.best_price_paise) : "—"}
-            </div>
-            <Link className="link-quiet" to={`/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`}>
-              Bid →
-            </Link>
-          </motion.div>
-        ))}
+        {products?.map((product, index) => {
+          const name = productName(product.name, product.brand);
+          const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
+          return (
+            <ProductCard
+              key={product.id}
+              name={name}
+              pack={product.pack_size ?? product.unit}
+              pricePaise={product.best_price_paise}
+              imageUrl={product.image_url}
+              eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
+              to={bidUrl}
+              index={index}
+              action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
+            />
+          );
+        })}
       </div>
     </section>
   );
