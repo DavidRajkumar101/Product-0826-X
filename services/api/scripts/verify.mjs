@@ -1366,6 +1366,144 @@ async function main() {
     const shopAudit = await call("GET", `/admin/kyc/audit?subjectType=SHOP&subjectId=${draftShopId}`, { token: admin.token });
     check("shop review audit is preserved", shopAudit.status === 200 && shopAudit.body.some((entry) => entry.action === "kyc.shop.reviewed"), shopAudit.body);
 
+    // -------------------------------------- rider availability and tracking
+    section("rider availability and tracking");
+    const shopCoords = (await databaseQuery("SELECT lat, lng FROM shops WHERE id = $1", [balajiShop.id])).rows[0];
+    const shopLat = Number(shopCoords.lat);
+    const shopLng = Number(shopCoords.lng);
+
+    const anonCount = await call("GET", `/discovery/riders/count?shopId=${balajiShop.id}`);
+    check("rider count requires authentication", anonCount.status === 401, anonCount);
+    const anonList = await call("GET", `/discovery/riders?lat=${shopLat}&lng=${shopLng}`);
+    check("rider list requires authentication", anonList.status === 401, anonList);
+    const badShop = await call("GET", "/discovery/riders/count?shopId=not-a-uuid", { token: customer.token });
+    check("count rejects invalid shopId", badShop.status === 400, badShop);
+    const unknownShop = await call("GET", "/discovery/riders/count?shopId=00000000-0000-4000-8000-000000000009", { token: customer.token });
+    check("count 404 for unknown shop", unknownShop.status === 404, unknownShop);
+
+    await call("PATCH", "/riders/availability", { token: rider.token, body: { isOnline: true } });
+    await call("PATCH", "/riders/availability", { token: otherRider.token, body: { isOnline: false } });
+    await call("POST", "/riders/location", { token: rider.token, body: { lat: shopLat + 0.002, lng: shopLng + 0.002 } });
+
+    const countDefault = await call("GET", `/discovery/riders/count?shopId=${balajiShop.id}`, { token: customer.token });
+    check("count defaults to 2 km radius", countDefault.status === 200 && countDefault.body.radiusM === 2000, countDefault.body);
+    check(
+      "free online approved rider counted as available",
+      countDefault.body.onlineCount === 1 && countDefault.body.availableCount === 1,
+      countDefault.body,
+    );
+    const countClamped = await call("GET", `/discovery/riders/count?shopId=${balajiShop.id}&radiusM=1`, { token: customer.token });
+    check("count radius clamps to 100 m", countClamped.body.radiusM === 100, countClamped.body);
+    const countFar = await call("GET", `/discovery/riders/count?shopId=${balajiShop.id}&radiusM=100`, { token: customer.token });
+    check("100 m radius excludes rider ~300 m away", countFar.body.onlineCount === 0 && countFar.body.availableCount === 0, countFar.body);
+
+    const riderList = await call("GET", `/discovery/riders?lat=${shopLat}&lng=${shopLng}&radiusM=2000`, { token: customer.token });
+    check(
+      "nearby riders list returns the online rider as free",
+      riderList.status === 200 && riderList.body.items.length === 1 && riderList.body.items[0].busy === false,
+      riderList.body,
+    );
+    check(
+      "rider list leaks no coordinates or user ids",
+      riderList.body.items.every((entry) => !("lat" in entry) && !("lng" in entry) && !("userId" in entry) && !("user_id" in entry)),
+      riderList.body.items,
+    );
+    check(
+      "rider distance is banded to 500 m",
+      riderList.body.items.every((entry) => entry.distanceBandM % 500 === 0),
+      riderList.body.items.map((entry) => entry.distanceBandM),
+    );
+    const merchantList = await call("GET", `/discovery/riders?lat=${shopLat}&lng=${shopLng}`, { token: merchantA.token });
+    check("merchants can list nearby riders", merchantList.status === 200 && merchantList.body.items.length === 1, merchantList.status);
+    const riderRoleList = await call("GET", `/discovery/riders?lat=${shopLat}&lng=${shopLng}`, { token: rider.token });
+    check("riders cannot list nearby riders", riderRoleList.status === 403, riderRoleList.status);
+
+    const visMe = await call("GET", "/auth/me", { token: customer.token });
+    const visAddressId = visMe.body.addresses[0].id;
+    const visOrder = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "checkout-rider-vis" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: visAddressId },
+    });
+    check("visibility test order created", visOrder.status === 201, visOrder);
+    const visOrderId = visOrder.body.id;
+
+    const preAcceptTracking = await call("GET", `/orders/${visOrderId}/tracking`, { token: customer.token });
+    check(
+      "no rider pin before acceptance",
+      preAcceptTracking.status === 200 && preAcceptTracking.body.rider === null,
+      preAcceptTracking.body.rider,
+    );
+
+    for (const status of ["SHOP_ACCEPTED", "PREPARING", "READY_FOR_PICKUP"]) {
+      await call("PATCH", `/merchant/orders/${visOrderId}/status`, { token: merchantA.token, body: { status } });
+    }
+    const visJobs = await call("GET", "/delivery/jobs", { token: rider.token });
+    const visJob = visJobs.body.available.find((entry) => entry.order_id === visOrderId);
+    check("job offered for visibility order", Boolean(visJob), visJobs.body.available.length);
+    const visAccept = await call("POST", `/delivery/jobs/${visJob.id}/accept`, { token: rider.token });
+    check("rider accepted visibility job (heading to shop)", visAccept.status === 200, visAccept);
+
+    const countBusy = await call("GET", `/discovery/riders/count?shopId=${balajiShop.id}`, { token: customer.token });
+    check(
+      "busy rider still online but not available",
+      countBusy.body.onlineCount === 1 && countBusy.body.availableCount === 0,
+      countBusy.body,
+    );
+    const listBusy = await call("GET", `/discovery/riders?lat=${shopLat}&lng=${shopLng}`, { token: customer.token });
+    check("list marks the busy rider", listBusy.body.items[0]?.busy === true, listBusy.body.items);
+
+    const visTracking = await call("GET", `/orders/${visOrderId}/tracking`, { token: customer.token });
+    check(
+      "customer sees rider pin on the shop-bound leg",
+      visTracking.status === 200 && visTracking.body.rider?.lat != null && visTracking.body.rider?.lng != null &&
+        visTracking.body.rider?.job_status === "HEADING_TO_SHOP",
+      visTracking.body.rider,
+    );
+    const merchantTracking = await call("GET", `/orders/${visOrderId}/tracking`, { token: merchantA.token });
+    check(
+      "shop owner sees the rider pin on their order",
+      merchantTracking.status === 200 && merchantTracking.body.rider?.lat != null,
+      merchantTracking.body.rider,
+    );
+    const foreignTracking = await call("GET", `/orders/${visOrderId}/tracking`, { token: secondCustomer.token });
+    check("foreign customer denied tracking", foreignTracking.status === 403, foreignTracking.status);
+
+    const customerSocket = io(`${HTTP}/rt`, {
+      auth: { token: customer.token },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    const merchantSocket = io(`${HTTP}/rt`, {
+      auth: { token: merchantA.token },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    sockets.push(customerSocket, merchantSocket);
+    await Promise.all([
+      new Promise((resolve, reject) => {
+        customerSocket.once("connect", resolve);
+        customerSocket.once("connect_error", reject);
+        setTimeout(() => reject(new Error("customer socket did not connect")), 8000);
+      }),
+      new Promise((resolve, reject) => {
+        merchantSocket.once("connect", resolve);
+        merchantSocket.once("connect_error", reject);
+        setTimeout(() => reject(new Error("merchant socket did not connect")), 8000);
+      }),
+    ]);
+    const customerLocPromise = waitForEvent(customerSocket, "rider.location.updated");
+    const merchantLocPromise = waitForEvent(merchantSocket, "rider.location.updated");
+    await call("POST", "/riders/location", { token: rider.token, body: { lat: shopLat + 0.003, lng: shopLng } });
+    const customerLoc = await customerLocPromise;
+    check(
+      "customer receives live location on the shop-bound leg",
+      customerLoc.orderId === visOrderId && typeof customerLoc.lat === "number",
+      customerLoc,
+    );
+    const merchantLoc = await merchantLocPromise;
+    check("shop owner receives live location on the shop-bound leg", merchantLoc.orderId === visOrderId, merchantLoc);
+
     // --------------------------------------------------- token rotation
     section("sessions");
     const refreshed = await call("POST", "/auth/refresh", { body: { refreshToken: customer.refreshToken } });
