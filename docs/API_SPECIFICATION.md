@@ -34,6 +34,41 @@ Error envelope:
 | GET | `/discovery/riders?lat&lng&radiusM&limit` | online + KYC-approved + located riders in radius (default 2000 m, clamped 100–10 000). Items carry displayName, vehicleType, rating, busy, distanceBandM (rounded down to 500 m) — never coordinates or user ids |
 | GET | `/discovery/riders/count?shopId&radiusM` | `{ shopId, radiusM, onlineCount, availableCount }` — available = online and no active delivery job (`BUSY_DELIVERY_STATUSES`) |
 
+## Search (public)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/catalog/autosuggest?q&limit` | top matching products + approved open shops (prefix or substring) |
+| GET | `/catalog/products?q&categoryId&minPricePaise&maxPricePaise&limit&offset` | `min/maxPricePaise` filter on best available price |
+| GET | `/shops/:id/reviews?limit` | APPROVED order reviews for the shop; every entry `verified: true` (tied to a delivered order) |
+
+## Issues & refunds
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/orders/:id/issue` | CUSTOMER/RIDER on a delivered/cancelled order; one per order; `{ type: DAMAGED|MISSING|LATE|WRONG_ITEM|OTHER, description }` → OPEN |
+| GET | `/orders/:id/issue` | participants + admin read the issue |
+| PATCH | `/issues/:id` | MERCHANT (shop owner) or ADMIN; domain-checked transition (`canTransitionIssue`); `RESOLVED` may set `refundPaise`, capped at the paid amount, posts REFUND_CREDIT/REFUND_DEBIT ledger entries |
+| GET | `/admin/issues?status` | admin list |
+
+## POD (proof of delivery)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/delivery/jobs/:id/pod` | RIDER multipart `photo` (JPEG/PNG/WebP ≤ 2 MiB, signature-checked); only on the customer-bound leg (`canUploadPod`); emits `pod.uploaded` to customer + shop |
+| GET | `/orders/:id/pod` | participants only; binary `no-store` response |
+
+## Help & Support (separate from order chat)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/support/tickets` | any role: `{ subject, message }`; emits `support.ticket.created` to admins |
+| GET | `/support/tickets` | own tickets with admin-unread count |
+| GET | `/support/tickets/:id` | owner or admin: ticket + message thread |
+| POST | `/support/tickets/:id/messages` | owner or admin; emits `support.message.created` to the other side |
+| PATCH | `/support/tickets/:id/status` | admin any status; owner may CLOSE own ticket |
+| GET | `/support/inbox?status` | ADMIN: all tickets with unread counts + last message |
+
 ## Catalogue
 
 | Method | Path | Notes |
