@@ -28,6 +28,19 @@ export default function CartPage() {
   const [placing, setPlacing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [riderAvail, setRiderAvail] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!token || !cart.shopId) {
+      setRiderAvail(null);
+      return;
+    }
+    let cancelled = false;
+    api<{ availableCount: number }>(`/discovery/riders/count?shopId=${cart.shopId}`, { token })
+      .then((response) => { if (!cancelled) setRiderAvail(response.availableCount); })
+      .catch(() => { if (!cancelled) setRiderAvail(null); });
+    return () => { cancelled = true; };
+  }, [token, cart.shopId]);
 
   useEffect(() => {
     setDelivery(initialDeliverySelection);
@@ -104,7 +117,12 @@ export default function CartPage() {
           <h1>Review your basket</h1>
           <p>{cart.count} item{cart.count === 1 ? "" : "s"} from <strong>{cart.shopName}</strong></p>
         </div>
-        <span className="secure-pill">🛡️ Stock reserved at checkout</span>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <span className="secure-pill">🛡️ Stock reserved at checkout</span>
+          {riderAvail !== null ? (
+            <span className="secure-pill">🛵 {riderAvail > 0 ? `${riderAvail} rider${riderAvail === 1 ? "" : "s"} available near ${cart.shopName}` : "No free riders near this shop right now"}</span>
+          ) : null}
+        </div>
       </div>
 
       <div className="checkout-steps" aria-label="Checkout progress">

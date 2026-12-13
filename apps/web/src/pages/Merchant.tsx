@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { countdown, productName, rupees, statusLabel, timeAgo } from "../lib/format";
+import { riderLegLabel } from "../lib/rider-leg";
 import { useSocketEvent } from "../lib/socket";
+import { OrderMap } from "../components/OrderMap";
 import { Empty, Field, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import Inventory from "./Inventory";
@@ -64,6 +66,7 @@ export default function Merchant() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [shopNonce, setShopNonce] = useState(0);
+  const [ridersAvail, setRidersAvail] = useState<number | null>(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const shop = shops?.[0];
@@ -104,6 +107,18 @@ export default function Merchant() {
   useEffect(loadRequests, [loadRequests]);
   useEffect(loadOrders, [loadOrders]);
 
+  useEffect(() => {
+    if (!token || !approved || !shop) {
+      setRidersAvail(null);
+      return;
+    }
+    let cancelled = false;
+    api<{ availableCount: number }>(`/discovery/riders/count?shopId=${shop.id}`, { token })
+      .then((response) => { if (!cancelled) setRidersAvail(response.availableCount); })
+      .catch(() => { if (!cancelled) setRidersAvail(null); });
+    return () => { cancelled = true; };
+  }, [token, approved, shop?.id]);
+
   useSocketEvent(token, "bid.request.created", loadRequests);
   useSocketEvent(token, "order.created", loadOrders);
   useSocketEvent(token, "order.updated", loadOrders);
@@ -139,6 +154,11 @@ export default function Merchant() {
             <span>Needs action</span>
             <strong>{orders?.filter((order) => NEXT_STATUS[order.status]).length ?? 0}</strong>
             <small>accept / pack / ready</small>
+          </div>
+          <div className="kpi">
+            <span>Riders nearby</span>
+            <strong>{ridersAvail ?? "—"}</strong>
+            <small>free within 2 km of your shop</small>
           </div>
         </div>
       </section>
@@ -340,6 +360,30 @@ function OrderRow({
   const { token } = useAuth();
   const [busy, setBusy] = useState(false);
   const [pickupCode, setPickupCode] = useState<string | null>(null);
+  const [tracking, setTracking] = useState<{
+    order: {
+      shop: { lat: number; lng: number; name: string } | null;
+      address: { lat: number; lng: number } | null;
+    };
+    rider: { display_name: string; lat: number | null; lng: number | null; job_status?: string } | null;
+  } | null>(null);
+
+  const loadTracking = useCallback(() => {
+    if (!token) return;
+    const requestToken = token;
+    api<NonNullable<typeof tracking>>(`/orders/${order.id}/tracking`, { token: requestToken })
+      .then((response) => { if (token === requestToken) setTracking(response); })
+      .catch(() => undefined);
+  }, [token, order.id]);
+
+  useEffect(loadTracking, [loadTracking]);
+  useSocketEvent(token, "rider.location.updated", loadTracking);
+
+  const rider = tracking?.rider;
+  const riderPin = rider && rider.lat != null && rider.lng != null
+    ? { lat: Number(rider.lat), lng: Number(rider.lng), name: rider.display_name }
+    : null;
+  const leg = riderLegLabel(rider?.job_status);
 
   async function advance(to: string) {
     if (!token) return;
@@ -400,6 +444,18 @@ function OrderRow({
         ) : null}
         <div className="spacer" />
       </div>
+      {leg ? <p className="small muted" style={{ marginTop: 4 }}>🛵 {leg}</p> : null}
+      {riderPin ? (
+        <div style={{ marginTop: 8 }}>
+          <OrderMap
+            shop={tracking?.order.shop ? { lat: Number(tracking.order.shop.lat), lng: Number(tracking.order.shop.lng), name: tracking.order.shop.name } : null}
+            customer={tracking?.order.address ? { lat: Number(tracking.order.address.lat), lng: Number(tracking.order.address.lng) } : null}
+            rider={riderPin}
+            route={null}
+          />
+          <p className="map-caption"><span>🛡️</span> Live rider position · visible to order participants</p>
+        </div>
+      ) : null}
       {["DELIVERED", "COMPLETED"].includes(order.status) ? <FeedbackLauncher orderId={order.id} /> : null}
     </div>
   );

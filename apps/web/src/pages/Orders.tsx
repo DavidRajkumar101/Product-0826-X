@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { clockTime, rupees, statusLabel, timeAgo } from "../lib/format";
+import { riderLegLabel } from "../lib/rider-leg";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { OrderMap } from "../components/OrderMap";
@@ -126,9 +127,11 @@ interface OrderDetail {
 }
 
 interface Tracking {
-  rider: { display_name: string; vehicle_type: string; rating: number; lat: number | null; lng: number | null } | null;
+  rider: { display_name: string; vehicle_type: string; rating: number; lat: number | null; lng: number | null; job_status?: string } | null;
   trackingAvailable: boolean;
 }
+
+
 
 const FLOW = [
   "CONFIRMED",
@@ -157,6 +160,7 @@ export function OrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const [code, setCode] = useState<{ kind: string; code: string } | null>(null);
+  const [riderAvail, setRiderAvail] = useState<{ online: number; available: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -182,6 +186,19 @@ export function OrderDetailPage() {
   }, [id, token]);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (!token || !order?.shop || order.delivery?.rider_id) {
+      setRiderAvail(null);
+      return;
+    }
+    let cancelled = false;
+    api<{ onlineCount: number; availableCount: number }>(`/discovery/riders/count?shopId=${order.shop.id}`, { token })
+      .then((response) => { if (!cancelled) setRiderAvail({ online: response.onlineCount, available: response.availableCount }); })
+      .catch(() => { if (!cancelled) setRiderAvail(null); });
+    return () => { cancelled = true; };
+  }, [token, order?.shop?.id, order?.delivery?.rider_id, order?.status]);
+
   useSocketEvent(token, "order.updated", load);
   useSocketEvent(token, "order.picked_up", load);
   useSocketEvent(token, "order.out_for_delivery", load);
@@ -242,6 +259,7 @@ export function OrderDetailPage() {
 
   const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
   const rider = tracking?.rider;
+  const legLabel = riderLegLabel(order.delivery?.status) ?? riderLegLabel(rider?.job_status);
 
   return (
     <div className="page">
@@ -264,6 +282,14 @@ export function OrderDetailPage() {
           <StatusBadge status={order.status} label={statusLabel(order.status)} />
         </div>
 
+        {!order.delivery?.rider_id && riderAvail ? (
+          <p className="rider-avail-pill">
+            🛵 {riderAvail.available > 0
+              ? `${riderAvail.available} rider${riderAvail.available === 1 ? "" : "s"} available near this shop`
+              : "No free riders right now — your order may take a little longer"}
+          </p>
+        ) : null}
+
         <OrderMap
           shop={order.shop ? { lat: Number(order.shop.lat), lng: Number(order.shop.lng), name: order.shop.name } : null}
           customer={order.address ? { lat: Number(order.address.lat), lng: Number(order.address.lng) } : null}
@@ -272,7 +298,12 @@ export function OrderDetailPage() {
           distanceM={routeInfo?.available ? routeInfo.distanceM : undefined}
           etaMinutes={routeInfo?.available ? routeInfo.etaMinutes : undefined}
         />
-        <p className="map-caption"><span>🛡️</span> Live position after pickup · exact address visible only to order participants</p>
+        <p className="map-caption">
+          <span>🛡️</span>
+          {legLabel
+            ? `${legLabel} · live position from rider acceptance`
+            : "Live position from rider acceptance · exact address visible only to order participants"}
+        </p>
 
         {order.address || order.recipient ? (
           <div className="delivery-recipient-card">

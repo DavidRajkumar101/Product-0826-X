@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
 import { Empty, Skeleton } from "../components/ui";
@@ -31,6 +32,16 @@ interface Category {
   children?: Category[];
 }
 
+interface NearbyRider {
+  displayName: string | null;
+  vehicleType: string;
+  rating: number;
+  ratingCount: number;
+  busy: boolean;
+  lastLocationAt: string | null;
+  distanceBandM: number;
+}
+
 interface ProductHit {
   id: string;
   name: string;
@@ -44,7 +55,9 @@ interface ProductHit {
 
 export default function Home() {
   const { location } = useLocation();
+  const { token } = useAuth();
   const [shops, setShops] = useState<ShopSummary[] | null>(null);
+  const [riders, setRiders] = useState<NearbyRider[] | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -75,6 +88,22 @@ export default function Home() {
   useEffect(() => {
     api<Category[]>("/catalog/categories").then(setCategories).catch(() => setCategories([]));
   }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setRiders(null);
+      return;
+    }
+    let cancelled = false;
+    setRiders(null);
+    api<{ items: NearbyRider[] }>(
+      `/discovery/riders?lat=${location.lat}&lng=${location.lng}&radiusM=2000&limit=10`,
+      { token },
+    )
+      .then((response) => { if (!cancelled) setRiders(response.items); })
+      .catch(() => { if (!cancelled) setRiders([]); });
+    return () => { cancelled = true; };
+  }, [token, location.lat, location.lng]);
 
   useEffect(() => {
     if (!query.trim() && !activeCategory) {
@@ -286,6 +315,44 @@ export default function Home() {
           </div>
         ) : null}
       </section>
+
+      {token && riders && riders.length > 0 ? (
+        <section className="section" id="nearby-riders">
+          <div className="section-head">
+            <div>
+              <span className="section-eyebrow">DELIVERY NEAR YOU</span>
+              <h2>Nearby riders</h2>
+            </div>
+            <p>within 2 km of {location.label}</p>
+          </div>
+          <div className="shop-grid">
+            {riders.map((rider, index) => (
+              <motion.div
+                key={`${rider.displayName ?? "rider"}-${index}`}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-30px" }}
+                transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 24 }}
+              >
+                <div className="shop-card">
+                  <div className="shop-card-top">
+                    <div className="shop-avatar"><span>{(rider.displayName ?? "R").slice(0, 1)}</span></div>
+                    <div className="shop-card-title">
+                      <h3>{rider.displayName ?? "Rider"}</h3>
+                      <div className="shop-meta">
+                        <span className="rating-pill">★ {rider.rating.toFixed(1)}</span>
+                        <span>{rider.vehicleType}</span>
+                        <span>{rider.distanceBandM === 0 ? "within 500 m" : `~${metres(rider.distanceBandM)} away`}</span>
+                      </div>
+                    </div>
+                    <span className={`badge ${rider.busy ? "neutral" : "accent"}`}>{rider.busy ? "On a delivery" : "Available"}</span>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="buy-modes">
         <div className="buy-modes-intro">
