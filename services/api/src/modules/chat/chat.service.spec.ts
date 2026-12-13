@@ -41,7 +41,7 @@ function harness(
   },
 ) {
   const events: Array<{ target: string; id: string; event: string; payload: unknown }> = [];
-  const db = { one, query } as unknown as Db;
+  const db = { one, query, afterCommit: (fn: () => void) => fn() } as unknown as Db;
   const realtime = {
     emitToCustomer: (id: string, event: string, payload: unknown) => {
       events.push({ target: "customer", id, event, payload });

@@ -135,8 +135,8 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,211,459 bytes / 6.88 MiB; SHA-256 `ABDFB6E849C0593587F631055625C4A6AE4169CCAFB7D443031E8DCBF0A69E23`). Latest build embeds the current public API and Release 2 bundle `index-CwlJviBi.js`.
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.3.0-verified-onboarding`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 7,211,459 bytes and the matching digest `sha256:abdfb6e849c0593587f631055625c4a6ae4169ccafb7d443031e8dcbf0a69e23`.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (5,971,804 bytes; SHA-256 `95CE609E8EA19D71DBF5D699078505BE14F60EA1549182BED9D8BC102B646ED6`). Latest build embeds the current public API and Release 3 bundle `index-CnpFcRGi.js`; merged manifest keeps the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.4.0-precise-locations`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 5,971,804 bytes and the matching digest `sha256:95ce609e8ea19d71dbf5d699078505be14f60ea1549182bed9d8bc102b646ed6`.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -185,6 +185,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 6. Deployed with `wrangler deploy --config wrangler.jsonc` to:
    **`https://nego-web.nego-market.workers.dev`**.
    Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
+   Latest Release 3 precise-chat-location deployment: Cloudflare Version ID `f84af395-8964-4a8a-b36a-158157c42415` (serves bundle `index-CnpFcRGi.js`; verified the live `index.html` references that asset).
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -206,6 +207,10 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 - Release 2 browser checks — fresh rider details/documents/review, admin private preview, RC rejection/replacement/approval, rider online unlock, merchant draft/Aadhaar/photo/review, admin shop approval/open, and no 390 px overflow or sub-44 px KYC controls.
 - Public Release 2 E2E — **25 checks, `PUBLIC KYC OK`**: fresh rider upload/decrypt/reject/replace/approve/online plus merchant draft/Aadhaar/photo/reject/replace/approve/open/public photo; test rider/shop then suspended and hidden (`c9f15e0c-6152-42f4-a996-a1cfdbef0982`, `48085775-b962-4a40-85ba-1c8dddb8f0bd`).
 - Public KYC hardening — post-approval edits denied, and seeded demo riders/shops still work after migration `009` (`PUBLIC KYC HARDENING OK`). Independent review identified legacy-scope and post-approval race concerns; both were corrected and rerun before release.
+- Release 3 chat location — `node services/api/scripts/verify.mjs` **219 checks, `VERIFY OK`** (realtime LOCATION, concurrent replay single insert, forced rollback of business row + idempotency response); resolver **13/13**, native share lifecycle **9/9**, chat unit **6/6**, domain **14/14**; API/web typecheck+build pass.
+- Public Release 3 location E2E — **19 checks, all pass**: order → rider accept → LOCATION → replay/concurrent single insert → foreign rider 403 → blank coords 400 → direct/percent-encoded label → embedded `!3d!4d` pin beats viewport → place-only manual pin → unsafe host 400 → controlled short-link failure → cleanup cancel.
+- Release 3 browser checks — production 390×844: no horizontal overflow, 44 px share/close controls, real Google Maps handoff links; delayed order/account switch and stale location send reproductions pass; expired-token preview/send recovers via refresh 201. Final review's delayed warm-share account-crossing race was fixed with an invalidation epoch + regression test (22 focused tests pass) and redeployed as version `f84af395-8964-4a8a-b36a-158157c42415`.
+- Android final Release 3 build — clean `assembleDebug` `BUILD SUCCESSFUL`; `aapt` badging shows `com.nego.market` targetSdk 34 with coarse/fine location permissions; merged manifest contains `ACTION_SEND` + `text/plain`; `apksigner verify` passes v1 and v2; embedded bundle matches `dist` (`index-CnpFcRGi.js`); APK 5,971,804 bytes, SHA-256 `95CE609E8EA19D71DBF5D699078505BE14F60EA1549182BED9D8BC102B646ED6`.
 - Android final build — `BUILD SUCCESSFUL`; current public API embedded; coarse/fine permissions present in both merged debug manifests.
 - Manual end-to-end browser/API passes:
   - customer COD order through merchant pack and rider pickup/delivery to `COMPLETED`;
@@ -253,7 +258,7 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 2. **Docker Desktop and WSL now work, but Cloudflare Containers requires Workers Paid:** after the laptop restart, `docker version` reports both client and server, and the API image builds successfully. Deployment then fails at activation with `401 Unauthorized: You do not have access to Cloudflare Containers. Deploying containers requires the Workers Paid plan`. Upgrade the plan to finish `wrangler deploy --config wrangler.api.jsonc`, or use the current quick tunnel / an alternative backend host. Wrangler may need `WRANGLER_DOCKER_BIN=C:\Program Files\Docker\Docker\resources\bin\docker.exe`.
 3. **Razorpay credentials:** set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, then point the Razorpay webhook to `/api/v1/payments/razorpay/webhook`. Demo payments remain available only for local development/test.
 4. **Twilio sender and key permissions:** the supplied API key was rejected with HTTP 401 / code 8001 (`actor doesn't have any assertions`). Provide a Standard API key with Messaging permission and a Messaging Service SID with an SMS-capable sender. No live SMS claim is made until that succeeds.
-5. **Offline/native:** product images need internet; release signing and production app icons are follow-ups.
+5. **Offline/native:** product images need internet; release signing and production app icons are follow-ups. Actual native GPS and Google Maps **Share → nego** cold/warm delivery still require a connected handset: direct ADB showed no attached device for the Release 3 checks, so only the clean Android build, merged manifest and native lifecycle tests are claimed.
 6. **APK download-host check:** the stable latest URL redirects to the correct asset and GitHub reports matching digest/size/state, but `release-assets.githubusercontent.com` timed out from this environment. Verify actual handset download/install when that host is reachable.
 7. **Production hardening:** custom domain + HTTPS, provider credential rotation, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed. Real KYC uploads remain gated on admin OTP removal, strong stable JWT/encryption keys, HTTPS and backups.
 
@@ -262,5 +267,6 @@ cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android buil
 1. Configure valid Twilio Messaging and Razorpay credentials; run provider smoke tests without exposing secrets.
 2. Replace the quick tunnel with a stable named tunnel/domain or stable backend host and redeploy with its `VITE_API_BASE`.
 3. Add reorder, push/WhatsApp order alerts, ratings discovery, refunds/disputes and production monitoring/backups.
-4. Rebuild/re-sync the Android app and add release signing/icons.
-5. Keep running `npm test -w @nego/domain`, `npm run verify`, the release feature E2E and browser smoke checks after changes.
+4. **Future enhancement — Help & Support:** add a support entry point to customer, rider and merchant views so each role can submit queries and follow their own conversation history. Route every query into one shared admin inbox where admins can triage and reply, with role/participant authorization, unread/status handling and realtime updates. Keep support conversations separate from order customer/rider chat.
+5. Rebuild/re-sync the Android app and add release signing/icons.
+6. Keep running `npm test -w @nego/domain`, `npm run verify`, the release feature E2E and browser smoke checks after changes.

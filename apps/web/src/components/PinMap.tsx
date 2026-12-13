@@ -46,8 +46,8 @@ export function PinMap({ lat, lng, onChange, interactive = true }: PinMapProps) 
         draggable: interactive,
         keyboard: true,
         icon,
-        title: "Delivery location. Drag to adjust.",
-        alt: "Delivery location pin",
+        title: interactive ? "Delivery location. Drag to adjust." : "Location pin",
+        alt: interactive ? "Delivery location pin" : "Location pin",
       }).addTo(map);
       marker.on("dragend", () => {
         const point = marker.getLatLng();

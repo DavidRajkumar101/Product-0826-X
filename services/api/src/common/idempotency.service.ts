@@ -31,36 +31,37 @@ export class Idempotency {
     }
 
     const requestHash = stableStringify(body ?? null);
-    const existing = await this.db.one<{
-      request_hash: string;
-      response: T | null;
-      status_code: number | null;
-    }>(
-      "SELECT request_hash, response, status_code FROM idempotency_records WHERE key = $1 AND user_id = $2",
-      [key, userId],
-    );
-
-    if (existing) {
-      if (existing.request_hash !== requestHash) {
-        throw AppError.conflict(
-          "idempotency_key_reused",
-          "This Idempotency-Key was already used with a different request body",
-        );
+    return this.db.tx(async (client) => {
+      // The lock serializes retries across API processes. Db's transaction
+      // context makes every query in fn() use this same client, so the business
+      // mutation and replay response either both commit or both roll back.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${userId}:${key}`]);
+      const existingResult = await client.query<{
+        request_hash: string;
+        response: T;
+        status_code: number;
+      }>(
+        "SELECT request_hash, response, status_code FROM idempotency_records WHERE key = $1 AND user_id = $2",
+        [key, userId],
+      );
+      const existing = existingResult.rows[0];
+      if (existing) {
+        if (existing.request_hash !== requestHash) {
+          throw AppError.conflict(
+            "idempotency_key_reused",
+            "This Idempotency-Key was already used with a different request body",
+          );
+        }
+        return { status: existing.status_code, body: existing.response, replayed: true };
       }
-      return {
-        status: existing.status_code ?? 200,
-        body: existing.response as T,
-        replayed: true,
-      };
-    }
 
-    const result = await fn();
-    await this.db.query(
-      `INSERT INTO idempotency_records (key, user_id, endpoint, request_hash, response, status_code)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-       ON CONFLICT (key, user_id) DO NOTHING`,
-      [key, userId, endpoint, requestHash, JSON.stringify(result.body), result.status],
-    );
-    return { ...result, replayed: false };
+      const result = await fn();
+      await client.query(
+        `INSERT INTO idempotency_records (key, user_id, endpoint, request_hash, response, status_code)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+        [key, userId, endpoint, requestHash, JSON.stringify(result.body), result.status],
+      );
+      return { ...result, replayed: false };
+    });
   }
 }

@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api, loginWithOtp, refreshAuthSession } from "./api";
 import { createSessionGeneration, readSession, subscribeToSession, writeSession, type Session, type SessionUser } from "./session";
+import { discardSharedText } from "./share-target";
 
 export type { SessionUser } from "./session";
 
@@ -25,16 +26,28 @@ export const DEMO_ACCOUNTS = {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => readSession());
   const [ready, setReady] = useState(false);
+  const loginIdentity = useRef(session ? `${session.generation}:${session.user.id}` : null);
+
+  const applySession = useCallback((next: Session | null) => {
+    const identity = next ? `${next.generation}:${next.user.id}` : null;
+    if (loginIdentity.current !== identity) {
+      loginIdentity.current = identity;
+      // Invalidate before rendering the new identity. Refresh rotation keeps
+      // the same generation and therefore preserves drafts and shared text.
+      void discardSharedText().catch(() => undefined);
+    }
+    setSession(next);
+  }, []);
 
   const persist = useCallback((next: Session | null) => {
-    setSession(next);
     writeSession(next);
-  }, []);
+    applySession(next);
+  }, [applySession]);
 
   useEffect(() => {
     setReady(true);
-    return subscribeToSession(setSession);
-  }, []);
+    return subscribeToSession(applySession);
+  }, [applySession]);
 
   // Proactive refresh is an optimisation; api() also refreshes after a 401.
   // This matters when Android suspends timers while the app is backgrounded.

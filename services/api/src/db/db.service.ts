@@ -1,13 +1,21 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { AppConfig } from "../config/app-config";
 
 export type Sql = string;
 
+interface TransactionContext {
+  client: PoolClient;
+  afterCommit: Array<() => void>;
+}
+
 @Injectable()
 export class Db implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(Db.name);
   private readonly pool: Pool;
+  private readonly transactions = new AsyncLocalStorage<TransactionContext>();
+  private savepointSequence = 0;
 
   constructor(config: AppConfig) {
     this.pool = new Pool({
@@ -31,7 +39,10 @@ export class Db implements OnModuleInit, OnModuleDestroy {
     sql: Sql,
     params: unknown[] = [],
   ): Promise<T[]> {
-    const result = await this.pool.query<T>(sql, params as unknown[]);
+    const client = this.transactions.getStore()?.client;
+    const result = client
+      ? await client.query<T>(sql, params as unknown[])
+      : await this.pool.query<T>(sql, params as unknown[]);
     return result.rows;
   }
 
@@ -43,13 +54,45 @@ export class Db implements OnModuleInit, OnModuleDestroy {
     return rows[0] ?? null;
   }
 
-  /** Runs fn inside a transaction; rolls back on any throw. */
+  /** Run side effects only after the surrounding transaction commits. */
+  afterCommit(fn: () => void): void {
+    const transaction = this.transactions.getStore();
+    if (transaction) transaction.afterCommit.push(fn);
+    else fn();
+  }
+
+  /** Runs fn inside a transaction; nested transactions use savepoints. */
   async tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const parent = this.transactions.getStore();
+    if (parent) {
+      const savepoint = `nego_sp_${++this.savepointSequence}`;
+      const callbackCount = parent.afterCommit.length;
+      await parent.client.query(`SAVEPOINT ${savepoint}`);
+      try {
+        const result = await fn(parent.client);
+        await parent.client.query(`RELEASE SAVEPOINT ${savepoint}`);
+        return result;
+      } catch (error) {
+        await parent.client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`).catch(() => undefined);
+        await parent.client.query(`RELEASE SAVEPOINT ${savepoint}`).catch(() => undefined);
+        parent.afterCommit.length = callbackCount;
+        throw error;
+      }
+    }
+
     const client = await this.pool.connect();
+    const context: TransactionContext = { client, afterCommit: [] };
     try {
       await client.query("BEGIN");
-      const result = await fn(client);
+      const result = await this.transactions.run(context, () => fn(client));
       await client.query("COMMIT");
+      for (const callback of context.afterCommit) {
+        try {
+          callback();
+        } catch (error) {
+          this.logger.error(`after-commit side effect failed: ${(error as Error).message}`);
+        }
+      }
       return result;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);

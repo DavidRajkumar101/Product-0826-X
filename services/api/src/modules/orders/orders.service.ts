@@ -622,25 +622,27 @@ export class OrdersService {
     riderPayout: number;
   }) {
     const { order } = outcome;
-    if (order.status === "CONFIRMED") {
-      this.realtime.emitToCustomer(order.customer_id, "order.confirmed", {
-        orderId: order.id,
-        code: order.code,
-        status: order.status,
-        totalPaise: order.total_paise,
-      });
-      this.realtime.emitToShop(order.shop_id, "order.created", {
-        orderId: order.id,
-        code: order.code,
-        itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
-        totalPaise: order.total_paise,
-      });
-      this.realtime.emitToEligibleRiders("rider.job.offered", {
-        orderId: order.id,
-        payoutPaise: order.rider_payout_paise,
-        distanceM: 0,
-      });
-    }
+    this.db.afterCommit(() => {
+      if (order.status === "CONFIRMED") {
+        this.realtime.emitToCustomer(order.customer_id, "order.confirmed", {
+          orderId: order.id,
+          code: order.code,
+          status: order.status,
+          totalPaise: order.total_paise,
+        });
+        this.realtime.emitToShop(order.shop_id, "order.created", {
+          orderId: order.id,
+          code: order.code,
+          itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
+          totalPaise: order.total_paise,
+        });
+        this.realtime.emitToEligibleRiders("rider.job.offered", {
+          orderId: order.id,
+          payoutPaise: order.rider_payout_paise,
+          distanceM: 0,
+        });
+      }
+    });
 
     return {
       ...(await this.orderDetail(order.id, { id: order.customer_id, role: "CUSTOMER" })),

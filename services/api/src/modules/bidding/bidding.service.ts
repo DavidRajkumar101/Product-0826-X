@@ -226,15 +226,17 @@ export class BiddingService {
       return row;
     });
 
-    for (const shop of eligible) {
-      this.realtime.emitToShop(shop.id, "bid.request.created", {
-        requestId: created.id,
-        mode: created.mode,
-        itemCount: input.items.length,
-        expiresAt: created.expires_at,
-        distanceM: Math.round(shop.distance_m),
-      });
-    }
+    this.db.afterCommit(() => {
+      for (const shop of eligible) {
+        this.realtime.emitToShop(shop.id, "bid.request.created", {
+          requestId: created.id,
+          mode: created.mode,
+          itemCount: input.items.length,
+          expiresAt: created.expires_at,
+          distanceM: Math.round(shop.distance_m),
+        });
+      }
+    });
 
     return this.requestDetail(created.id, customerId);
   }

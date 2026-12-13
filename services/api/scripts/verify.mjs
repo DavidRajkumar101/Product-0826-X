@@ -8,6 +8,7 @@
  * release. Exits non-zero on the first failed expectation.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { Client } from "pg";
 import { io } from "socket.io-client";
 
@@ -695,6 +696,175 @@ async function main() {
     );
     const otherRiderDetail = await call("GET", `/delivery/jobs/${job.id}`, { token: otherRider.token });
     check("recipient details denied to unassigned rider", otherRiderDetail.status === 404, otherRiderDetail);
+
+    section("chat locations");
+    const riderChatSocket = io(`${HTTP}/rt`, {
+      auth: { token: rider.token },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    sockets.push(riderChatSocket);
+    await new Promise((resolve, reject) => {
+      riderChatSocket.once("connect", resolve);
+      riderChatSocket.once("connect_error", reject);
+      setTimeout(() => reject(new Error("rider chat socket did not connect")), 8000);
+    });
+    const locationEventPromise = waitForEvent(riderChatSocket, "order.message.created");
+    const locationMessage = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: customer.token,
+      headers: { "idempotency-key": "location-message-1" },
+      body: { lat: 13.04185, lng: 80.23415, label: "Side gate", source: "GOOGLE_MAPS", accuracyM: 8 },
+    });
+    check(
+      "customer sends structured location",
+      locationMessage.status === 201 && locationMessage.body.kind === "LOCATION" &&
+        locationMessage.body.location.lat === 13.04185 && locationMessage.body.location.label === "Side gate" &&
+        locationMessage.body.location.googleMapsUrl.includes("13.041850%2C80.234150"),
+      locationMessage,
+    );
+    const locationEvent = await locationEventPromise;
+    check(
+      "assigned rider receives structured realtime location",
+      locationEvent.orderId === orderId && locationEvent.message.id === locationMessage.body.id &&
+        locationEvent.message.kind === "LOCATION" && locationEvent.message.location.googleMapsUrl === locationMessage.body.location.googleMapsUrl,
+      locationEvent,
+    );
+    const locationReplay = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: customer.token,
+      headers: { "idempotency-key": "location-message-1" },
+      body: { lat: 13.04185, lng: 80.23415, label: "Side gate", source: "GOOGLE_MAPS", accuracyM: 8 },
+    });
+    check("location idempotency replays same message", locationReplay.body.id === locationMessage.body.id, locationReplay);
+    const concurrentLocationBody = { lat: 13.04186, lng: 80.23416, label: "Concurrent gate", source: "GPS", accuracyM: 6 };
+    const [concurrentA, concurrentB] = await Promise.all([
+      call("POST", `/orders/${orderId}/messages/location`, {
+        token: customer.token,
+        headers: { "idempotency-key": "location-concurrent" },
+        body: concurrentLocationBody,
+      }),
+      call("POST", `/orders/${orderId}/messages/location`, {
+        token: customer.token,
+        headers: { "idempotency-key": "location-concurrent" },
+        body: concurrentLocationBody,
+      }),
+    ]);
+    check(
+      "concurrent location retries return one message",
+      concurrentA.status === 201 && concurrentB.status === 201 && concurrentA.body.id === concurrentB.body.id,
+      { concurrentA, concurrentB },
+    );
+    const concurrentLocationCount = await databaseQuery(
+      "SELECT count(*)::int AS count FROM order_messages WHERE order_id = $1 AND body = 'Concurrent gate'",
+      [orderId],
+    );
+    check("concurrent location retry inserts exactly once", concurrentLocationCount.rows[0].count === 1, concurrentLocationCount.rows);
+    const invalidLocation = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: customer.token,
+      headers: { "idempotency-key": "location-invalid" },
+      body: { lat: 99, lng: 80.23415, source: "GPS" },
+    });
+    check("invalid location coordinates rejected", invalidLocation.status === 400, invalidLocation);
+    const blankLocation = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: customer.token,
+      headers: { "idempotency-key": "location-blank" },
+      body: { lat: "", lng: "", source: "GPS" },
+    });
+    check("blank location coordinates are not coerced to Null Island", blankLocation.status === 400, blankLocation);
+    const booleanLocation = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: customer.token,
+      headers: { "idempotency-key": "location-boolean" },
+      body: { lat: true, lng: false, source: "GPS" },
+    });
+    check("boolean location coordinates rejected", booleanLocation.status === 400, booleanLocation);
+    let incompleteLocationSqlCode = null;
+    try {
+      await databaseQuery(
+        "INSERT INTO order_messages (order_id, sender_id, sender_role, kind) VALUES ($1, $2, 'CUSTOMER', 'LOCATION')",
+        [orderId, customer.user.id],
+      );
+    } catch (error) {
+      incompleteLocationSqlCode = error.code;
+    }
+    check("database rejects incomplete LOCATION rows", incompleteLocationSqlCode === "23514", incompleteLocationSqlCode);
+
+    const require = createRequire(import.meta.url);
+    const { Db } = require("../dist/db/db.service.js");
+    const { Idempotency } = require("../dist/common/idempotency.service.js");
+    const atomicDb = new Db({ databaseUrl: DATABASE_URL });
+    await atomicDb.onModuleInit();
+    try {
+      const atomicIdempotency = new Idempotency(atomicDb);
+      const atomicBody = { orderId, label: "Atomic rollback" };
+      let forcedFailure = false;
+      try {
+        await atomicIdempotency.run("location-atomic-rollback", customer.user.id, "atomic location test", atomicBody, async () => {
+          await atomicDb.query(
+            "INSERT INTO order_messages (order_id, sender_id, sender_role, kind, body) VALUES ($1, $2, 'CUSTOMER', 'TEXT', 'Atomic rollback sentinel')",
+            [orderId, customer.user.id],
+          );
+          throw new Error("forced post-mutation failure");
+        });
+      } catch (error) {
+        forcedFailure = error.message === "forced post-mutation failure";
+      }
+      const rollbackCounts = await databaseQuery(
+        `SELECT
+          (SELECT count(*)::int FROM order_messages WHERE order_id = $1 AND body = 'Atomic rollback sentinel') AS messages,
+          (SELECT count(*)::int FROM idempotency_records WHERE key = 'location-atomic-rollback' AND user_id = $2) AS records`,
+        [orderId, customer.user.id],
+      );
+      check(
+        "post-mutation failure rolls back business row and idempotency response",
+        forcedFailure && rollbackCounts.rows[0].messages === 0 && rollbackCounts.rows[0].records === 0,
+        { forcedFailure, rows: rollbackCounts.rows },
+      );
+      let recoveryCalls = 0;
+      const recovered = await atomicIdempotency.run("location-atomic-rollback", customer.user.id, "atomic location test", atomicBody, async () => {
+        recoveryCalls += 1;
+        return { status: 201, body: { recovered: true } };
+      });
+      const recoveredReplay = await atomicIdempotency.run("location-atomic-rollback", customer.user.id, "atomic location test", atomicBody, async () => {
+        recoveryCalls += 1;
+        return { status: 201, body: { recovered: false } };
+      });
+      check(
+        "rolled-back key retries and replays without pending residue",
+        recoveryCalls === 1 && recovered.body.recovered === true && recoveredReplay.body.recovered === true && recoveredReplay.replayed === true,
+        { recoveryCalls, recovered, recoveredReplay },
+      );
+    } finally {
+      await atomicDb.onModuleDestroy();
+    }
+
+    const foreignLocation = await call("POST", `/orders/${orderId}/messages/location`, {
+      token: otherRider.token,
+      headers: { "idempotency-key": "location-foreign" },
+      body: { lat: 13.04185, lng: 80.23415, source: "GPS" },
+    });
+    check("unassigned rider cannot send location", foreignLocation.status === 403, foreignLocation);
+    const foreignLocationRead = await call("GET", `/orders/${orderId}/messages`, { token: otherRider.token });
+    check("unassigned rider cannot read locations", foreignLocationRead.status === 403, foreignLocationRead);
+    const participantMessages = await call("GET", `/orders/${orderId}/messages`, { token: customer.token });
+    check(
+      "participant reads location DTO without audio fields",
+      participantMessages.status === 200 && participantMessages.body.messages.some((message) => message.id === locationMessage.body.id && message.location && !message.audioUrl),
+      participantMessages.body,
+    );
+    const directMap = await call("POST", "/locations/resolve", {
+      token: customer.token,
+      body: { url: "https://www.google.com/maps/search/?api=1&query=13.0418,80.2341&title=Home" },
+    });
+    check("direct Google map resolves coordinates", directMap.status === 201 && directMap.body.lat === 13.0418 && directMap.body.requiresPin === false, directMap);
+    const placeOnlyMap = await call("POST", "/locations/resolve", {
+      token: customer.token,
+      body: { url: "https://www.google.com/maps/place/T.+Nagar,+Chennai" },
+    });
+    check("place-only map requests manual pin", placeOnlyMap.status === 201 && placeOnlyMap.body.requiresPin === true, placeOnlyMap);
+    const unsafeMap = await call("POST", "/locations/resolve", {
+      token: customer.token,
+      body: { url: "https://google.com.evil.test/?q=13,80" },
+    });
+    check("unsafe map host rejected", unsafeMap.status === 400, unsafeMap);
 
     const doubleAccept = await call("POST", `/delivery/jobs/${job.id}/accept`, { token: rider.token });
     check("second accept is refused", doubleAccept.status === 409, doubleAccept);

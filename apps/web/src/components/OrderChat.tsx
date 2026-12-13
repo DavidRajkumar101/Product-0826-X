@@ -4,22 +4,36 @@ import { api, idempotencyKey } from "../lib/api";
 import { apiBase } from "../lib/config";
 import { useAuth } from "../lib/auth";
 import { clockTime } from "../lib/format";
-import { useSocketEvent } from "../lib/socket";
+import { getSocket } from "../lib/socket";
+import { identityForToken } from "../lib/session";
+import { discardSharedText, onSharedText } from "../lib/share-target";
 import { useVoiceRecorder } from "../lib/useVoiceRecorder";
 import { Skeleton } from "./ui";
 import { VoicePlayer } from "./VoicePlayer";
+import { LocationComposer } from "./LocationComposer";
+import { LocationMessage } from "./LocationMessage";
+import type { LocationMessageData } from "../lib/locations";
 import "./chat.css";
 
-interface OrderMessage {
+export interface OrderMessage {
   id: string;
   orderId: string;
   senderId: string;
   senderRole: "CUSTOMER" | "RIDER";
-  kind: "TEXT" | "VOICE";
+  kind: "TEXT" | "VOICE" | "LOCATION";
   body: string | null;
+  location: LocationMessageData | null;
   audioUrl: string | null;
   audioDurationMs: number | null;
   createdAt: string;
+}
+
+function mergeMessages(...groups: OrderMessage[][]): OrderMessage[] {
+  const byId = new Map<string, OrderMessage>();
+  for (const group of groups) {
+    for (const message of group) byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export function OrderChat({ orderId, peerName = "your rider" }: { orderId: string; peerName?: string }) {
@@ -30,71 +44,184 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
   const [loaded, setLoaded] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [sharedLocation, setSharedLocation] = useState<{ id: number; text: string; scope: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recorder = useVoiceRecorder();
   const scrollRef = useRef<HTMLDivElement>(null);
   const canWrite = user?.role === "CUSTOMER" || user?.role === "RIDER";
+  const sessionGeneration = token ? identityForToken(token)?.generation ?? "legacy" : null;
+  // Refresh rotation keeps this identity stable; explicit login/account/order
+  // changes do not. Every async chat response is accepted against this value.
+  const chatIdentity = token && user ? `${sessionGeneration}:${user.id}:${orderId}` : null;
+  const shareScope = canWrite ? chatIdentity : null;
+  const identityRef = useRef(chatIdentity);
+  const currentOrderRef = useRef(orderId);
+  const mountedRef = useRef(false);
+  const loadSequence = useRef(0);
+  const shareSequence = useRef(0);
+  const previousToken = useRef(token);
+  const previousShareScope = useRef(shareScope);
+  const resetIdentity = useRef(chatIdentity);
+  identityRef.current = chatIdentity;
+  currentOrderRef.current = orderId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSequence.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    // Do not clear a queued share when StrictMode replays the initial effects.
+    if (resetIdentity.current === chatIdentity) return;
+    resetIdentity.current = chatIdentity;
+    loadSequence.current += 1;
+    setMessages([]);
+    setLoading(false);
+    setLoaded(false);
+    setSending(false);
+    setLocationOpen(false);
+    setSharedLocation(null);
+    setText("");
+    setError(null);
+    recorder.discard();
+  }, [chatIdentity, recorder.discard]);
+
+  useEffect(() => {
+    if (previousToken.current === token) return;
+    previousToken.current = token;
+    // A load on the old access token must neither install data nor clear the
+    // loading state of a replacement request after token rotation.
+    loadSequence.current += 1;
+    setLoading(false);
+  }, [token]);
 
   const appendMessage = useCallback((message: OrderMessage) => {
-    setMessages((current) => current.some((entry) => entry.id === message.id)
-      ? current
-      : [...current, message].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    if (message.orderId !== currentOrderRef.current) return;
+    setMessages((current) => mergeMessages(current, [message]));
   }, []);
 
   const load = useCallback(() => {
-    if (!token) return;
+    const requestIdentity = chatIdentity;
+    if (!token || !requestIdentity) return;
+    const requestId = ++loadSequence.current;
+    const requestToken = token;
+    const isCurrent = () => mountedRef.current
+      && identityRef.current === requestIdentity
+      && loadSequence.current === requestId;
     setLoading(true);
-    api<{ messages: OrderMessage[] }>(`/orders/${orderId}/messages?limit=50`, { token })
+    api<{ messages: OrderMessage[] }>(`/orders/${orderId}/messages?limit=50`, { token: requestToken })
       .then((response) => {
-        setMessages(response.messages);
+        if (!isCurrent()) return;
+        // Keep realtime/send messages that arrived while this load was running.
+        setMessages((current) => mergeMessages(response.messages, current));
         setLoaded(true);
         setError(null);
       })
-      .catch((cause: Error) => setError(cause.message))
-      .finally(() => setLoading(false));
-  }, [orderId, token]);
+      .catch((cause: Error) => {
+        if (isCurrent()) setError(cause.message);
+      })
+      .finally(() => {
+        if (isCurrent()) setLoading(false);
+      });
+  }, [orderId, token, chatIdentity]);
 
   useEffect(() => {
-    if (open && !loaded && !loading) load();
-  }, [open, loaded, loading, load]);
+    if (open) load();
+  }, [open, load]);
 
-  useSocketEvent(token, "order.message.created", (payload: { orderId: string; message: OrderMessage }) => {
-    if (payload.orderId === orderId) {
-      appendMessage(payload.message);
-      setLoaded(true);
-    }
-  });
+  useEffect(() => {
+    const requestIdentity = chatIdentity;
+    if (!token || !requestIdentity) return;
+    const client = getSocket(token);
+    const listener = (payload: { orderId: string; message: OrderMessage }) => {
+      if (!mountedRef.current || identityRef.current !== requestIdentity) return;
+      if (payload.orderId === orderId && payload.message?.orderId === orderId) {
+        appendMessage(payload.message);
+        setLoaded(true);
+      }
+    };
+    client.on("order.message.created", listener);
+    return () => {
+      client.off("order.message.created", listener);
+    };
+  }, [token, chatIdentity, orderId, appendMessage]);
+
+  useEffect(() => {
+    if (previousShareScope.current === shareScope) return;
+    previousShareScope.current = shareScope;
+    // A delayed native callback from the previous order must be invalid even
+    // when it arrives after this order has mounted. Auth handles login changes.
+    void discardSharedText().catch(() => undefined);
+  }, [shareScope]);
+
+  useEffect(() => {
+    if (!shareScope) return;
+    let active = true;
+    const subscription = onSharedText((sharedText) => {
+      if (!active || identityRef.current !== shareScope) return;
+      // Tag immediately with the receiving identity. The composer is mounted
+      // by these state updates and must explicitly resolve/preview, never send.
+      setSharedLocation({ id: ++shareSequence.current, text: sharedText, scope: shareScope });
+      setOpen(true);
+      setLocationOpen(true);
+      setError(null);
+    }, shareScope);
+    void subscription.ready.catch((cause: Error) => {
+      if (active && identityRef.current === shareScope) setError(cause.message);
+    });
+    return () => {
+      active = false;
+      void subscription.remove();
+    };
+  }, [shareScope]);
+
+  const handleSharedTextHandled = useCallback((id: number) => {
+    setSharedLocation((current) => current?.id === id ? null : current);
+  }, []);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length, open, recorder.status]);
+  }, [messages.length, open, recorder.status, locationOpen]);
 
   const previewUrl = useMemo(() => recorder.blob ? URL.createObjectURL(recorder.blob) : null, [recorder.blob]);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   async function sendText() {
     const body = text.trim();
-    if (!token || !body || sending) return;
+    const requestIdentity = chatIdentity;
+    if (!token || !requestIdentity || !body || sending) return;
+    const requestToken = token;
+    const requestOrder = orderId;
+    const isCurrent = () => mountedRef.current && identityRef.current === requestIdentity;
     setSending(true);
     setError(null);
     try {
-      const message = await api<OrderMessage>(`/orders/${orderId}/messages`, {
+      const message = await api<OrderMessage>(`/orders/${requestOrder}/messages`, {
         method: "POST",
-        token,
+        token: requestToken,
         idempotencyKey: idempotencyKey("chat-text"),
         body: { body },
       });
+      if (!isCurrent()) return;
       appendMessage(message);
-      setText("");
+      setText((current) => current.trim() === body ? "" : current);
     } catch (cause) {
-      setError((cause as Error).message);
+      if (isCurrent()) setError((cause as Error).message);
     } finally {
-      setSending(false);
+      if (isCurrent()) setSending(false);
     }
   }
 
   async function sendVoice() {
-    if (!token || !recorder.blob || sending) return;
+    const requestIdentity = chatIdentity;
+    if (!token || !requestIdentity || !recorder.blob || sending) return;
+    const requestToken = token;
+    const requestOrder = orderId;
+    const isCurrent = () => mountedRef.current && identityRef.current === requestIdentity;
     setSending(true);
     setError(null);
     try {
@@ -102,21 +229,24 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
       const extension = recorder.blob.type.includes("ogg") ? "ogg" : recorder.blob.type.includes("mp4") ? "m4a" : recorder.blob.type.includes("mpeg") ? "mp3" : "webm";
       form.append("audio", recorder.blob, `voice-note.${extension}`);
       form.append("durationMs", String(Math.max(1, recorder.seconds * 1000)));
-      const response = await fetch(`${apiBase()}/orders/${orderId}/messages/voice`, {
+      const response = await fetch(`${apiBase()}/orders/${requestOrder}/messages/voice`, {
         method: "POST",
-        headers: { authorization: `Bearer ${token}`, "idempotency-key": idempotencyKey("chat-voice") },
+        headers: { authorization: `Bearer ${requestToken}`, "idempotency-key": idempotencyKey("chat-voice") },
         body: form,
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error?.message ?? `Voice upload failed (${response.status})`);
+      if (!isCurrent()) return;
       appendMessage(payload as OrderMessage);
       recorder.discard();
     } catch (cause) {
-      setError((cause as Error).message);
+      if (isCurrent()) setError((cause as Error).message);
     } finally {
-      setSending(false);
+      if (isCurrent()) setSending(false);
     }
   }
+
+  const composerSharedText = sharedLocation?.scope === shareScope ? sharedLocation : null;
 
   return (
     <section className={`order-chat ${open ? "open" : ""}`}>
@@ -142,7 +272,7 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
                   <motion.div className={`message-row ${own ? "own" : "peer"}`} key={message.id} initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
                     <div className="message-bubble">
                       <span className="message-sender">{own ? "You" : message.senderRole === "RIDER" ? "Rider" : "Customer"}</span>
-                      {message.kind === "TEXT" ? <p>{message.body}</p> : message.audioUrl ? <VoicePlayer audioUrl={message.audioUrl} durationSeconds={Math.round((message.audioDurationMs ?? 0) / 1000)} /> : null}
+                      {message.kind === "TEXT" ? <p>{message.body}</p> : message.kind === "LOCATION" && message.location ? <LocationMessage location={message.location} /> : message.audioUrl ? <VoicePlayer audioUrl={message.audioUrl} durationSeconds={Math.round((message.audioDurationMs ?? 0) / 1000)} /> : null}
                       <time>{clockTime(message.createdAt)}{own ? " · sent" : ""}</time>
                     </div>
                   </motion.div>
@@ -172,8 +302,28 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
               </div>
             ) : null}
 
-            {canWrite && recorder.status !== "recording" && recorder.status !== "requesting" && recorder.status !== "preview" ? (
+            {locationOpen && token && user && canWrite && chatIdentity ? (
+              <LocationComposer
+                key={chatIdentity}
+                orderId={orderId}
+                token={token}
+                actorId={user.id}
+                sessionGeneration={sessionGeneration!}
+                sharedText={composerSharedText}
+                onSharedTextHandled={handleSharedTextHandled}
+                onClose={() => { setLocationOpen(false); setSharedLocation(null); }}
+                onSent={(message) => {
+                  if (identityRef.current !== chatIdentity || message.orderId !== orderId) return;
+                  appendMessage(message);
+                  setLocationOpen(false);
+                  setSharedLocation(null);
+                }}
+              />
+            ) : null}
+
+            {canWrite && !locationOpen && recorder.status !== "recording" && recorder.status !== "requesting" && recorder.status !== "preview" ? (
               <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void sendText(); }}>
+                <button type="button" className="location-share-button" onClick={() => setLocationOpen(true)} aria-label="Share a location" title="Share a location">📍</button>
                 <button type="button" className="voice-record-button" onClick={() => void recorder.start()} aria-label="Record a voice note" title="Record a voice note">🎙️</button>
                 <input value={text} maxLength={1000} onChange={(event) => setText(event.target.value)} placeholder={`Message ${peerName}…`} aria-label={`Message ${peerName}`} />
                 <button className="chat-send" disabled={!text.trim() || sending} aria-label="Send message">{sending ? <span className="loading-spinner light" /> : "↑"}</button>

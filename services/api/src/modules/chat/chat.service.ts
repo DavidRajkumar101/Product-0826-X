@@ -29,8 +29,13 @@ interface MessageRow {
   order_id: string;
   sender_id: string;
   sender_role: "CUSTOMER" | "RIDER";
-  kind: "TEXT" | "VOICE";
+  kind: "TEXT" | "VOICE" | "LOCATION";
   body: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_accuracy_m: number | null;
+  location_source: "GPS" | "GOOGLE_MAPS" | "MANUAL" | null;
+  location_map_url: string | null;
   audio_mime: VoiceMime | null;
   audio_duration_ms: number | null;
   read_by_customer_at: Date | null;
@@ -43,8 +48,16 @@ export interface OrderMessageDto {
   orderId: string;
   senderId: string;
   senderRole: "CUSTOMER" | "RIDER";
-  kind: "TEXT" | "VOICE";
+  kind: "TEXT" | "VOICE" | "LOCATION";
   body: string | null;
+  location: {
+    lat: number;
+    lng: number;
+    label: string | null;
+    accuracyM: number | null;
+    source: "GPS" | "GOOGLE_MAPS" | "MANUAL";
+    googleMapsUrl: string;
+  } | null;
   audioUrl: string | null;
   audioMime: VoiceMime | null;
   audioDurationMs: number | null;
@@ -55,6 +68,7 @@ export interface OrderMessageDto {
 
 const MESSAGE_COLUMNS = `
   id, order_id, sender_id, sender_role, kind, body,
+  location_lat, location_lng, location_accuracy_m, location_source, location_map_url,
   audio_mime, audio_duration_ms, read_by_customer_at, read_by_rider_at, created_at
 `;
 
@@ -166,6 +180,39 @@ export class ChatService {
     return this.publish(row, access);
   }
 
+  async sendLocation(
+    orderId: string,
+    actor: AuthUser,
+    input: { lat: number; lng: number; label?: string; source: "GPS" | "GOOGLE_MAPS" | "MANUAL"; accuracyM?: number },
+  ): Promise<OrderMessageDto> {
+    const access = await this.assertOrderAccess(orderId, actor, "send");
+    if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng) || Math.abs(input.lat) > 90 || Math.abs(input.lng) > 180) {
+      throw AppError.badRequest("invalid_location_coordinates", "Choose a valid map pin");
+    }
+    if (input.accuracyM !== undefined && (!Number.isFinite(input.accuracyM) || input.accuracyM < 0 || input.accuracyM > 10000)) {
+      throw AppError.badRequest("invalid_location_accuracy", "GPS accuracy must be between 0 and 10000 metres");
+    }
+    if (!["GPS", "GOOGLE_MAPS", "MANUAL"].includes(input.source)) {
+      throw AppError.badRequest("invalid_location_source", "Location source must be GPS, GOOGLE_MAPS or MANUAL");
+    }
+    const label = input.label?.trim().slice(0, 200) || null;
+    const query = `${input.lat.toFixed(6)},${input.lng.toFixed(6)}`;
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    const row = await this.db.one<MessageRow>(
+      `INSERT INTO order_messages
+        (order_id, sender_id, sender_role, kind, body, location_lat, location_lng,
+         location_accuracy_m, location_source, location_map_url)
+       VALUES ($1,$2,$3,'LOCATION',$4,$5,$6,$7,$8,$9)
+       RETURNING ${MESSAGE_COLUMNS}`,
+      [
+        orderId, actor.id, access.senderRole, label, input.lat, input.lng,
+        input.accuracyM ?? null, input.source, mapUrl,
+      ],
+    );
+    if (!row) throw AppError.internal("message_create_failed", "Location could not be created");
+    return this.publish(row, access);
+  }
+
   async sendVoice(
     orderId: string,
     actor: AuthUser,
@@ -228,10 +275,12 @@ export class ChatService {
   private publish(row: MessageRow, access: OrderAccess): OrderMessageDto {
     const message = this.presentMessage(row);
     const payload = { orderId: access.orderId, message };
-    this.realtime.emitToCustomer(access.customerId, "order.message.created", payload);
-    if (access.riderId) {
-      this.realtime.emitToRider(access.riderId, "order.message.created", payload);
-    }
+    this.db.afterCommit(() => {
+      this.realtime.emitToCustomer(access.customerId, "order.message.created", payload);
+      if (access.riderId) {
+        this.realtime.emitToRider(access.riderId, "order.message.created", payload);
+      }
+    });
     return message;
   }
 
@@ -244,6 +293,17 @@ export class ChatService {
       senderRole: row.sender_role,
       kind: row.kind,
       body: row.body,
+      location: row.kind === "LOCATION" && row.location_lat !== null && row.location_lng !== null &&
+        row.location_source && row.location_map_url
+        ? {
+            lat: row.location_lat,
+            lng: row.location_lng,
+            label: row.body,
+            accuracyM: row.location_accuracy_m,
+            source: row.location_source,
+            googleMapsUrl: row.location_map_url,
+          }
+        : null,
       audioUrl: isVoice
         ? `/api/v1/orders/${row.order_id}/messages/${row.id}/audio`
         : null,

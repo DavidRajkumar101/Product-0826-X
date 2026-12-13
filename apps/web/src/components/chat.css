@@ -59,3 +59,38 @@
   .voice-preview { flex-wrap: wrap; }
   .voice-preview > div { min-width: 150px; }
 }
+
+.location-share-button { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); font-size: 17px; }
+.location-share-button:hover { border-color: var(--brand); background: var(--brand-soft); }
+.location-composer { display: grid; gap: 12px; margin: 12px; padding: 14px; border: 1px solid var(--brand-border); border-radius: 14px; background: var(--bg-tint); }
+.location-composer-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.location-composer-heading strong { font-size: 13px; }
+.location-composer-heading p { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.location-composer-heading .icon-btn { width: 44px; height: 44px; }
+.location-source-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.location-source-actions .btn, .location-preview-actions .btn { min-height: 44px; }
+.location-link-form { display: grid; gap: 6px; }
+.location-link-form > label { color: var(--ink-2); font-size: 11px; font-weight: 600; }
+.location-link-form .row { align-items: stretch; }
+.location-link-form input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.location-preview { display: grid; gap: 11px; }
+.location-preview .pin-map { height: 220px; }
+.location-coordinate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.location-coordinate-grid .field { min-width: 0; }
+.location-coordinate-grid input { width: 100%; min-width: 0; min-height: 44px; }
+.location-preview-meta { display: flex; flex-wrap: wrap; gap: 7px 12px; color: var(--muted); font-size: 10px; }
+.location-preview-actions { justify-content: flex-end; }
+.location-message { display: grid; width: min(280px, 100%); gap: 8px; }
+.location-message .pin-map-shell { border-color: rgba(255,255,255,0.16); }
+.location-message .pin-map { height: 155px; }
+.location-message-copy { display: grid; gap: 4px; }
+.location-message-copy strong { font-size: 12px; overflow-wrap: anywhere; }
+.location-message-copy small { color: var(--muted); font-size: 9px; }
+.location-message-copy .btn { justify-content: center; min-height: 44px; margin-top: 4px; }
+.message-row.own .location-message-copy small { color: rgba(255,255,255,0.7); }
+@media (max-width: 640px) {
+  .location-source-actions { flex-direction: column; }
+  .location-source-actions .btn { width: 100%; }
+  .location-link-form .row { flex-direction: column; }
+  .location-preview .pin-map { height: 190px; }
+}

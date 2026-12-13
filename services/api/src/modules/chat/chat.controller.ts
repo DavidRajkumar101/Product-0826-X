@@ -16,7 +16,7 @@ import type { Response } from "express";
 import { CurrentUser, Roles, type AuthUser } from "../../common/auth";
 import { Idempotency } from "../../common/idempotency.service";
 import { normalizeVoiceMime, type UploadedVoiceFile } from "./audio";
-import { ListOrderMessagesDto, SendTextMessageDto, SendVoiceMessageDto } from "./chat.dto";
+import { ListOrderMessagesDto, SendLocationMessageDto, SendTextMessageDto, SendVoiceMessageDto } from "./chat.dto";
 import { ChatService } from "./chat.service";
 import { VoiceUploadInterceptor } from "./voice-upload.interceptor";
 
@@ -53,6 +53,27 @@ export class ChatController {
       async () => ({
         status: 201,
         body: await this.chat.sendText(orderId, user, body.body),
+      }),
+    );
+    return result.body;
+  }
+
+  @Post("location")
+  @Roles("CUSTOMER", "RIDER")
+  async sendLocation(
+    @CurrentUser() user: AuthUser,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Body() body: SendLocationMessageDto,
+    @Headers("idempotency-key") key?: string,
+  ) {
+    const result = await this.idempotency.run(
+      key,
+      user.id,
+      `POST /orders/${orderId}/messages/location`,
+      { orderId, body },
+      async () => ({
+        status: 201,
+        body: await this.chat.sendLocation(orderId, user, body),
       }),
     );
     return result.body;

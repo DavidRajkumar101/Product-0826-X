@@ -19,10 +19,11 @@ interface LocationState {
   setLabel: (label: string) => void;
 }
 
-interface DevicePosition {
+export interface DevicePosition {
   coords: {
     latitude: number;
     longitude: number;
+    accuracy?: number;
   };
 }
 
@@ -48,7 +49,7 @@ function read(): Coords {
   return DEFAULT_LOCATION;
 }
 
-function errorMessage(error: unknown): string {
+export function locationErrorMessage(error: unknown): string {
   const code = typeof error === "object" && error && "code" in error
     ? Number((error as { code?: unknown }).code)
     : 0;
@@ -88,7 +89,7 @@ async function nativePosition(): Promise<DevicePosition> {
   }
 }
 
-async function devicePosition(): Promise<DevicePosition> {
+export async function devicePosition(): Promise<DevicePosition> {
   if (!Capacitor.isNativePlatform()) return browserPosition();
 
   let permissions = await Geolocation.checkPermissions();
@@ -175,7 +176,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           // GPS succeeded: keep exact coordinates when only address lookup fails.
         }
       } catch (error) {
-        if (requestId === locationRequest.current) setLocationError(errorMessage(error));
+        if (requestId === locationRequest.current) setLocationError(locationErrorMessage(error));
       } finally {
         if (requestId === locationRequest.current) setLocating(false);
       }
