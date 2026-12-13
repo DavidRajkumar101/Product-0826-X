@@ -231,15 +231,14 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 Recent commits, newest first:
 
 ```text
-fe96c30 feat: re-theme storefront to Zepto dark/magenta
-be666e6 add restart-api helper for the nego-api boot task
-6dd03aa add Windows auto-start services (postgres service + api boot task)
-8057b3d iis: grant IUSR+IIS_IUSRS read access and fix appcmd syntax
-f5bd643 fix realtime socket namespace and add IIS hosting
-cb15e04 nego: hyperlocal marketplace — modular monolith, web app, Android build
+2fb176e feat: add precise chat location sharing with Android share target   (Release 3, pushed)
+c506a96 docs: record verified onboarding release
+5aa7421 feat: add encrypted rider and shop onboarding                       (Release 2, pushed)
+9ff5d93 docs: record customer foundation release
+...
 ```
 
-`wrangler.jsonc` and this handoff file are the deployment/handoff additions to commit next.
+Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/master`; APK published as release `v0.4.0-precise-locations`.
 
 ## 11. Demo accounts (OTP `123456`)
 
