@@ -49,6 +49,11 @@ class CheckoutDto {
   @IsOptional() @IsUUID() addressId?: string;
   @IsOptional() @ValidateNested() @Type(() => CheckoutRecipientDto) recipient?: CheckoutRecipientDto;
   @IsOptional() @IsIn(["COD", "UPI", "CARD"]) paymentMethod?: "COD" | "UPI" | "CARD";
+  @IsOptional() @IsString() @Length(3, 20) couponCode?: string;
+  @IsOptional() @IsInt() @Min(0) tipPaise?: number;
+  @IsOptional() @IsInt() @Min(0) walletPaise?: number;
+  @IsOptional() @IsString() scheduledFor?: string;
+  @IsOptional() @IsUUID() slotId?: string;
 }
 
 class CancelOrderDto {
@@ -134,6 +139,12 @@ export class OrdersController {
     @Body() body: CancelOrderDto,
   ) {
     return this.orders.cancelOrder(id, user, body.reason);
+  }
+
+  /** One-tap reorder: clones the items + address of a past order into a new checkout. */
+  @Post(":id/reorder")
+  async reorder(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.orders.reorder(user.id, id);
   }
 }
 

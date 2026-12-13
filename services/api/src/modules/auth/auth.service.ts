@@ -13,6 +13,8 @@ interface UserRow {
   email: string | null;
   role: Role;
   status: string;
+  referral_code: string | null;
+  referred_by: string | null;
   created_at: Date;
 }
 
@@ -89,7 +91,7 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(requestId: string, code: string) {
+  async verifyOtp(requestId: string, code: string, referralCode?: string) {
     const otp = await this.db.one<{
       id: string;
       phone: string;
@@ -116,13 +118,53 @@ export class AuthService {
     await this.db.query("UPDATE otp_requests SET consumed_at = now() WHERE id = $1", [otp.id]);
 
     const user = await this.db.one<UserRow>(
-      `INSERT INTO users (phone, role) VALUES ($1, $2)
+      `INSERT INTO users (phone, role, referral_code) VALUES ($1, $2, $3)
        ON CONFLICT (phone) DO UPDATE SET updated_at = now()
-       RETURNING id, phone, email, role, status, created_at`,
-      [otp.phone, otp.role],
+       RETURNING id, phone, email, role, status, referral_code, referred_by, created_at`,
+      [otp.phone, otp.role, randomToken(8).toUpperCase()],
     );
     if (user!.status !== "ACTIVE") {
       throw AppError.forbidden("account_blocked", "This account is not active");
+    }
+
+    // Referral bonus: applied once, only for brand-new accounts.
+    if (referralCode && !user!.referred_by) {
+      const isNew = await this.db.one<{ fresh: boolean }>(
+        "SELECT created_at > now() - interval '2 minutes' AS fresh FROM users WHERE id = $1",
+        [user!.id],
+      );
+      if (isNew?.fresh) {
+        const code = referralCode.trim().toUpperCase();
+        const referrer = await this.db.one<{ id: string }>(
+          "SELECT id FROM users WHERE referral_code = $1 AND id <> $2",
+          [code, user!.id],
+        );
+        if (referrer) {
+          await this.db.tx(async (client) => {
+            const claimed = await client.query(
+              "UPDATE users SET referred_by = $2 WHERE id = $1 AND referred_by IS NULL RETURNING id",
+              [user!.id, referrer.id],
+            );
+            if ((claimed.rowCount ?? 0) === 0) return;
+            const bonus = this.config.referralBonusPaise;
+            for (const [target, reason] of [
+              [user!.id, "REFERRAL_SIGNUP_BONUS"],
+              [referrer.id, "REFERRAL_REFERRER_BONUS"],
+            ] as const) {
+              await client.query(
+                `INSERT INTO wallets (user_id, balance_paise) VALUES ($1, $2)
+                 ON CONFLICT (user_id) DO UPDATE SET balance_paise = wallets.balance_paise + $2, updated_at = now()`,
+                [target, bonus],
+              );
+              await client.query(
+                `INSERT INTO wallet_transactions (user_id, type, amount_paise, reason)
+                 VALUES ($1, 'CREDIT', $2, $3)`,
+                [target, bonus, reason],
+              );
+            }
+          });
+        }
+      }
     }
 
     if (otp.role === "CUSTOMER") {
@@ -189,7 +231,7 @@ export class AuthService {
 
   async me(userId: string) {
     const user = await this.db.one<UserRow>(
-      "SELECT id, phone, email, role, status, created_at FROM users WHERE id = $1",
+      "SELECT id, phone, email, role, status, referral_code, referred_by, created_at FROM users WHERE id = $1",
       [userId],
     );
     if (!user) throw AppError.notFound("user_not_found", "User not found");
@@ -223,6 +265,7 @@ export class AuthService {
       email: user.email,
       role: user.role,
       status: user.status,
+      referralCode: user.referral_code,
     };
   }
 }

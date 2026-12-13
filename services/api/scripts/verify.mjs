@@ -944,7 +944,7 @@ async function main() {
     // ------------------------------------------------ fixed price + cancel
     section("fixed price and cancellation");
     const listings = await call("GET", `/shops/${balajiShop.id}/products`);
-    const listing = listings.body.find((entry) => entry.stock_qty >= 5);
+    let listing = listings.body.find((entry) => entry.stock_qty >= 5);
     check("shop has a listable product", Boolean(listing), listings.body.length);
 
     const quote = await call("POST", `/shops/${balajiShop.id}/quote`, {
@@ -1615,6 +1615,187 @@ async function main() {
     check("owner can close their own ticket", ownerClose.status === 200 && ownerClose.body.status === "CLOSED", ownerClose);
     const adminInboxForbidden = await call("GET", "/support/inbox", { token: customer.token });
     check("inbox is admin-only", adminInboxForbidden.status === 403, adminInboxForbidden.status);
+
+    section("wave 3 — wallet, coupons, referral, reorder, favorites, slots, scheduled, tip, analytics, insights");
+
+    // Earlier sections consumed stock and churned the address book; refresh both.
+    await databaseQuery("UPDATE shop_products SET stock_qty = 500");
+    const meNow = await call("GET", "/auth/me", { token: customer.token });
+    const wave3AddressId = meNow.body.addresses[0].id;
+
+    const anonWallet = await call("GET", "/wallet");
+    check("wallet requires auth", anonWallet.status === 401, anonWallet.status);
+    const walletBefore = await call("GET", "/wallet", { token: customer.token });
+    check("wallet starts readable with integer paise", walletBefore.status === 200 && Number.isInteger(walletBefore.body.balancePaise), walletBefore.body);
+    const badTopup = await call("POST", "/wallet/topup", { token: customer.token, body: { amountPaise: 50 } });
+    check("tiny top-up rejected", badTopup.status === 400, badTopup);
+    const topup = await call("POST", "/wallet/topup", { token: customer.token, body: { amountPaise: 100_000 } });
+    check("dev top-up credits the wallet", topup.status === 201 && topup.body.balancePaise === 100_000, topup.body.balancePaise);
+
+    const couponsForbidden = await call("GET", "/admin/coupons", { token: customer.token });
+    check("coupon admin is admin-only", couponsForbidden.status === 403, couponsForbidden.status);
+    const coupon = await call("POST", "/admin/coupons", {
+      token: admin.token,
+      body: { code: "TEST20", kind: "PERCENT", value: 2000, minOrderPaise: 0, maxDiscountPaise: 10_000 },
+    });
+    check("admin creates a coupon", coupon.status === 201 && coupon.body.code === "TEST20", coupon);
+    const dupCoupon = await call("POST", "/admin/coupons", {
+      token: admin.token,
+      body: { code: "TEST20", kind: "FLAT", value: 100 },
+    });
+    check("duplicate coupon code refused", dupCoupon.status === 409, dupCoupon.status);
+    const seededCoupons = await call("GET", "/admin/coupons", { token: admin.token });
+    check("launch coupons seeded by migration", seededCoupons.body.some((entry) => entry.code === "WELCOME10"), seededCoupons.body.map((entry) => entry.code));
+
+    const badCouponCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-bad-coupon" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, couponCode: "NOPE" },
+    });
+    check("unknown coupon rejected at checkout", badCouponCheckout.status === 404, { status: badCouponCheckout.status, body: badCouponCheckout.body });
+    const couponCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-coupon" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 2 }], addressId: wave3AddressId, paymentMethod: "COD", couponCode: "test20" },
+    });
+    check("checkout applies a coupon (case-insensitive)", couponCheckout.status === 201, { status: couponCheckout.status, body: couponCheckout.body });
+    const expectedDiscount = Math.min(Math.floor((couponCheckout.body.totals?.itemsTotalPaise ?? 0) * 2000 / 10_000), 10_000);
+    check("coupon discount math matches domain rule", couponCheckout.body.totals?.discountPaise === expectedDiscount, couponCheckout.body.totals);
+    check("coupon code recorded on the order", couponCheckout.body.couponCode === "TEST20", couponCheckout.body.couponCode);
+
+    const walletCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-wallet" },
+      body: {
+        shopId: balajiShop.id,
+        items: [{ shopProductId: listing.id, quantity: 1 }],
+        addressId: wave3AddressId,
+        paymentMethod: "COD",
+        walletPaise: 100_000,
+        tipPaise: 500,
+      },
+    });
+    check("wallet-covered checkout is paid instantly", walletCheckout.status === 201 && walletCheckout.body.paymentStatus === "PAID", { status: walletCheckout.status, body: walletCheckout.body });
+    const walletAfter = await call("GET", "/wallet", { token: customer.token });
+    const walletOrderRow = (await databaseQuery(
+      "SELECT o.total_paise, o.tip_paise, p.provider, p.amount_paise FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.id = $1",
+      [walletCheckout.body.id ?? "00000000-0000-4000-8000-000000000000"],
+    )).rows[0] ?? { total_paise: 0, tip_paise: 0, provider: null, amount_paise: null };
+    check(
+      "wallet debited exactly the payable amount (order + tip) and provider sees zero",
+      walletAfter.body.balancePaise === 100_000 - walletOrderRow.total_paise - walletOrderRow.tip_paise && walletOrderRow.provider === "wallet" && walletOrderRow.amount_paise === 0,
+      { balance: walletAfter.body.balancePaise, row: walletOrderRow },
+    );
+    check("tip recorded on the order", walletOrderRow.tip_paise === 500, walletOrderRow.tip_paise);
+    const walletTx = (await databaseQuery("SELECT type, amount_paise, reason FROM wallet_transactions WHERE order_id = $1", [walletCheckout.body.id ?? "00000000-0000-4000-8000-000000000000"])).rows;
+    check("wallet debit is journaled", walletTx.length === 1 && walletTx[0].type === "DEBIT" && walletTx[0].reason === "ORDER_PAYMENT", walletTx);
+    const hugeTip = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-huge-tip" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, paymentMethod: "COD", tipPaise: 999_999_999 },
+    });
+    const hugeTipRow = (await databaseQuery("SELECT tip_paise FROM orders WHERE id = $1", [hugeTip.body.id ?? "00000000-0000-4000-8000-000000000000"])).rows[0] ?? { tip_paise: -1 };
+    check("tip is clamped to the configured maximum", hugeTip.status === 201 && hugeTipRow.tip_paise === 100_000, { status: hugeTip.status, tip: hugeTipRow.tip_paise });
+
+    const tooSoon = new Date(Date.now() + 10 * 60_000).toISOString();
+    const soonCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-too-soon" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, scheduledFor: tooSoon },
+    });
+    check("scheduling inside 30 minutes refused", soonCheckout.status === 400 && soonCheckout.body.error?.code === "scheduled_window", soonCheckout);
+    const later = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    const scheduledCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-scheduled" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, paymentMethod: "COD", scheduledFor: later },
+    });
+    check("scheduled order is confirmed for later", scheduledCheckout.status === 201 && scheduledCheckout.body.scheduledFor === later, { status: scheduledCheckout.status, scheduledFor: scheduledCheckout.body.scheduledFor });
+    const scheduledJobs = (await databaseQuery("SELECT count(*)::text AS c FROM delivery_jobs WHERE order_id = $1", [scheduledCheckout.body.id ?? "00000000-0000-4000-8000-000000000000"])).rows[0].c;
+    check("scheduled order waits for the sweeper (no job yet)", Number(scheduledJobs) === 0, scheduledJobs);
+
+    const reordered = await call("POST", `/orders/${orderId}/reorder`, { token: customer.token });
+    check("one-tap reorder clones the basket", reordered.status === 201 && reordered.body.id !== orderId && (reordered.body.items?.length ?? 0) > 0, { status: reordered.status, items: reordered.body.items?.length });
+    const foreignReorder = await call("POST", `/orders/${orderId}/reorder`, { token: secondCustomer.token });
+    check("reorder is owner-only", foreignReorder.status === 404, foreignReorder.status);
+
+    const anonFav = await call("POST", `/favorites/${balajiShop.id}`);
+    check("favorites require auth", anonFav.status === 401, anonFav.status);
+    const favAdd = await call("POST", `/favorites/${balajiShop.id}`, { token: customer.token });
+    check("shop favorited", favAdd.status === 201 && favAdd.body.favorited === true, favAdd.body);
+    const favList = await call("GET", "/favorites", { token: customer.token });
+    check("favorites list includes the shop", favList.body.some((entry) => entry.shopId === balajiShop.id), favList.body.length);
+    const favRemove = await call("DELETE", `/favorites/${balajiShop.id}`, { token: customer.token });
+    check("favorite removed", favRemove.status === 200 && favRemove.body.favorited === false, favRemove.body);
+    const favEmpty = await call("GET", "/favorites", { token: customer.token });
+    check("favorites list is empty again", favEmpty.body.length === 0, favEmpty.body.length);
+
+    const slot = await call("POST", "/merchant/slots", {
+      token: merchantA.token,
+      body: { startMinute: 600, endMinute: 660, capacity: 1 },
+    });
+    check("merchant creates a delivery slot", slot.status === 201 && slot.body.capacity === 1, slot);
+    const publicSlots = await call("GET", `/shops/${balajiShop.id}/slots`);
+    check("slots are public with remaining capacity", publicSlots.status === 200 && publicSlots.body.some((entry) => entry.id === slot.body.id && entry.remaining === 1), publicSlots.body);
+    const noSlotCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-no-slot" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId },
+    });
+    check("slot required once the shop offers slots", noSlotCheckout.status === 400 && noSlotCheckout.body.error?.code === "slot_required", noSlotCheckout);
+    const slotCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-slot" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, slotId: slot.body.id },
+    });
+    check("checkout in a slot succeeds", slotCheckout.status === 201, slotCheckout.status);
+    const fullSlotCheckout = await call("POST", "/orders/checkout", {
+      token: customer.token,
+      headers: { "idempotency-key": "wave3-slot-full" },
+      body: { shopId: balajiShop.id, items: [{ shopProductId: listing.id, quantity: 1 }], addressId: wave3AddressId, slotId: slot.body.id },
+    });
+    check("full slot is refused", fullSlotCheckout.status === 409 && fullSlotCheckout.body.error?.code === "slot_full", fullSlotCheckout);
+    const slotOff = await call("PATCH", `/merchant/slots/${slot.body.id}`, { token: merchantA.token, body: { active: false } });
+    check("slot can be deactivated", slotOff.status === 200 && slotOff.body.active === false, slotOff.body);
+    const slotsAfter = await call("GET", `/shops/${balajiShop.id}/slots`);
+    check("inactive slots disappear from the public list", slotsAfter.body.every((entry) => entry.id !== slot.body.id), slotsAfter.body.length);
+
+    const analyticsForbidden = await call("GET", "/merchant/analytics", { token: customer.token });
+    check("merchant analytics is merchant-only", analyticsForbidden.status === 403, analyticsForbidden.status);
+    const analytics = await call("GET", "/merchant/analytics", { token: merchantA.token });
+    check(
+      "merchant analytics reports lifetime + daily + top products",
+      analytics.status === 200 && Number.isInteger(analytics.body.lifetime.gmvPaise) && Array.isArray(analytics.body.daily) && Array.isArray(analytics.body.topProducts),
+      analytics.body.lifetime,
+    );
+
+    const anonInsights = await call("GET", "/riders/insights");
+    check("rider insights require auth", anonInsights.status === 401, anonInsights.status);
+    const insights = await call("GET", "/riders/insights", { token: rider.token });
+    check(
+      "rider insights include funnel, tips and hourly demand",
+      insights.status === 200 && typeof insights.body.funnel.acceptanceRate === "number" && Array.isArray(insights.body.hourly) && Number.isInteger(insights.body.tipsPaise),
+      insights.body.funnel,
+    );
+
+    const referrer = await login("+919000000031", "CUSTOMER");
+    check("new signup receives a referral code", Boolean(referrer.user.referralCode), referrer.user.referralCode);
+    const referredRequest = await call("POST", "/auth/otp/request", { body: { phone: "+919000000032", role: "CUSTOMER" } });
+    const referredVerify = await call("POST", "/auth/otp/verify", {
+      body: { requestId: referredRequest.body.requestId, code: referredRequest.body.devCode, referralCode: referrer.user.referralCode },
+    });
+    check("referral code accepted at signup", referredVerify.status === 201, referredVerify.status);
+    const referredWallet = await call("GET", "/wallet", { token: referredVerify.body.accessToken });
+    const referrerWallet = await call("GET", "/wallet", { token: referrer.token });
+    check("both sides credited the referral bonus", referredWallet.body.balancePaise === 5_000 && referrerWallet.body.balancePaise === 5_000, {
+      referred: referredWallet.body.balancePaise,
+      referrer: referrerWallet.body.balancePaise,
+    });
+    const selfReferral = await call("POST", "/auth/otp/request", { body: { phone: "+919000000033", role: "CUSTOMER" } });
+    const selfVerify = await call("POST", "/auth/otp/verify", {
+      body: { requestId: selfReferral.body.requestId, code: selfReferral.body.devCode, referralCode: "ZZZZZZZZ" },
+    });
+    check("unknown referral code is ignored, not an error", selfVerify.status === 201, selfVerify.status);
 
     // --------------------------------------------------- token rotation
     section("sessions");

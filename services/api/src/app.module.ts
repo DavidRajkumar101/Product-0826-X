@@ -11,6 +11,7 @@ import { ChatModule } from "./modules/chat/chat.module";
 import { CustomerModule } from "./modules/customer/customer.module";
 import { DeliveryModule } from "./modules/delivery/delivery.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
+import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
 import { HealthModule } from "./modules/health/health.module";
 import { IssuesModule } from "./modules/issues/issues.module";
@@ -19,6 +20,7 @@ import { LedgerModule } from "./modules/ledger/ledger.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { SupportModule } from "./modules/support/support.module";
+import { WalletModule } from "./modules/wallet/wallet.module";
 
 @Module({
   imports: [
@@ -39,6 +41,8 @@ import { SupportModule } from "./modules/support/support.module";
     HealthModule,
     IssuesModule,
     SupportModule,
+    WalletModule,
+    FavoritesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -54,6 +54,13 @@ export class ShopsController {
   }
 
   @Public()
+  @Get(":id/slots")
+  async slots(@Param("id", new ParseUUIDPipe()) id: string) {
+    await this.catalog.requirePublicShop(id);
+    return this.catalog.publicSlots(id);
+  }
+
+  @Public()
   @Get(":id/reviews")
   reviews(@Param("id", new ParseUUIDPipe()) id: string, @Query("limit") limit?: string) {
     const parsed = Number(limit);

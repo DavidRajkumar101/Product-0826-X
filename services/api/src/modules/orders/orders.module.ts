@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CatalogModule } from "../catalog/catalog.module";
+import { WalletModule } from "../wallet/wallet.module";
 import {
   MerchantOrdersController,
   OrderCodesController,
@@ -10,7 +11,7 @@ import { OrdersService } from "./orders.service";
 import { OsrmService } from "./osrm.service";
 
 @Module({
-  imports: [CatalogModule],
+  imports: [CatalogModule, WalletModule],
   controllers: [
     OrdersController,
     OrderCodesController,

@@ -183,8 +183,18 @@ async function main(): Promise<void> {
           bidding_events, offer_items, shop_offers, request_shops,
           request_items, price_requests, shop_products, products, categories,
           shops, rider_profiles, addresses, customer_profiles, refresh_tokens,
-          otp_requests, audit_logs, idempotency_records, reviews, users
+          otp_requests, audit_logs, idempotency_records, reviews, users,
+          issues, support_tickets, support_messages,
+          wallets, wallet_transactions, coupons, shop_delivery_slots, favorites
         RESTART IDENTITY CASCADE
+      `);
+      // Launch coupons are seeded by migration 015 on a fresh database; re-seed
+      // them here too so --reset (which truncates coupons) stays idempotent.
+      await client.query(`
+        INSERT INTO coupons (code, kind, value, min_order_paise, max_discount_paise, usage_limit)
+        VALUES ('WELCOME10', 'PERCENT', 1000, 20000, 5000, NULL),
+               ('FLAT50', 'FLAT', 5000, 30000, NULL, NULL)
+        ON CONFLICT (code) DO NOTHING
       `);
     }
 

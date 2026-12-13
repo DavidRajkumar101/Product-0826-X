@@ -58,6 +58,8 @@ export class AppConfig {
   // Marketplace defaults; can be overridden at runtime by platform_config.
   readonly shopDiscoveryRadiusM = num("SHOP_DISCOVERY_RADIUS_M", 1000);
   readonly riderDiscoveryRadiusM = num("RIDER_DISCOVERY_RADIUS_M", 2000);
+  readonly referralBonusPaise = num("REFERRAL_BONUS_PAISE", 5000);
+  readonly maxTipPaise = num("MAX_TIP_PAISE", 100_000);
   readonly biddingWindowSeconds = num("BIDDING_WINDOW_SECONDS", 120);
   readonly offerValiditySeconds = num("OFFER_VALIDITY_SECONDS", 120);
   readonly platformFeePaise = num("PLATFORM_FEE_PAISE", 300);

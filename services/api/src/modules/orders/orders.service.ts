@@ -1,8 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import {
   assertTransition,
   canSeeRiderLiveLocation,
+  clampTip,
   computeLandedCost,
+  isSchedulableTime,
   percentOf,
   transitionActors,
   type OrderStatus,
@@ -22,6 +24,7 @@ import { AppConfig } from "../../config/app-config";
 import { Db } from "../../db/db.service";
 import { CatalogService, type ShopRow } from "../catalog/catalog.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { WalletService } from "../wallet/wallet.service";
 import { OsrmService } from "./osrm.service";
 
 export interface CheckoutInput {
@@ -31,6 +34,11 @@ export interface CheckoutInput {
   addressId?: string;
   recipient?: { name: string; phone: string };
   paymentMethod?: "COD" | "UPI" | "CARD";
+  couponCode?: string;
+  tipPaise?: number;
+  walletPaise?: number;
+  scheduledFor?: string;
+  slotId?: string;
 }
 
 interface AddressRow {
@@ -102,6 +110,10 @@ interface OrderRow {
   delivered_at: Date | null;
   cancelled_at: Date | null;
   cancellation_reason: string | null;
+  coupon_code: string | null;
+  scheduled_for: Date | null;
+  slot_id: string | null;
+  tip_paise: number;
 }
 
 interface CheckoutLine {
@@ -114,7 +126,7 @@ interface CheckoutLine {
 }
 
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly db: Db,
     private readonly settings: Settings,
@@ -123,7 +135,49 @@ export class OrdersService {
     private readonly realtime: RealtimeGateway,
     private readonly config: AppConfig,
     private readonly osrm: OsrmService,
+    private readonly wallet: WalletService,
   ) {}
+
+  private sweeper?: NodeJS.Timeout;
+
+  onModuleInit() {
+    // Scheduled orders get their delivery job offered when their time arrives.
+    this.sweeper = setInterval(() => {
+      this.dispatchScheduled().catch(() => undefined);
+    }, 30_000);
+  }
+
+  onModuleDestroy() {
+    if (this.sweeper) clearInterval(this.sweeper);
+  }
+
+  private async dispatchScheduled() {
+    const due = await this.db.query<OrderRow>(
+      `SELECT o.* FROM orders o
+        WHERE o.status = 'CONFIRMED' AND o.scheduled_for IS NOT NULL AND o.scheduled_for <= now()
+          AND NOT EXISTS (SELECT 1 FROM delivery_jobs j WHERE j.order_id = o.id)
+        LIMIT 20`,
+    );
+    for (const order of due) {
+      await this.db.query(
+        `INSERT INTO delivery_jobs (order_id, status, payout_paise, tip_paise, distance_m, offered_at)
+         VALUES ($1, 'OFFERED', $2, $3, 0, now())
+         ON CONFLICT DO NOTHING`,
+        [order.id, order.rider_payout_paise, order.tip_paise],
+      );
+      this.realtime.emitToShop(order.shop_id, "order.created", {
+        orderId: order.id,
+        code: order.code,
+        scheduled: true,
+        totalPaise: order.total_paise,
+      });
+      this.realtime.emitToEligibleRiders("rider.job.offered", {
+        orderId: order.id,
+        payoutPaise: order.rider_payout_paise + order.tip_paise,
+        distanceM: 0,
+      });
+    }
+  }
 
   // ------------------------------------------------------------ checkout
 
@@ -346,6 +400,11 @@ export class OrdersService {
         taxPaise: offer.tax_paise,
         distanceM: delivery.distanceM,
         paymentMethod: input.paymentMethod ?? "COD",
+        couponCode: input.couponCode,
+        tipPaise: input.tipPaise,
+        walletPaise: input.walletPaise,
+        scheduledFor: input.scheduledFor,
+        slotId: input.slotId,
       });
 
       return order;
@@ -432,6 +491,11 @@ export class OrdersService {
         taxPaise: breakdown.taxPaise,
         distanceM: delivery.distanceM,
         paymentMethod: input.paymentMethod ?? "COD",
+        couponCode: input.couponCode,
+        tipPaise: input.tipPaise,
+        walletPaise: input.walletPaise,
+        scheduledFor: input.scheduledFor,
+        slotId: input.slotId,
       });
     });
 
@@ -454,13 +518,76 @@ export class OrdersService {
       taxPaise: number;
       distanceM: number;
       paymentMethod: "COD" | "UPI" | "CARD";
+      couponCode?: string;
+      tipPaise?: number;
+      walletPaise?: number;
+      scheduledFor?: string;
+      slotId?: string;
     },
   ) {
     const itemsTotal = input.lines.reduce(
       (total, line) => total + line.unitPricePaise * line.quantity,
       0,
     );
-    const total = itemsTotal + input.deliveryFeePaise + input.platformFeePaise + input.taxPaise;
+
+    // Coupon pricing happens inside the tx so used_count increments atomically.
+    const { discountPaise, couponCode } = await this.wallet.priceCoupon(client, input.couponCode, itemsTotal);
+    const total = Math.max(
+      itemsTotal + input.deliveryFeePaise + input.platformFeePaise + input.taxPaise - discountPaise,
+      0,
+    );
+    const tipPaise = clampTip(input.tipPaise, this.config.maxTipPaise);
+
+    // Delivery slot: required when the shop offers slots; capacity is per day.
+    let slotId: string | null = null;
+    const activeSlots = await client.query<{ id: string; capacity: number }>(
+      "SELECT id, capacity FROM shop_delivery_slots WHERE shop_id = $1 AND active",
+      [input.shopId],
+    );
+    if ((activeSlots.rowCount ?? 0) > 0) {
+      if (!input.slotId) {
+        throw AppError.badRequest("slot_required", "This shop delivers in time slots — choose one");
+      }
+      const slot = activeSlots.rows.find((row) => row.id === input.slotId);
+      if (!slot) throw AppError.badRequest("invalid_slot", "That slot does not belong to this shop or is inactive");
+      const used = await client.query<{ used: string }>(
+        "SELECT count(*)::text AS used FROM orders WHERE slot_id = $1 AND created_at::date = current_date",
+        [slot.id],
+      );
+      if (Number(used.rows[0]?.used ?? 0) >= slot.capacity) {
+        throw AppError.conflict("slot_full", "That delivery slot is full today");
+      }
+      slotId = slot.id;
+    }
+
+    // Scheduled orders: 30 minutes .. 7 days ahead.
+    let scheduledFor: Date | null = null;
+    if (input.scheduledFor) {
+      if (!isSchedulableTime(input.scheduledFor)) {
+        throw AppError.badRequest(
+          "scheduled_window",
+          "Scheduled orders must be between 30 minutes and 7 days from now",
+        );
+      }
+      scheduledFor = new Date(input.scheduledFor);
+    }
+
+    // Wallet: lock the row, then debit up to the requested amount atomically.
+    await client.query(
+      "INSERT INTO wallets (user_id, balance_paise) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING",
+      [input.customerId],
+    );
+    const walletRow = await client.query<{ balance_paise: number }>(
+      "SELECT balance_paise FROM wallets WHERE user_id = $1 FOR UPDATE",
+      [input.customerId],
+    );
+    const walletAvailable = walletRow.rows[0]?.balance_paise ?? 0;
+    const walletRequested = Math.max(Math.floor(input.walletPaise ?? 0), 0);
+    if (walletRequested > walletAvailable) {
+      throw AppError.conflict("insufficient_wallet_balance", "Wallet balance too low", {
+        balancePaise: walletAvailable,
+      });
+    }
 
     const commissionBps = await this.settings.number("commission_bps", this.config.commissionBps);
     const commission = percentOf(itemsTotal, commissionBps);
@@ -474,9 +601,13 @@ export class OrdersService {
     );
     const riderPayout = basePayout + Math.round((input.distanceM / 1000) * perKm);
 
-    const paymentStatus = input.paymentMethod === "COD" ? "COD_DUE" : "PENDING";
+    // The wallet can fully cover the order: then it is paid and confirmed at once.
+    const walletApplied = Math.min(walletRequested, total + tipPaise);
+    const payableNow = total + tipPaise - walletApplied;
+    const paymentStatus =
+      payableNow <= 0 ? "PAID" : input.paymentMethod === "COD" ? "COD_DUE" : "PENDING";
     const initialStatus: OrderStatus =
-      input.paymentMethod === "COD" ? "CONFIRMED" : "AWAITING_PAYMENT";
+      paymentStatus !== "PENDING" ? "CONFIRMED" : "AWAITING_PAYMENT";
 
     const pickupCode = generateDeliveryCode();
     const deliveryCode = generateDeliveryCode();
@@ -487,13 +618,14 @@ export class OrdersService {
         const result = await client.query<OrderRow>(
           `INSERT INTO orders (code, customer_id, shop_id, offer_id, address_id, status, mode,
                                items_total_paise, delivery_fee_paise, platform_fee_paise, tax_paise,
-                               total_paise, commission_paise, rider_payout_paise, payment_method,
-                               payment_status, pickup_otp_hash, delivery_otp_hash,
+                               discount_paise, total_paise, commission_paise, rider_payout_paise, tip_paise,
+                               payment_method, payment_status, pickup_otp_hash, delivery_otp_hash,
                                delivery_label, delivery_line1, delivery_line2, delivery_area, delivery_city,
                                delivery_pincode, delivery_instructions, delivery_lat, delivery_lng,
-                               recipient_name, recipient_phone, confirmed_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
-                   $19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
+                               recipient_name, recipient_phone, coupon_code, scheduled_for, slot_id,
+                               confirmed_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+                   $21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
                    CASE WHEN $6 = 'CONFIRMED' THEN now() ELSE NULL END)
            RETURNING *`,
           [
@@ -508,9 +640,11 @@ export class OrdersService {
             input.deliveryFeePaise,
             input.platformFeePaise,
             input.taxPaise,
+            discountPaise,
             total,
             commission,
             riderPayout,
+            tipPaise,
             input.paymentMethod,
             paymentStatus,
             hashSecret(pickupCode),
@@ -526,6 +660,9 @@ export class OrdersService {
             input.delivery.lng,
             input.delivery.recipientName,
             input.delivery.recipientPhone,
+            couponCode,
+            scheduledFor,
+            slotId,
           ],
         );
         order = result.rows[0];
@@ -539,6 +676,10 @@ export class OrdersService {
       }
     }
     if (!order) throw new AppError("order_code_collision", "Could not allocate an order code", 500);
+
+    if (walletApplied > 0) {
+      await this.wallet.debit(client, input.customerId, walletApplied, "ORDER_PAYMENT", order.id);
+    }
 
     for (const line of input.lines) {
       const reserved = await client.query(
@@ -589,18 +730,19 @@ export class OrdersService {
        VALUES ($1, $2, $3, $4, $5)`,
       [
         order.id,
-        input.paymentMethod === "COD" ? "cash" : this.config.razorpayEnabled ? "razorpay" : "razorpay-stub",
-        input.paymentMethod,
-        total,
-        input.paymentMethod === "COD" ? "COD_DUE" : "PENDING",
+        paymentStatus === "PAID" ? "wallet" : input.paymentMethod === "COD" ? "cash" : this.config.razorpayEnabled ? "razorpay" : "razorpay-stub",
+        paymentStatus === "PAID" ? "WALLET" : input.paymentMethod,
+        payableNow,
+        paymentStatus,
       ],
     );
 
-    if (initialStatus === "CONFIRMED") {
+    // Scheduled orders wait for the sweeper; everything else is offered now.
+    if (initialStatus === "CONFIRMED" && !scheduledFor) {
       await client.query(
-        `INSERT INTO delivery_jobs (order_id, status, payout_paise, distance_m, offered_at)
-         VALUES ($1, 'OFFERED', $2, $3, now())`,
-        [order.id, riderPayout, input.distanceM],
+        `INSERT INTO delivery_jobs (order_id, status, payout_paise, tip_paise, distance_m, offered_at)
+         VALUES ($1, 'OFFERED', $2, $3, $4, now())`,
+        [order.id, riderPayout, tipPaise, input.distanceM],
       );
     }
 
@@ -630,18 +772,22 @@ export class OrdersService {
           code: order.code,
           status: order.status,
           totalPaise: order.total_paise,
+          scheduled: Boolean(order.scheduled_for),
         });
-        this.realtime.emitToShop(order.shop_id, "order.created", {
-          orderId: order.id,
-          code: order.code,
-          itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
-          totalPaise: order.total_paise,
-        });
-        this.realtime.emitToEligibleRiders("rider.job.offered", {
-          orderId: order.id,
-          payoutPaise: order.rider_payout_paise,
-          distanceM: 0,
-        });
+        // Scheduled orders notify the shop and riders when the sweeper dispatches.
+        if (!order.scheduled_for) {
+          this.realtime.emitToShop(order.shop_id, "order.created", {
+            orderId: order.id,
+            code: order.code,
+            itemCount: outcome.lines.reduce((count, line) => count + line.quantity, 0),
+            totalPaise: order.total_paise,
+          });
+          this.realtime.emitToEligibleRiders("rider.job.offered", {
+            orderId: order.id,
+            payoutPaise: order.rider_payout_paise + order.tip_paise,
+            distanceM: 0,
+          });
+        }
       }
     });
 
@@ -951,8 +1097,15 @@ export class OrdersService {
       );
       const payment = paymentResult.rows[0];
       if (!payment) throw AppError.notFound("payment_not_found", "Payment not found");
-      if (payment.amount_paise !== order.total_paise) {
-        throw AppError.conflict("payment_amount_mismatch", "Stored payment amount does not match the order total");
+      // Wallet-covered portion is debited at checkout; the provider only ever
+      // sees the remainder (order total + tip − wallet debit).
+      const walletUsed = await client.query<{ used: string }>(
+        "SELECT COALESCE(sum(amount_paise), 0)::text AS used FROM wallet_transactions WHERE order_id = $1 AND type = 'DEBIT'",
+        [order.id],
+      );
+      const expected = order.total_paise + order.tip_paise - Number(walletUsed.rows[0]?.used ?? 0);
+      if (payment.amount_paise !== expected) {
+        throw AppError.conflict("payment_amount_mismatch", "Stored payment amount does not match the amount due");
       }
 
       if (order.payment_status === "PAID" || payment.status === "PAID" || order.status === "CONFIRMED") {
@@ -1000,9 +1153,9 @@ export class OrdersService {
       );
       const distanceM = distance.rows[0]?.distance_m ?? 1000;
       await client.query(
-        `INSERT INTO delivery_jobs (order_id, status, payout_paise, distance_m, offered_at)
-         VALUES ($1, 'OFFERED', $2, $3, now()) ON CONFLICT (order_id) DO NOTHING`,
-        [order.id, order.rider_payout_paise, distanceM],
+        `INSERT INTO delivery_jobs (order_id, status, payout_paise, tip_paise, distance_m, offered_at)
+         VALUES ($1, 'OFFERED', $2, $3, $4, now()) ON CONFLICT (order_id) DO NOTHING`,
+        [order.id, order.rider_payout_paise, order.tip_paise, distanceM],
       );
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
@@ -1026,7 +1179,7 @@ export class OrdersService {
       });
       this.realtime.emitToEligibleRiders("rider.job.offered", {
         orderId: outcome.order.id,
-        payoutPaise: outcome.payout,
+        payoutPaise: outcome.payout + outcome.order.tip_paise,
         distanceM: outcome.distanceM,
       });
     }
@@ -1046,6 +1199,31 @@ export class OrdersService {
       providerPaymentId: `demo-${orderId}`,
     });
     return this.orderDetail(finalized.order.id, { id: customerId, role: "CUSTOMER" });
+  }
+
+  /** One-tap reorder: rebuild a checkout from a previous order at current prices. */
+  async reorder(customerId: string, orderId: string) {
+    const order = await this.db.one<OrderRow & { items: { shop_product_id: string; quantity: number }[] }>(
+      `SELECT o.*, COALESCE(json_agg(json_build_object('shop_product_id', oi.shop_product_id, 'quantity', oi.quantity)) FILTER (WHERE oi.shop_product_id IS NOT NULL), '[]') AS items
+         FROM orders o
+         LEFT JOIN order_items oi ON oi.order_id = o.id
+        WHERE o.id = $1 AND o.customer_id = $2
+        GROUP BY o.id`,
+      [orderId, customerId],
+    );
+    if (!order) throw AppError.notFound("order_not_found", "Order not found");
+    if (order.items.length === 0) {
+      throw AppError.conflict("nothing_to_reorder", "This order has no items to reorder");
+    }
+    return this.checkout(customerId, {
+      shopId: order.shop_id,
+      items: order.items.map((item) => ({
+        shopProductId: item.shop_product_id,
+        quantity: item.quantity,
+      })),
+      addressId: order.address_id ?? undefined,
+      paymentMethod: "COD",
+    });
   }
 
   async cancelOrder(orderId: string, actor: { id: string; role: Role }, reason: string) {
@@ -1179,9 +1357,13 @@ export class OrdersService {
         discountPaise: order.discount_paise,
         totalPaise: order.total_paise,
       },
+      couponCode: order.coupon_code,
+      tipPaise: order.tip_paise,
+      scheduledFor: order.scheduled_for ? order.scheduled_for.toISOString() : null,
       commissionPaise: order.commission_paise,
       riderPayoutPaise: order.rider_payout_paise,
       payment: { method: order.payment_method, status: order.payment_status },
+      paymentStatus: order.payment_status,
       placedAt: order.placed_at,
       confirmedAt: order.confirmed_at,
       deliveredAt: order.delivered_at,

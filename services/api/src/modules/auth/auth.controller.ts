@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Post } from "@nestjs/common";
-import { IsIn, IsString, Length, Matches } from "class-validator";
+import { IsIn, IsOptional, IsString, Length, Matches } from "class-validator";
 import { AuthService } from "./auth.service";
 import { CurrentUser, Public, type AuthUser } from "../../common/auth";
 
@@ -21,6 +21,11 @@ class VerifyOtpDto {
   @IsString()
   @Length(4, 8)
   code!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(3, 20)
+  referralCode?: string;
 }
 
 class RefreshDto {
@@ -41,7 +46,7 @@ export class AuthController {
   @Public()
   @Post("otp/verify")
   verify(@Body() body: VerifyOtpDto) {
-    return this.auth.verifyOtp(body.requestId, body.code);
+    return this.auth.verifyOtp(body.requestId, body.code, body.referralCode);
   }
 
   @Public()

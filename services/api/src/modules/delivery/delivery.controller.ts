@@ -37,6 +37,11 @@ export class RiderController {
   earnings(@CurrentUser() user: AuthUser) {
     return this.delivery.earnings(user.id);
   }
+
+  @Get("insights")
+  insights(@CurrentUser() user: AuthUser) {
+    return this.delivery.insights(user.id);
+  }
 }
 
 @Controller("delivery/jobs")

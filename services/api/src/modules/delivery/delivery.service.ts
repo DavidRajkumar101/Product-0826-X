@@ -395,6 +395,49 @@ export class DeliveryService {
     };
   }
 
+  /** Rider insights: tips, hourly demand, acceptance funnel (last 30 days). */
+  async insights(riderId: string) {
+    const tips = await this.db.one<{ tips: string; tipped_jobs: string }>(
+      `SELECT COALESCE(sum(tip_paise), 0)::text AS tips, count(*) FILTER (WHERE tip_paise > 0)::text AS tipped_jobs
+         FROM delivery_jobs WHERE rider_id = $1 AND status = 'DELIVERED'`,
+      [riderId],
+    );
+    const hourly = await this.db.query<{ hour: number; jobs: string; earnings_paise: string }>(
+      `SELECT extract(hour from j.delivered_at)::int AS hour, count(*)::text AS jobs,
+              sum(j.payout_paise + j.tip_paise)::text AS earnings_paise
+         FROM delivery_jobs j
+        WHERE j.rider_id = $1 AND j.status = 'DELIVERED' AND j.delivered_at > now() - interval '30 days'
+        GROUP BY hour ORDER BY hour`,
+      [riderId],
+    );
+    const funnel = await this.db.one<{ offered: string; accepted: string; delivered: string; avg_rating: string | null }>(
+      `SELECT count(*)::text AS offered,
+              count(*) FILTER (WHERE status <> 'OFFERED' AND status <> 'EXPIRED')::text AS accepted,
+              count(*) FILTER (WHERE status = 'DELIVERED')::text AS delivered,
+              (SELECT avg(rating)::text FROM order_feedback WHERE target_role = 'RIDER' AND target_user_id = $1 AND status = 'APPROVED') AS avg_rating
+         FROM delivery_jobs WHERE rider_id = $1 AND offered_at > now() - interval '30 days'`,
+      [riderId],
+    );
+    const offered = Number(funnel?.offered ?? 0);
+    const accepted = Number(funnel?.accepted ?? 0);
+    return {
+      tipsPaise: Number(tips?.tips ?? 0),
+      tippedJobs: Number(tips?.tipped_jobs ?? 0),
+      hourly: hourly.map((row) => ({
+        hour: row.hour,
+        jobs: Number(row.jobs),
+        earningsPaise: Number(row.earnings_paise),
+      })),
+      funnel: {
+        offered,
+        accepted,
+        delivered: Number(funnel?.delivered ?? 0),
+        acceptanceRate: offered > 0 ? accepted / offered : 0,
+        avgRating: funnel?.avg_rating == null ? null : Number(funnel.avg_rating),
+      },
+    };
+  }
+
   async jobDetail(jobId: string, riderId: string) {
     const job = await this.db.one(
       `SELECT j.*, o.code AS order_code, o.status AS order_status, o.total_paise,

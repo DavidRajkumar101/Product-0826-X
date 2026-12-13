@@ -79,6 +79,16 @@ class ProposeProductDto {
   @IsOptional() @IsUUID() categoryId?: string;
 }
 
+class CreateSlotDto {
+  @IsInt() @Min(0) @Max(1439) startMinute!: number;
+  @IsInt() @Min(1) @Max(1440) endMinute!: number;
+  @IsInt() @Min(1) @Max(100) capacity!: number;
+}
+
+class SlotStatusDto {
+  @IsBoolean() active!: boolean;
+}
+
 @Controller("merchant")
 @Roles("MERCHANT")
 export class MerchantController {
@@ -139,5 +149,29 @@ export class MerchantController {
   @Post("products")
   async proposeProduct(@CurrentUser() user: AuthUser, @Body() body: ProposeProductDto) {
     return this.catalog.proposeProduct(user.id, body);
+  }
+
+  @Get("slots")
+  mySlots(@CurrentUser() user: AuthUser) {
+    return this.catalog.mySlots(user.id);
+  }
+
+  @Post("slots")
+  createSlot(@CurrentUser() user: AuthUser, @Body() body: CreateSlotDto) {
+    return this.catalog.createSlot(user.id, body);
+  }
+
+  @Patch("slots/:slotId")
+  setSlotActive(
+    @CurrentUser() user: AuthUser,
+    @Param("slotId", new ParseUUIDPipe()) slotId: string,
+    @Body() body: SlotStatusDto,
+  ) {
+    return this.catalog.setSlotActive(user.id, slotId, body.active);
+  }
+
+  @Get("analytics")
+  analytics(@CurrentUser() user: AuthUser) {
+    return this.catalog.merchantAnalytics(user.id);
   }
 }

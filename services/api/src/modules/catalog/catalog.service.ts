@@ -573,4 +573,150 @@ export class CatalogService {
       ...(shop.distance_m !== undefined ? { distanceM: Math.round(shop.distance_m) } : {}),
     };
   }
+
+  // ------------------------------------------------------------- slots
+
+  async publicSlots(shopId: string) {
+    const rows = await this.db.query<{
+      id: string; start_minute: number; end_minute: number; capacity: number; used: string;
+    }>(
+      `SELECT s.id, s.start_minute, s.end_minute, s.capacity,
+              (SELECT count(*)::text FROM orders o WHERE o.slot_id = s.id AND o.created_at::date = current_date) AS used
+         FROM shop_delivery_slots s
+        WHERE s.shop_id = $1 AND s.active
+        ORDER BY s.start_minute`,
+      [shopId],
+    );
+    const label = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    return rows.map((row) => ({
+      id: row.id,
+      start: label(row.start_minute),
+      end: label(row.end_minute),
+      capacity: row.capacity,
+      used: Number(row.used),
+      remaining: Math.max(row.capacity - Number(row.used), 0),
+    }));
+  }
+
+  async mySlots(ownerUserId: string) {
+    const shop = await this.assertOwnedShop(ownerUserId);
+    const rows = await this.db.query(
+      `SELECT id, start_minute, end_minute, capacity, active, created_at
+         FROM shop_delivery_slots WHERE shop_id = $1 ORDER BY start_minute`,
+      [shop.id],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      startMinute: row.start_minute,
+      endMinute: row.end_minute,
+      capacity: row.capacity,
+      active: row.active,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  async createSlot(
+    ownerUserId: string,
+    input: { startMinute: number; endMinute: number; capacity: number },
+  ) {
+    const shop = await this.requireApprovedShop(ownerUserId);
+    if (
+      !Number.isInteger(input.startMinute) || !Number.isInteger(input.endMinute) ||
+      input.startMinute < 0 || input.endMinute > 1440 || input.endMinute <= input.startMinute
+    ) {
+      throw AppError.badRequest("invalid_slot_window", "Slot must be within one day, start before end");
+    }
+    if (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 100) {
+      throw AppError.badRequest("invalid_capacity", "Capacity must be between 1 and 100");
+    }
+    const row = await this.db.one(
+      `INSERT INTO shop_delivery_slots (shop_id, start_minute, end_minute, capacity)
+       VALUES ($1, $2, $3, $4) RETURNING id, start_minute, end_minute, capacity, active, created_at`,
+      [shop.id, input.startMinute, input.endMinute, input.capacity],
+    );
+    return row;
+  }
+
+  async setSlotActive(ownerUserId: string, slotId: string, active: boolean) {
+    const shop = await this.assertOwnedShop(ownerUserId);
+    const row = await this.db.one(
+      `UPDATE shop_delivery_slots SET active = $3 WHERE id = $1 AND shop_id = $2 RETURNING id, active`,
+      [slotId, shop.id, active],
+    );
+    if (!row) throw AppError.notFound("slot_not_found", "Slot not found for this shop");
+    return row;
+  }
+
+  // -------------------------------------------------------- analytics
+
+  /** Merchant analytics: last 14 days of GMV/orders plus top listings. */
+  async merchantAnalytics(ownerUserId: string) {
+    const shop = await this.assertOwnedShop(ownerUserId);
+    const daily = await this.db.query<{
+      day: string; orders: string; gmv_paise: string;
+    }>(
+      `SELECT to_char(o.created_at::date, 'YYYY-MM-DD') AS day,
+              count(*)::text AS orders,
+              sum(o.total_paise)::text AS gmv_paise
+         FROM orders o
+        WHERE o.shop_id = $1 AND o.created_at > now() - interval '14 days'
+        GROUP BY o.created_at::date
+        ORDER BY o.created_at::date`,
+      [shop.id],
+    );
+    // Prep time per order from the event log (accepted -> ready), merged by day in JS.
+    const prepRows = await this.db.query<{ order_id: string; day: string; prep_min: string }>(
+      `SELECT e.order_id, to_char(o.created_at::date, 'YYYY-MM-DD') AS day,
+              extract(epoch from (r.created_at - e.created_at)) / 60 AS prep_min
+         FROM order_events e
+         JOIN order_events r ON r.order_id = e.order_id AND r.to_status = 'READY_FOR_PICKUP' AND r.created_at > e.created_at
+         JOIN orders o ON o.id = e.order_id
+        WHERE e.to_status = 'SHOP_ACCEPTED' AND o.shop_id = $1 AND o.created_at > now() - interval '14 days'`,
+      [shop.id],
+    );
+    const prepByDay = new Map<string, { total: number; count: number }>();
+    for (const row of prepRows) {
+      const bucket = prepByDay.get(row.day) ?? { total: 0, count: 0 };
+      bucket.total += Number(row.prep_min);
+      bucket.count += 1;
+      prepByDay.set(row.day, bucket);
+    }
+    const top = await this.db.query<{ name: string; qty: string; revenue_paise: string }>(
+      `SELECT oi.name_snapshot AS name, sum(oi.quantity)::text AS qty, sum(oi.line_total_paise)::text AS revenue_paise
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE o.shop_id = $1 AND o.created_at > now() - interval '14 days'
+        GROUP BY oi.name_snapshot ORDER BY revenue_paise DESC LIMIT 8`,
+      [shop.id],
+    );
+    const totals = await this.db.one<{ orders: string; gmv_paise: string; customers: string; rating: string }>(
+      `SELECT count(*)::text AS orders, COALESCE(sum(total_paise), 0)::text AS gmv_paise,
+              count(DISTINCT customer_id)::text AS customers, '' AS rating
+         FROM orders WHERE shop_id = $1`,
+      [shop.id],
+    );
+    return {
+      shopId: shop.id,
+      lifetime: {
+        orders: Number(totals?.orders ?? 0),
+        gmvPaise: Number(totals?.gmv_paise ?? 0),
+        distinctCustomers: Number(totals?.customers ?? 0),
+        rating: Number(shop.rating),
+        ratingCount: shop.rating_count,
+      },
+      daily: daily.map((row) => {
+        const prep = prepByDay.get(row.day);
+        return {
+          day: row.day,
+          orders: Number(row.orders),
+          gmvPaise: Number(row.gmv_paise),
+          avgPrepMinutes: prep && prep.count > 0 ? prep.total / prep.count : null,
+        };
+      }),
+      topProducts: top.map((row) => ({
+        name: row.name,
+        quantity: Number(row.qty),
+        revenuePaise: Number(row.revenue_paise),
+      })),
+    };
+  }
 }
