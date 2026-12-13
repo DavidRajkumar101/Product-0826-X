@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { assertTransition, canTransition, type Role } from "@nego/domain";
+import { assertTransition, canTransition, LIVE_TRACKING_JOB_STATUSES, type Role } from "@nego/domain";
 import { AppError } from "../../common/errors";
 import { RealtimeGateway } from "../../common/realtime.gateway";
 import { Db } from "../../db/db.service";
@@ -18,13 +18,7 @@ interface JobRow {
   delivered_at: Date | null;
 }
 
-const ACTIVE_JOB_STATUSES = [
-  "HEADING_TO_SHOP",
-  "ARRIVED_AT_SHOP",
-  "PICKED_UP",
-  "HEADING_TO_CUSTOMER",
-  "ARRIVED_AT_CUSTOMER",
-] as const;
+const ACTIVE_JOB_STATUSES = [...LIVE_TRACKING_JOB_STATUSES];
 
 @Injectable()
 export class DeliveryService {
@@ -321,20 +315,19 @@ export class DeliveryService {
         WHERE user_id = $1`,
       [riderId, lat, lng],
     );
-    const active = await this.db.one<{ order_id: string; customer_id: string; job_id: string; status: string }>(
-      `SELECT j.id AS job_id, j.order_id, o.customer_id, j.status
+    const active = await this.db.one<{ order_id: string; customer_id: string; shop_id: string; job_id: string; status: string }>(
+      `SELECT j.id AS job_id, j.order_id, o.customer_id, o.shop_id, j.status
          FROM delivery_jobs j JOIN orders o ON o.id = j.order_id
         WHERE j.rider_id = $1 AND j.status = ANY($2::text[])
         ORDER BY j.created_at DESC LIMIT 1`,
-      [riderId, ["PICKED_UP", "HEADING_TO_CUSTOMER", "ARRIVED_AT_CUSTOMER"]],
+      [riderId, [...ACTIVE_JOB_STATUSES]],
     );
     if (active) {
-      this.realtime.emitToCustomer(active.customer_id, "rider.location.updated", {
-        orderId: active.order_id,
-        jobId: active.job_id,
-        lat,
-        lng,
-      });
+      // Once a rider has accepted, both order participants (customer and shop
+      // owner) get the live position for the whole journey, shop-bound included.
+      const payload = { orderId: active.order_id, jobId: active.job_id, lat, lng };
+      this.realtime.emitToCustomer(active.customer_id, "rider.location.updated", payload);
+      this.realtime.emitToShop(active.shop_id, "rider.location.updated", payload);
     }
     return { ok: true, tracking: Boolean(active) };
   }

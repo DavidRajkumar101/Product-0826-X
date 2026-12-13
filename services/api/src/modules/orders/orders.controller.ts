@@ -90,6 +90,7 @@ export class OrdersController {
     return this.orders.orderDetail(id, user);
   }
 
+  @Roles("CUSTOMER", "MERCHANT", "RIDER", "ADMIN")
   @Get(":id/tracking")
   tracking(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
     return this.orders.tracking(id, user);

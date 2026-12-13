@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   assertTransition,
+  canSeeRiderLiveLocation,
   computeLandedCost,
   percentOf,
   transitionActors,
@@ -1064,15 +1065,31 @@ export class OrdersService {
     const job = detail.delivery as { id: string; status: string; rider_id: string | null } | null;
     let rider: unknown = null;
     if (job?.rider_id) {
-      rider = await this.db.one(
-        `SELECT rp.display_name, rp.vehicle_type, rp.rating,
-                CASE WHEN $2 IN ('PICKED_UP','HEADING_TO_CUSTOMER','ARRIVED_AT_CUSTOMER')
-                     THEN rp.current_lat ELSE NULL END AS lat,
-                CASE WHEN $2 IN ('PICKED_UP','HEADING_TO_CUSTOMER','ARRIVED_AT_CUSTOMER')
-                     THEN rp.current_lng ELSE NULL END AS lng
+      const row = await this.db.one<{
+        display_name: string | null;
+        vehicle_type: string;
+        rating: string;
+        lat: number | null;
+        lng: number | null;
+      }>(
+        `SELECT rp.display_name, rp.vehicle_type, rp.rating::text AS rating,
+                rp.current_lat AS lat, rp.current_lng AS lng
            FROM rider_profiles rp WHERE rp.user_id = $1`,
-        [job.rider_id, job.status],
+        [job.rider_id],
       );
+      // Live coordinates only once the rider has accepted (order participant),
+      // for the whole journey — shop-bound leg included.
+      const live = canSeeRiderLiveLocation(job.status);
+      rider = row
+        ? {
+            display_name: row.display_name,
+            vehicle_type: row.vehicle_type,
+            rating: Number(row.rating),
+            lat: live ? row.lat : null,
+            lng: live ? row.lng : null,
+            job_status: job.status,
+          }
+        : null;
     }
     return { order: detail, rider, trackingAvailable: Boolean(rider) };
   }
