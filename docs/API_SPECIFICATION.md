@@ -55,8 +55,17 @@ Error envelope:
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/delivery/jobs/:id/pod` | RIDER multipart `photo` (JPEG/PNG/WebP ≤ 2 MiB, signature-checked); only on the customer-bound leg (`canUploadPod`); emits `pod.uploaded` to customer + shop |
-| GET | `/orders/:id/pod` | participants only; binary `no-store` response |
+| POST | `/delivery/jobs/:id/pod` | RIDER multipart `photo` (JPEG/PNG/WebP ≤ 2 MiB, signature-checked); only on the customer-bound leg (`canUploadPod`); emits `pod.uploaded` to customer + shop and pushes the customer |
+| GET | `/orders/:id/pod` | participants only; binary `no-store` from `media_files`, or `302` to the R2/CDN URL when `MEDIA_DRIVER=r2` |
+
+## Media, push, metrics (wave 4)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST/DELETE/GET | `/push/tokens` | any role: register/remove/list device tokens (`{ token, platform: ANDROID\|IOS\|WEB }`); native tokens go to Expo push when `EXPO_ACCESS_TOKEN` is set, otherwise dev-logged |
+| GET | `/metrics` | ADMIN only; Prometheus text (`nego_http_requests_total`, `nego_http_errors_total`, `nego_orders_by_status`, `nego_riders_online`, uptime) |
+
+Media driver: `MEDIA_DRIVER=db` (default) stores upload bytes in `media_files`; `MEDIA_DRIVER=r2` + `R2_ACCOUNT_ID/ACCESS_KEY_ID/SECRET_ACCESS_KEY/BUCKET` uploads via SigV4 and serves `R2_PUBLIC_BASE_URL/<key>`. Rate limiting: sliding window on non-GET requests, `RATE_LIMIT_ENABLED` (default on), `RATE_LIMIT_MAX_REQUESTS`/`RATE_LIMIT_WINDOW_SECONDS` (default 120/60 s), keyed per user+method+route, `429 rate_limited` with `retry-after`. Stable-domain cutover: `docs/STABLE_API_DOMAIN.md` |
 
 ## Help & Support (separate from order chat)
 

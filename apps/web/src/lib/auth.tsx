@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { api, loginWithOtp, refreshAuthSession } from "./api";
 import { createSessionGeneration, readSession, subscribeToSession, writeSession, type Session, type SessionUser } from "./session";
+import { registerWebPushToken } from "./push";
 import { discardSharedText } from "./share-target";
 
 export type { SessionUser } from "./session";
@@ -82,6 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     }
   }, [session, persist]);
+
+  // Wave 4: register the web push token once a session exists (no-op unless a
+  // VAPID key is configured at build time).
+  useEffect(() => {
+    if (session?.accessToken) void registerWebPushToken(session.accessToken);
+  }, [session?.accessToken]);
 
   const value = useMemo<AuthState>(
     () => ({

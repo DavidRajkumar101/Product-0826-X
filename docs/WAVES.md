@@ -25,7 +25,11 @@ Each wave ships on its own branch (`release/…`), is verified locally + publicl
 status: pending
 
 ## Wave 4 — platform hardening
-status: pending
+**Branch:** `release/wave-4-hardening` · **APK release:** `v0.8.0-wave4-hardening`
+
+- **Target:** R2+CDN media with config-flag fallback, push tokens, rate limiting, monitoring/metrics, stable API domain runbook.
+- **Solution:** migration `016` (push_tokens, media_files, delivery_jobs.pod_photo_key); `MediaService` — `MEDIA_DRIVER=r2` with full `R2_*` credentials uploads via SigV4 and `GET /orders/:id/pod` 302-redirects to the CDN URL, otherwise bytes live in `media_files` (always works, default); push module (`POST/DELETE/GET /push/tokens`, Expo dispatch for native tokens when `EXPO_ACCESS_TOKEN` is set, WEB tokens logged pending VAPID, dev-logged otherwise) with notifications on order-confirmed and POD-uploaded; web registers its push subscription only when `VITE_VAPID_PUBLIC_KEY` is set at build time (no-op otherwise, sw.js gained push/notificationclick handlers); sliding-window `RateLimitGuard` on state-changing requests keyed by user+method+route (`RATE_LIMIT_*`, 429 + `retry-after`, reads exempt); admin-only `GET /metrics` (Prometheus text: per-route request/5xx counters, orders-by-status, riders-online, uptime) with counters wired in `main.ts`; `docs/STABLE_API_DOMAIN.md` cutover runbook (named tunnel → `api.<domain>`, `media.<domain>` → R2 public access, `VITE_API_BASE` rebuild, 48 h overlap).
+- **Tested:** API build clean; `VERIFY OK` with 12 new wave-4 checks (POD media key + media_files bytes, push auth/CRUD, metrics 401/403/admin-200 with Prometheus body, 429 burst on one endpoint while reads stay 200); live: migration 016 applied, API task healthy on :3000 and via tunnel (health 200, metrics/push anon 401), CF version `e80a01e3-9533-4c85-bbe3-9db30831de42` serving `index-D7cGC_gT.js`, web typecheck+build clean, clean Android build.
 
 ## Wave 5 — go-live polish (demo-badge removal + global product inventory)
 status: pending — scope (product owner): (1) remove all demo badges/labels so the app looks totally live, dev conveniences config-gated only; (2) shopkeepers add inventory by reusing the global product list or creating a new global product, with their own price/stock per listing.
