@@ -1,4 +1,5 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import {
   assertTransition,
   canSeeRiderLiveLocation,
@@ -25,6 +26,9 @@ import { Db } from "../../db/db.service";
 import { CatalogService, type ShopRow } from "../catalog/catalog.service";
 import { LedgerService } from "../ledger/ledger.service";
 import { MediaService } from "../media/media.service";
+// Imported for a deferred ModuleRef lookup only (payments ↔ orders is circular);
+// never referenced at module evaluation time.
+import { PaymentsService } from "../payments/payments.service";
 import { PushService } from "../push/push.service";
 import { WalletService } from "../wallet/wallet.service";
 import { OsrmService } from "./osrm.service";
@@ -129,6 +133,7 @@ interface CheckoutLine {
 
 @Injectable()
 export class OrdersService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(OrdersService.name);
   constructor(
     private readonly db: Db,
     private readonly settings: Settings,
@@ -140,6 +145,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly wallet: WalletService,
     private readonly media: MediaService,
     private readonly push: PushService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   private sweeper?: NodeJS.Timeout;
@@ -534,6 +540,19 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       0,
     );
 
+    // Audit fix O7: enforce the shop's minimum order. The shop row is already
+    // locked FOR UPDATE by the caller in this same tx, so this read is race-free.
+    const minOrder = await client.query<{ min_order_paise: number }>(
+      "SELECT min_order_paise FROM shops WHERE id = $1",
+      [input.shopId],
+    );
+    if (itemsTotal < (minOrder.rows[0]?.min_order_paise ?? 0)) {
+      throw AppError.conflict("below_min_order", "This order is below the shop's minimum order amount", {
+        minOrderPaise: minOrder.rows[0]?.min_order_paise ?? 0,
+        itemsTotalPaise: itemsTotal,
+      });
+    }
+
     // Coupon pricing happens inside the tx so used_count increments atomically.
     const { discountPaise, couponCode } = await this.wallet.priceCoupon(client, input.couponCode, itemsTotal);
     const total = Math.max(
@@ -555,7 +574,9 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       const slot = activeSlots.rows.find((row) => row.id === input.slotId);
       if (!slot) throw AppError.badRequest("invalid_slot", "That slot does not belong to this shop or is inactive");
       const used = await client.query<{ used: string }>(
-        "SELECT count(*)::text AS used FROM orders WHERE slot_id = $1 AND created_at::date = current_date",
+        `SELECT count(*)::text AS used FROM orders
+          WHERE slot_id = $1 AND created_at::date = current_date
+            AND status NOT IN ('CANCELLED','REFUNDED','CANCELLATION_REQUESTED')`,
         [slot.id],
       );
       if (Number(used.rows[0]?.used ?? 0) >= slot.capacity) {
@@ -938,43 +959,48 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   /** Rotates and returns a code to the party allowed to see it. */
   async revealCode(orderId: string, actor: { id: string; role: Role }, kind: "pickup" | "delivery") {
-    const order = await this.db.one<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
-    if (!order) throw AppError.notFound("order_not_found", "Order not found");
-    if (order.status === "CANCELLED" || order.status === "REFUNDED") {
-      throw AppError.conflict("order_closed", "This order is closed");
-    }
-    const code = generateDeliveryCode();
-    if (kind === "pickup") {
-      if (actor.role !== "ADMIN") {
-        const owned = await this.db.one("SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2", [
-          order.shop_id,
-          actor.id,
+    // Audit fix O6: rotate the OTP hash inside a tx with the order row locked,
+    // so concurrent reveals cannot hand out a stale code.
+    return this.db.tx(async (client) => {
+      const result = await client.query<OrderRow>("SELECT * FROM orders WHERE id = $1 FOR UPDATE", [orderId]);
+      const order = result.rows[0];
+      if (!order) throw AppError.notFound("order_not_found", "Order not found");
+      if (order.status === "CANCELLED" || order.status === "REFUNDED" || order.status === "REFUND_PENDING") {
+        throw AppError.conflict("order_closed", "This order is closed");
+      }
+      const code = generateDeliveryCode();
+      if (kind === "pickup") {
+        if (actor.role !== "ADMIN") {
+          const owned = await client.query("SELECT 1 FROM shops WHERE id = $1 AND owner_user_id = $2", [
+            order.shop_id,
+            actor.id,
+          ]);
+          if (owned.rowCount === 0) throw AppError.forbidden("not_shop_owner", "Only the shop can reveal the pickup code");
+        }
+        if (!["READY_FOR_PICKUP", "RIDER_ASSIGNED", "PICKED_UP"].includes(order.status)) {
+          throw AppError.conflict("pickup_code_unavailable", "Pickup code is available once the order is ready");
+        }
+        await client.query("UPDATE orders SET pickup_otp_hash = $2 WHERE id = $1", [
+          orderId,
+          hashSecret(code),
         ]);
-        if (!owned) throw AppError.forbidden("not_shop_owner", "Only the shop can reveal the pickup code");
+        return { kind, orderId, code };
       }
-      if (!["READY_FOR_PICKUP", "RIDER_ASSIGNED", "PICKED_UP"].includes(order.status)) {
-        throw AppError.conflict("pickup_code_unavailable", "Pickup code is available once the order is ready");
+      if (order.customer_id !== actor.id && actor.role !== "ADMIN") {
+        throw AppError.forbidden("not_customer", "Only the customer can reveal the delivery code");
       }
-      await this.db.query("UPDATE orders SET pickup_otp_hash = $2 WHERE id = $1", [
+      if (!["PICKED_UP", "OUT_FOR_DELIVERY"].includes(order.status)) {
+        throw AppError.conflict(
+          "delivery_code_unavailable",
+          "Delivery code is available once the rider has picked up the order",
+        );
+      }
+      await client.query("UPDATE orders SET delivery_otp_hash = $2 WHERE id = $1", [
         orderId,
         hashSecret(code),
       ]);
       return { kind, orderId, code };
-    }
-    if (order.customer_id !== actor.id && actor.role !== "ADMIN") {
-      throw AppError.forbidden("not_customer", "Only the customer can reveal the delivery code");
-    }
-    if (!["PICKED_UP", "OUT_FOR_DELIVERY", "ARRIVED_AT_CUSTOMER"].includes(order.status)) {
-      throw AppError.conflict(
-        "delivery_code_unavailable",
-        "Delivery code is available once the rider has picked up the order",
-      );
-    }
-    await this.db.query("UPDATE orders SET delivery_otp_hash = $2 WHERE id = $1", [
-      orderId,
-      hashSecret(code),
-    ]);
-    return { kind, orderId, code };
+    });
   }
 
   async verifyPickupCode(orderId: string, code: string): Promise<boolean> {
@@ -1030,7 +1056,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         });
       }
 
-      const updated = await client.query<OrderRow>(
+      await client.query<OrderRow>(
         `UPDATE orders SET status = $2,
                            cancellation_reason = COALESCE($3, cancellation_reason),
                            cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN now() ELSE cancelled_at END,
@@ -1046,9 +1072,77 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
       if (to === "CANCELLED") {
         await this.releaseStock(client, order.id);
+        // Audit fix O1: a cancelled PAID order must return money. The wallet
+        // portion is credited back atomically in this tx; a provider-paid
+        // remainder moves to REFUND_PENDING and the provider refund runs after
+        // commit (provider I/O never lives inside a transaction).
+        if (order.payment_status === "PAID") {
+          const walletUsed = await client.query<{ used: string }>(
+            "SELECT COALESCE(sum(amount_paise), 0)::text AS used FROM wallet_transactions WHERE order_id = $1 AND type = 'DEBIT'",
+            [order.id],
+          );
+          const walletDebit = Number(walletUsed.rows[0]?.used ?? 0);
+          if (walletDebit > 0) {
+            await this.wallet.credit(order.customer_id, walletDebit, "ORDER_REFUND", {
+              orderId: order.id,
+              client,
+            });
+          }
+          const payment = await client.query<{
+            id: string; provider: string; amount_paise: number; status: string;
+          }>(
+            `SELECT id, provider, amount_paise, status FROM payments
+              WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+            [order.id],
+          );
+          const providerPaid = payment.rows[0] && payment.rows[0].status === "PAID" && payment.rows[0].amount_paise > 0;
+          if (providerPaid) {
+            assertTransition("order", "CANCELLED", "REFUND_PENDING", "SYSTEM");
+            await client.query(
+              "UPDATE orders SET status = 'REFUND_PENDING', updated_at = now() WHERE id = $1 AND status = 'CANCELLED'",
+              [order.id],
+            );
+            await client.query(
+              `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+               VALUES ($1,'CANCELLED','REFUND_PENDING','SYSTEM')`,
+              [order.id],
+            );
+            const orderId = order.id;
+            this.db.afterCommit(() => {
+              void this.moduleRef
+                .get(PaymentsService, { strict: false })
+                .refundPaidOrder(orderId)
+                .catch((error: Error) =>
+                  this.logger.error(`provider refund failed for order ${orderId}: ${error.message}`),
+                );
+            });
+          } else {
+            // Wallet-only payment: fully refunded above, close the loop now.
+            assertTransition("order", "CANCELLED", "REFUND_PENDING", "SYSTEM");
+            assertTransition("order", "REFUND_PENDING", "REFUNDED", "SYSTEM");
+            await client.query(
+              "UPDATE orders SET status = 'REFUNDED', updated_at = now() WHERE id = $1 AND status = 'CANCELLED'",
+              [order.id],
+            );
+            if (payment.rows[0]) {
+              await client.query(
+                "UPDATE payments SET status = 'REFUNDED', refunded_paise = amount_paise, updated_at = now() WHERE id = $1",
+                [payment.rows[0].id],
+              );
+            }
+            await client.query(
+              `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+               VALUES ($1,'CANCELLED','REFUNDED','SYSTEM')`,
+              [order.id],
+            );
+          }
+        }
       }
 
-      return { before: order, after: updated.rows[0]! };
+      // The refund block above may have moved the order past CANCELLED
+      // (REFUND_PENDING / REFUNDED); return the true final row.
+      const finalRow = await client.query<OrderRow>("SELECT * FROM orders WHERE id = $1", [orderId]);
+      return { before: order, after: finalRow.rows[0]! };
     });
 
     const { after } = outcome;
@@ -1161,11 +1255,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         [order.shop_id, order.delivery_lat, order.delivery_lng],
       );
       const distanceM = distance.rows[0]?.distance_m ?? 1000;
-      await client.query(
-        `INSERT INTO delivery_jobs (order_id, status, payout_paise, tip_paise, distance_m, offered_at)
-         VALUES ($1, 'OFFERED', $2, $3, $4, now()) ON CONFLICT (order_id) DO NOTHING`,
-        [order.id, order.rider_payout_paise, order.tip_paise, distanceM],
-      );
+      // Audit fix O3: a scheduled order paid online must NOT be offered to
+      // riders at payment time — the sweeper dispatches it at scheduled_for.
+      if (!order.scheduled_for || order.scheduled_for.getTime() <= Date.now()) {
+        await client.query(
+          `INSERT INTO delivery_jobs (order_id, status, payout_paise, tip_paise, distance_m, offered_at)
+           VALUES ($1, 'OFFERED', $2, $3, $4, now()) ON CONFLICT (order_id) DO NOTHING`,
+          [order.id, order.rider_payout_paise, order.tip_paise, distanceM],
+        );
+      }
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
          VALUES ($1, 'AWAITING_PAYMENT', 'CONFIRMED', NULL, 'SYSTEM')`,
@@ -1324,6 +1422,94 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     await client.query("UPDATE delivery_jobs SET status = 'CANCELLED' WHERE order_id = $1 AND status <> 'DELIVERED'", [
       orderId,
     ]);
+  }
+
+  /**
+   * Refund up to `amountPaise` of a paid order, splitting between the wallet
+   * portion (credited synchronously in the caller's tx) and the provider
+   * portion (refunded after commit; `refunded_paise` only moves on provider
+   * success). Capped at what is actually refundable. Audit fix O1.
+   * Returns { totalPaise, walletPaise, providerPaise }.
+   */
+  async refundOrderPortion(
+    client: PoolClient,
+    orderId: string,
+    amountPaise: number,
+    reason: string,
+  ): Promise<{ totalPaise: number; walletPaise: number; providerPaise: number }> {
+    const order = await client.query<{ customer_id: string }>(
+      "SELECT customer_id FROM orders WHERE id = $1 FOR UPDATE",
+      [orderId],
+    );
+    const customerId = order.rows[0]?.customer_id;
+    if (!customerId) throw AppError.notFound("order_not_found", "Order not found");
+
+    const payment = await client.query<{
+      id: string; provider: string; provider_payment_id: string | null;
+      amount_paise: number; status: string; refunded_paise: number;
+    }>(
+      `SELECT id, provider, provider_payment_id, amount_paise, status, refunded_paise
+         FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [orderId],
+    );
+    const p = payment.rows[0];
+    const providerRemaining = p && p.status === "PAID" ? Math.max(p.amount_paise - p.refunded_paise, 0) : 0;
+
+    const walletRows = await client.query<{ debited: string; refunded: string }>(
+      `SELECT COALESCE(sum(amount_paise) FILTER (WHERE type = 'DEBIT'), 0)::text AS debited,
+              COALESCE(sum(amount_paise) FILTER (WHERE type = 'CREDIT' AND reason IN ('ORDER_REFUND','ISSUE_REFUND')), 0)::text AS refunded
+         FROM wallet_transactions WHERE order_id = $1`,
+      [orderId],
+    );
+    const walletRemaining = Math.max(
+      Number(walletRows.rows[0]?.debited ?? 0) - Number(walletRows.rows[0]?.refunded ?? 0),
+      0,
+    );
+
+    const refund = Math.min(
+      Math.max(Math.floor(amountPaise), 0),
+      providerRemaining + walletRemaining,
+    );
+    const providerPaise = Math.min(refund, providerRemaining);
+    const walletPaise = refund - providerPaise;
+
+    if (walletPaise > 0) {
+      await this.wallet.credit(customerId, walletPaise, reason, { orderId, client });
+      await client.query(
+        `INSERT INTO ledger_entries (order_id, account, kind, amount_paise)
+         VALUES ($1, 'CUSTOMER', 'REFUND_CREDIT', $2), ($1, 'SHOP', 'REFUND_DEBIT', $2)`,
+        [orderId, walletPaise],
+      );
+    }
+    if (providerPaise > 0 && p) {
+      if (p.provider === "razorpay" && p.provider_payment_id) {
+        // Provider I/O must not run inside the caller's transaction; on success
+        // the provider portion is refunded and accounting updated afterwards.
+        const targetOrderId = orderId;
+        const providerAmount = providerPaise;
+        this.db.afterCommit(() => {
+          void this.moduleRef
+            .get(PaymentsService, { strict: false })
+            .refundOrderPortion(targetOrderId, providerAmount, reason)
+            .catch((error: Error) =>
+              this.logger.error(`provider refund failed for order ${targetOrderId}: ${error.message}`),
+            );
+        });
+      } else {
+        // Demo/stub provider: accounting only, atomically in this tx.
+        await client.query(
+          `UPDATE payments SET refunded_paise = refunded_paise + $2, updated_at = now()
+            WHERE id = $1 AND status = 'PAID'`,
+          [p.id, providerPaise],
+        );
+        await client.query(
+          `INSERT INTO ledger_entries (order_id, account, kind, amount_paise)
+           VALUES ($1, 'CUSTOMER', 'REFUND_CREDIT', $2), ($1, 'SHOP', 'REFUND_DEBIT', $2)`,
+          [orderId, providerPaise],
+        );
+      }
+    }
+    return { totalPaise: refund, walletPaise, providerPaise };
   }
 
   /** Marks a delivered order complete and settles money. Idempotent. */

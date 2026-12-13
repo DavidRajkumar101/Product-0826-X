@@ -591,7 +591,8 @@ export class CatalogService {
       id: string; start_minute: number; end_minute: number; capacity: number; used: string;
     }>(
       `SELECT s.id, s.start_minute, s.end_minute, s.capacity,
-              (SELECT count(*)::text FROM orders o WHERE o.slot_id = s.id AND o.created_at::date = current_date) AS used
+              (SELECT count(*)::text FROM orders o WHERE o.slot_id = s.id AND o.created_at::date = current_date
+                AND o.status NOT IN ('CANCELLED','REFUNDED','CANCELLATION_REQUESTED')) AS used
          FROM shop_delivery_slots s
         WHERE s.shop_id = $1 AND s.active
         ORDER BY s.start_minute`,

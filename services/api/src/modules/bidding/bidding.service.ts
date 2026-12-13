@@ -95,38 +95,24 @@ export class BiddingService {
       "request_cooldown_seconds",
       this.config.requestCooldownSeconds,
     );
-    const last = await this.db.one<{ created_at: Date }>(
-      "SELECT created_at FROM price_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 1",
-      [customerId],
-    );
-    if (last && Date.now() - last.created_at.getTime() < cooldown * 1000) {
-      throw AppError.tooManyRequests(
-        "request_cooldown",
-        "You just created a request. Wait a few seconds before trying again.",
-      );
-    }
-
-    const open = await this.db.one<{ count: string }>(
-      `SELECT count(*)::text AS count FROM price_requests
-        WHERE customer_id = $1 AND status = ANY($2::text[]) AND expires_at > now()`,
-      [customerId, [...OPEN_REQUEST_STATUSES]],
-    );
     const maxOpen = await this.settings.number("max_open_requests", this.config.maxOpenRequests);
     const maxQty = await this.settings.number(
       "max_quantity_per_item",
       this.config.maxQuantityPerItem,
     );
 
-    const validation = validateRequestInput({
+    // Basic shape validation first (no DB state needed); the cooldown and
+    // open-request limit are re-checked inside the insert tx below (audit M7).
+    const shape = validateRequestInput({
       mode: input.mode,
       items: input.items,
       maxQuantityPerItem: maxQty,
-      openRequestsByCustomer: Number(open?.count ?? 0),
-      maxOpenRequests: maxOpen,
+      openRequestsByCustomer: 0,
+      maxOpenRequests: Number.MAX_SAFE_INTEGER,
     });
-    if (!validation.ok) {
+    if (!shape.ok) {
       throw AppError.badRequest("invalid_request", "The request is not valid", {
-        errors: validation.errors,
+        errors: shape.errors,
       });
     }
 
@@ -185,6 +171,37 @@ export class BiddingService {
     const expiresAt = new Date(Date.now() + windowSeconds * 1000);
 
     const created = await this.db.tx(async (client) => {
+      // Audit fix M7: lock the user row for the whole tx so the cooldown and
+      // open-limit checks below cannot race a concurrent createRequest.
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [customerId]);
+      const last = await client.query<{ created_at: Date }>(
+        "SELECT created_at FROM price_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 1",
+        [customerId],
+      );
+      if (last.rows[0] && Date.now() - last.rows[0].created_at.getTime() < cooldown * 1000) {
+        throw AppError.tooManyRequests(
+          "request_cooldown",
+          "You just created a request. Wait a few seconds before trying again.",
+        );
+      }
+      const open = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM price_requests
+          WHERE customer_id = $1 AND status = ANY($2::text[]) AND expires_at > now()`,
+        [customerId, [...OPEN_REQUEST_STATUSES]],
+      );
+      const validation = validateRequestInput({
+        mode: input.mode,
+        items: input.items,
+        maxQuantityPerItem: maxQty,
+        openRequestsByCustomer: Number(open.rows[0]?.count ?? 0),
+        maxOpenRequests: maxOpen,
+      });
+      if (!validation.ok) {
+        throw AppError.badRequest("invalid_request", "The request is not valid", {
+          errors: validation.errors,
+        });
+      }
+
       const request = await client.query<RequestRow>(
         `INSERT INTO price_requests (customer_id, address_id, mode, status, radius_m, lat, lng, notes, expires_at)
          VALUES ($1,$2,$3,'SHOPS_NOTIFIED',$4,$5,$6,$7,$8)

@@ -16,11 +16,33 @@ the bottom; independent AI review + manual read of `packages/domain`).
 | 6 | No DB backups anywhere | `npm run db:backup` → `infrastructure/windows/backup-db.ps1`: locates `pg_dump` (PATH → `C:\tools\pgsql-17` → Program Files → running-process dir), custom-format dump to `C:\Users\aks\.nego\backups`, keeps newest 14. Tested live: 9.7 MB dump written. Schedule it via Task Scheduler for nightly runs |
 | 7 | API had a dead test script (`exit 0`) while a real `node:test` spec sat in `src/modules/chat/chat.service.spec.ts`, never executed | `@nego/api` test script is now `vitest run`; the chat spec was ported to vitest (23 tests) plus 3 new suites (`test/razorpay-signature`, `test/media-driver`, `test/crypto`) — **29/29 pass**. Root gains `npm run test:api` |
 
+## Business-module audit fixes (independent AI audit, applied in this pass)
+
+The independent audit (per-module verdicts below) found real correctness bugs
+beyond the platform items. All fixed here:
+
+| Audit # | Finding | Fix |
+| --- | --- | --- |
+| O1 (HIGH) | Cancelling a paid order never returned money — no wallet credit, no provider refund; issue "refunds" were accounting-only | `OrdersService.updateStatus` on `CANCELLED` with `payment_status=PAID`: wallet portion credited in-tx (`ORDER_REFUND`), provider remainder → `REFUND_PENDING` and `PaymentsService.refundPaidOrder` runs the Razorpay refund after commit (new `RazorpayService.refundPayment`), then `REFUNDED`; wallet-only orders go straight to `REFUNDED`. New shared `OrdersService.refundOrderPortion` splits wallet/provider and caps at refundable; `issues.resolve` now uses it, so issue refunds move real money too (demo providers bump `refunded_paise` in-tx; Razorpay bumps only after the provider confirms) |
+| O2 (HIGH) | Online payment amount basis inconsistent: provider was initialized/charged/verified against `total_paise`, but checkout stores `payments.amount_paise = total + tip − wallet` — any tipped or wallet-partial order could never be paid online | `payments.amount_paise` is now the single source of truth: `initializeRazorpay`, `verifyRazorpay`, the initialization response, and the webhook `capture` all compare against it; `finalizePaidOrder` already computed `total + tip − wallet` and is unchanged |
+| O3 | A scheduled order paid online was offered to riders immediately at payment time | `finalizePaidOrder` only inserts the delivery job when `scheduled_for` is null or due; the sweeper dispatches it at the scheduled time |
+| O4 | Slot capacity counted CANCELLED orders against the day's quota | Both count queries (orders + catalog public slots) now exclude `CANCELLED`/`REFUNDED`/`CANCELLATION_REQUESTED` |
+| O6 | `revealCode` rotated the OTP hash outside a tx; delivery-code gate listed a job status (`ARRIVED_AT_CUSTOMER`) that never appears on orders | Reveal now runs in a tx with `SELECT … FOR UPDATE`; delivery code allowed from `PICKED_UP`/`OUT_FOR_DELIVERY` only; closed orders (`CANCELLED`/`REFUND_PENDING`/`REFUNDED`) reject |
+| O7 | `min_order_paise` was display-only | Enforced in `createOrderTx` (shop row already locked in the same tx) |
+| V1 | `acceptJob` claimed the job before locking the order — rider could head to a cancelled order | Order row is locked `FOR UPDATE` first and must be in a live state; job claim stays CAS (`WHERE status='OFFERED'`) |
+| V2 | Job status updates had no compare-and-swap — retries/concurrency could regress the job and brick the order | `arriveAtShop` runs in a tx with row lock + CAS; `pickup`/`startDelivery`/`deliver` job updates are `WHERE status = $expected` with rowCount checks |
+| V3 | `acceptJob` jumps `OFFERED → HEADING_TO_SHOP`, which the delivery machine didn't allow | Added `OFFERED → HEADING_TO_SHOP` (RIDER) plus `HEADING_TO_SHOP/ACCEPTED → PICKED_UP` (RIDER) to the delivery machine |
+| D1/D2 | No customer-cancel from `OFFERS_RECEIVED`; no admin-cancel once the order is on the road (rider no-show bricked the order) | Machine gains `OFFERS_RECEIVED → CANCELLED` (CUSTOMER/ADMIN) and `READY_FOR_PICKUP`/`RIDER_ASSIGNED`/`PICKED_UP`/`OUT_FOR_DELIVERY → CANCELLATION_REQUESTED` (ADMIN) |
+| M7 | Bidding cooldown / max-open-requests were check-then-act outside the insert tx | User row locked `FOR UPDATE` for the whole insert tx; cooldown + open-count + validation re-checked inside |
+| A3 | OTP verify was check-then-act — concurrent verifies could both pass | Single tx: row `FOR UPDATE`, atomic `consumed_at` CAS, attempt increment capped `WHERE attempts < max` |
+| D3 | `rupeesToPaise` used float math (`1.005 → 100`) | Parses the decimal string and rounds half-up on the third decimal (`1.005 → 101`) |
+| P2 | No `trust proxy` behind the tunnel (rate-limit buckets keyed on the proxy IP); no security headers | `trust proxy = 1` + `x-content-type-options`/`x-frame-options`/`referrer-policy` headers in `main.ts` |
+
 ## Verified after the fixes
 
-- `@nego/api` build clean; `npm test -w @nego/api` 29/29; `npm test -w @nego/domain` 31/31
-- `npm run verify` → **VERIFY OK**, including the wave-4 check "burst trips the rate limit with 429" now exercising the Postgres store
-- Live: migration `017` applied, API task restarted, health OK on :3000 and via the tunnel; backup script run once successfully
+- `@nego/api` build + typecheck clean; `npm test -w @nego/api` 29/29; `npm test -w @nego/domain` 31/31
+- `npm run verify` → **VERIFY OK** (337 checks), including the wave-4 check "burst trips the rate limit with 429" against the Postgres store and the issue-refund check now asserting real `refunded_paise` movement
+- Live: migration `017` applied, API task restarted on the new build, health `{"ok":true,"database":"up"}` on :3000 and via the tunnel; backup script run once successfully (9.7 MB dump)
 
 ## Business-module audit verdict ("will it work?")
 

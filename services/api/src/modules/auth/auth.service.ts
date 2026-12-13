@@ -92,30 +92,47 @@ export class AuthService {
   }
 
   async verifyOtp(requestId: string, code: string, referralCode?: string) {
-    const otp = await this.db.one<{
-      id: string;
-      phone: string;
-      role: Role;
-      code_hash: string;
-      attempts: number;
-      expires_at: Date;
-      consumed_at: Date | null;
-    }>("SELECT * FROM otp_requests WHERE id = $1", [requestId]);
+    // Audit fix A3: consume the OTP with a single atomic compare-and-swap —
+    // concurrent verifies cannot both succeed, and the attempt counter can
+    // never exceed the max. The hash check happens on the locked row inside
+    // the tx so a wrong code only increments attempts once.
+    const consumed = await this.db.tx(async (client) => {
+      const locked = await client.query<{
+        id: string;
+        phone: string;
+        role: Role;
+        code_hash: string;
+        attempts: number;
+        expires_at: Date;
+        consumed_at: Date | null;
+      }>("SELECT * FROM otp_requests WHERE id = $1 FOR UPDATE", [requestId]);
+      const otp = locked.rows[0];
 
-    if (!otp) throw AppError.badRequest("otp_not_found", "This code request no longer exists");
-    if (otp.consumed_at) throw AppError.badRequest("otp_used", "This code was already used");
-    if (otp.expires_at.getTime() < Date.now()) {
-      throw AppError.badRequest("otp_expired", "This code has expired, request a new one");
-    }
-    if (otp.attempts >= this.config.otpMaxAttempts) {
-      throw AppError.tooManyRequests("otp_attempts_exceeded", "Too many wrong attempts");
-    }
-    if (!verifySecret(code, otp.code_hash)) {
-      await this.db.query("UPDATE otp_requests SET attempts = attempts + 1 WHERE id = $1", [otp.id]);
-      throw AppError.badRequest("otp_invalid", "Incorrect code");
-    }
+      if (!otp) throw AppError.badRequest("otp_not_found", "This code request no longer exists");
+      if (otp.consumed_at) throw AppError.badRequest("otp_used", "This code was already used");
+      if (otp.expires_at.getTime() < Date.now()) {
+        throw AppError.badRequest("otp_expired", "This code has expired, request a new one");
+      }
+      if (otp.attempts >= this.config.otpMaxAttempts) {
+        throw AppError.tooManyRequests("otp_attempts_exceeded", "Too many wrong attempts");
+      }
+      if (!verifySecret(code, otp.code_hash)) {
+        await client.query(
+          "UPDATE otp_requests SET attempts = attempts + 1 WHERE id = $1 AND attempts < $2",
+          [otp.id, this.config.otpMaxAttempts],
+        );
+        throw AppError.badRequest("otp_invalid", "Incorrect code");
+      }
 
-    await this.db.query("UPDATE otp_requests SET consumed_at = now() WHERE id = $1", [otp.id]);
+      const updated = await client.query(
+        `UPDATE otp_requests SET consumed_at = now()
+          WHERE id = $1 AND consumed_at IS NULL RETURNING id`,
+        [otp.id],
+      );
+      if (updated.rowCount === 0) throw AppError.badRequest("otp_used", "This code was already used");
+      return otp;
+    });
+    const otp = consumed;
 
     const user = await this.db.one<UserRow>(
       `INSERT INTO users (phone, role, referral_code) VALUES ($1, $2, $3)

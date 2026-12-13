@@ -22,6 +22,8 @@ interface Mapping {
   status: string;
   payment_status: string;
   total_paise: number;
+  /** payments.amount_paise — the provider-charged amount (total + tip − wallet). */
+  amount_paise: number;
 }
 
 export function verifyWebhookSignature(secret: string, rawBody: Buffer, signature: string): boolean {
@@ -93,7 +95,7 @@ export class RazorpayWebhookService {
     if (
       providerPayment.id !== paymentId ||
       providerPayment.order_id !== providerOrderId ||
-      providerPayment.amount !== mapping.total_paise ||
+      providerPayment.amount !== mapping.amount_paise ||
       providerPayment.currency !== "INR" ||
       providerPayment.status !== "captured"
     ) {
@@ -135,7 +137,7 @@ export class RazorpayWebhookService {
 
   private async mapping(providerOrderId: string): Promise<Mapping> {
     const mapping = await this.db.one<Mapping>(
-      `SELECT o.id, o.customer_id, o.status, o.payment_status, o.total_paise
+      `SELECT o.id, o.customer_id, o.status, o.payment_status, o.total_paise, p.amount_paise
          FROM payments p JOIN orders o ON o.id = p.order_id
         WHERE p.provider_order_id = $1`,
       [providerOrderId],

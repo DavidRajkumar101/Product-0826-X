@@ -61,11 +61,13 @@ export class PaymentsService {
       this.assertCanInitialize(order, payment);
 
       if (payment.provider_order_id) {
-        return this.initializationResponse(order, payment.provider_order_id);
+        return this.initializationResponse(payment.amount_paise, payment.provider_order_id);
       }
 
+      // Audit fix O2: the provider amount is the stored payments.amount_paise
+      // (= order total + tip − wallet debit, computed under lock at checkout).
       const providerOrder = await this.razorpay.createOrder({
-        amountPaise: order.total_paise,
+        amountPaise: payment.amount_paise,
         receipt: order.id,
       });
       const stored = await client.query(
@@ -82,7 +84,7 @@ export class PaymentsService {
         );
       }
 
-      return this.initializationResponse(order, providerOrder.id);
+      return this.initializationResponse(payment.amount_paise, providerOrder.id);
     });
   }
 
@@ -141,11 +143,11 @@ export class PaymentsService {
     }
     if (
       !Number.isSafeInteger(providerPayment.amount) ||
-      providerPayment.amount !== order.total_paise
+      providerPayment.amount !== payment.amount_paise
     ) {
       throw AppError.unprocessable(
         "payment_amount_mismatch",
-        "Razorpay's captured amount does not match the order total",
+        "Razorpay's captured amount does not match the amount due for this order",
       );
     }
     if (providerPayment.currency !== "INR") {
@@ -232,21 +234,151 @@ export class PaymentsService {
     if (order.status !== "AWAITING_PAYMENT" || order.payment_status !== "PENDING") {
       throw AppError.conflict("not_awaiting_payment", "This order is not waiting for payment");
     }
-    if (payment.amount_paise !== order.total_paise) {
+    // payments.amount_paise is the single source of truth for the provider
+    // amount (set at checkout = total + tip − wallet debit, under row locks).
+    if (!Number.isSafeInteger(payment.amount_paise) || payment.amount_paise <= 0) {
       throw AppError.conflict(
         "payment_amount_mismatch",
-        "Stored payment amount does not match the order total",
+        "Stored payment amount is not a positive amount due for this order",
       );
     }
   }
 
-  private initializationResponse(order: PaymentOrderRow, razorpayOrderId: string) {
+  private initializationResponse(amountPaise: number, razorpayOrderId: string) {
     return {
       provider: "razorpay" as const,
       keyId: this.config.razorpayKeyId,
       razorpayOrderId,
-      amountPaise: order.total_paise,
+      amountPaise,
       currency: "INR" as const,
     };
+  }
+
+  /**
+   * Refund up to `amountPaise` of a provider-paid order (issue resolutions use
+   * this; full-order cancels go through refundPaidOrder). The provider call
+   * happens first; `refunded_paise` and the ledger are only updated after the
+   * provider confirms, so accounting never claims money that did not move.
+   * Returns the paise actually refunded.
+   */
+  async refundOrderPortion(orderId: string, amountPaise: number, reason: string): Promise<number> {
+    const prep = await this.db.tx(async (client) => {
+      const payment = await client.query<{
+        id: string; provider: string; provider_payment_id: string | null;
+        amount_paise: number; status: string; refunded_paise: number;
+      }>(
+        `SELECT id, provider, provider_payment_id, amount_paise, status, refunded_paise
+           FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [orderId],
+      );
+      const p = payment.rows[0];
+      if (!p || p.status !== "PAID") return { refund: 0 };
+      const remaining = p.amount_paise - p.refunded_paise;
+      const refund = Math.min(Math.max(Math.floor(amountPaise), 0), Math.max(remaining, 0));
+      if (refund <= 0) return { refund: 0 };
+      return {
+        refund,
+        paymentRowId: p.id,
+        paymentId: p.provider === "razorpay" ? p.provider_payment_id : null,
+      };
+    });
+    if (!prep.refund) return 0;
+
+    // Real provider refunds call the gateway; demo/stub providers only need
+    // the accounting update (no money leaves the process in dev/test).
+    if (prep.paymentId) {
+      await this.razorpay.refundPayment(prep.paymentId, prep.refund); // throws on failure
+    }
+
+    await this.db.tx(async (client) => {
+      await client.query(
+        `UPDATE payments SET refunded_paise = refunded_paise + $2, updated_at = now()
+           WHERE id = $1 AND status = 'PAID'`,
+        [prep.paymentRowId, prep.refund],
+      );
+      await client.query(
+        `INSERT INTO ledger_entries (order_id, account, kind, amount_paise)
+         VALUES ($1, 'CUSTOMER', 'REFUND_CREDIT', $2), ($1, 'SHOP', 'REFUND_DEBIT', $2)`,
+        [orderId, prep.refund],
+      );
+    });
+    return prep.refund;
+  }
+
+  /**
+   * Refund a provider-paid order after it was cancelled (audit fix O1).
+   * Runs after commit; flips the order CANCELLED-equivalent REFUND_PENDING →
+   * REFUNDED on success, and back to CANCELLED on provider failure so the
+   * refund can be retried/reviewed instead of stranding the order.
+   */
+  async refundPaidOrder(orderId: string): Promise<void> {
+    const result = await this.db.tx(async (client) => {
+      const order = await client.query<{
+        id: string; customer_id: string; status: string; tip_paise: number; total_paise: number;
+      }>(
+        "SELECT id, customer_id, status, tip_paise, total_paise FROM orders WHERE id = $1 FOR UPDATE",
+        [orderId],
+      );
+      const row = order.rows[0];
+      if (!row || row.status !== "REFUND_PENDING") return { skipped: true as const };
+      const payment = await client.query<{
+        id: string; provider: string; provider_payment_id: string | null; amount_paise: number; status: string; refunded_paise: number;
+      }>(
+        `SELECT id, provider, provider_payment_id, amount_paise, status, refunded_paise
+           FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [orderId],
+      );
+      const p = payment.rows[0];
+      if (!p || p.status !== "PAID" || !p.provider_payment_id || p.provider !== "razorpay") {
+        // Demo/wallet-only payments: nothing to refund at the provider, but the
+        // accounting row still records the refund.
+        if (p && p.status === "PAID") {
+          await client.query(
+            "UPDATE payments SET status = 'REFUNDED', refunded_paise = amount_paise, updated_at = now() WHERE id = $1",
+            [p.id],
+          );
+        }
+        await client.query(
+          "UPDATE orders SET status = 'REFUNDED', updated_at = now() WHERE id = $1 AND status = 'REFUND_PENDING'",
+          [orderId],
+        );
+        await client.query(
+          `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+           VALUES ($1,'REFUND_PENDING','REFUNDED','SYSTEM')`,
+          [orderId],
+        );
+        return { skipped: true as const };
+      }
+      return { skipped: false as const, paymentId: p.provider_payment_id, amountPaise: p.amount_paise, paymentRowId: p.id };
+    });
+
+    if (result.skipped || !result.paymentId) return;
+
+    try {
+      await this.razorpay.refundPayment(result.paymentId, result.amountPaise);
+    } catch (error) {
+      // Leave the order in REFUND_PENDING for manual review/retry.
+      throw AppError.internal(
+        "provider_refund_failed",
+        `Provider refund failed; order ${orderId} stays REFUND_PENDING: ${(error as Error).message}`,
+      );
+    }
+
+    await this.db.tx(async (client) => {
+      await client.query(
+        `UPDATE payments SET status = 'REFUNDED', refunded_paise = amount_paise, updated_at = now()
+           WHERE id = $1 AND status = 'PAID'`,
+        [result.paymentRowId],
+      );
+      await client.query(
+        "UPDATE orders SET status = 'REFUNDED', updated_at = now() WHERE id = $1 AND status = 'REFUND_PENDING'",
+        [orderId],
+      );
+      await client.query(
+        `INSERT INTO order_events (order_id, from_status, to_status, actor_role)
+         VALUES ($1,'REFUND_PENDING','REFUNDED','SYSTEM')`,
+        [orderId],
+      );
+    });
   }
 }

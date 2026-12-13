@@ -163,6 +163,25 @@ export class DeliveryService {
         );
       }
 
+      // Audit fix V1: lock the order BEFORE claiming the job, and refuse jobs
+      // whose order is no longer live (cancelled/refunded/delivered). Claiming
+      // first could leave a rider heading to the shop for a dead order.
+      const jobRow = await client.query<{ order_id: string }>(
+        "SELECT order_id FROM delivery_jobs WHERE id = $1 AND status = 'OFFERED' AND rider_id IS NULL FOR UPDATE",
+        [jobId],
+      );
+      if (jobRow.rowCount === 0) {
+        throw AppError.conflict("job_unavailable", "This job was already taken");
+      }
+      const order = await client.query<{ id: string; customer_id: string; shop_id: string; status: string }>(
+        "SELECT id, customer_id, shop_id, status FROM orders WHERE id = $1 FOR UPDATE",
+        [jobRow.rows[0]!.order_id],
+      );
+      const row = order.rows[0]!;
+      if (!["CONFIRMED", "SHOP_ACCEPTED", "PREPARING", "READY_FOR_PICKUP"].includes(row.status)) {
+        throw AppError.conflict("order_not_live", `This order is no longer available (${row.status.toLowerCase()})`);
+      }
+
       const job = await client.query<JobRow>(
         `UPDATE delivery_jobs
             SET status = 'HEADING_TO_SHOP', rider_id = $2, accepted_at = now(), updated_at = now()
@@ -175,11 +194,6 @@ export class DeliveryService {
       }
       const accepted = job.rows[0]!;
 
-      const order = await client.query<{ id: string; customer_id: string; shop_id: string; status: string }>(
-        "SELECT id, customer_id, shop_id, status FROM orders WHERE id = $1 FOR UPDATE",
-        [accepted.order_id],
-      );
-      const row = order.rows[0]!;
       if (canTransition("order", row.status, "RIDER_ASSIGNED")) {
         await client.query("UPDATE orders SET status = 'RIDER_ASSIGNED' WHERE id = $1", [row.id]);
         await client.query(
@@ -204,14 +218,30 @@ export class DeliveryService {
   }
 
   async arriveAtShop(jobId: string, riderId: string) {
-    const job = await this.assertOwnedJob(jobId, riderId);
-    if (!canTransition("delivery", job.status, "ARRIVED_AT_SHOP")) {
-      throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
-    }
-    await this.db.query(
-      "UPDATE delivery_jobs SET status = 'ARRIVED_AT_SHOP' WHERE id = $1",
-      [jobId],
-    );
+    // Audit fix V2: compare-and-swap on the job row inside a tx — a concurrent
+    // or retried call can no longer regress the job status.
+    await this.db.tx(async (client) => {
+      const locked = await client.query<JobRow>(
+        "SELECT * FROM delivery_jobs WHERE id = $1 FOR UPDATE",
+        [jobId],
+      );
+      const job = locked.rows[0];
+      if (!job) throw AppError.notFound("job_not_found", "Delivery job not found");
+      if (job.rider_id !== riderId) {
+        throw AppError.forbidden("job_not_yours", "This delivery is assigned to another rider");
+      }
+      if (!canTransition("delivery", job.status, "ARRIVED_AT_SHOP")) {
+        throw AppError.conflict("invalid_job_state", `Job is ${job.status.toLowerCase()}`);
+      }
+      const updated = await client.query(
+        `UPDATE delivery_jobs SET status = 'ARRIVED_AT_SHOP', updated_at = now()
+          WHERE id = $1 AND status = $2 RETURNING id`,
+        [jobId, job.status],
+      );
+      if (updated.rowCount === 0) {
+        throw AppError.conflict("invalid_job_state", "Job status changed concurrently");
+      }
+    });
     return this.jobDetail(jobId, riderId);
   }
 
@@ -254,10 +284,14 @@ export class DeliveryService {
       }
 
       assertTransition("order", "RIDER_ASSIGNED", "PICKED_UP", "RIDER");
-      await client.query(
-        "UPDATE delivery_jobs SET status = 'PICKED_UP', picked_up_at = now() WHERE id = $1",
-        [jobId],
+      assertTransition("delivery", job.status, "PICKED_UP", "RIDER");
+      const jobUpdated = await client.query(
+        "UPDATE delivery_jobs SET status = 'PICKED_UP', picked_up_at = now() WHERE id = $1 AND status = $2",
+        [jobId, job.status],
       );
+      if (jobUpdated.rowCount === 0) {
+        throw AppError.conflict("invalid_job_state", "Job status changed concurrently");
+      }
       await client.query("UPDATE orders SET status = 'PICKED_UP' WHERE id = $1", [row.id]);
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
@@ -296,10 +330,13 @@ export class DeliveryService {
       if (!row) throw AppError.conflict("invalid_order_state", "Order is not picked up");
       assertTransition("order", "PICKED_UP", "OUT_FOR_DELIVERY", "RIDER");
       assertTransition("delivery", "PICKED_UP", "HEADING_TO_CUSTOMER", "RIDER");
-      await client.query(
-        "UPDATE delivery_jobs SET status = 'HEADING_TO_CUSTOMER' WHERE id = $1",
+      const jobUpdated = await client.query(
+        "UPDATE delivery_jobs SET status = 'HEADING_TO_CUSTOMER', updated_at = now() WHERE id = $1 AND status = 'PICKED_UP'",
         [jobId],
       );
+      if (jobUpdated.rowCount === 0) {
+        throw AppError.conflict("invalid_job_state", "Job status changed concurrently");
+      }
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
          VALUES ($1,'PICKED_UP','OUT_FOR_DELIVERY',$2,'RIDER')`,
@@ -342,11 +379,14 @@ export class DeliveryService {
       }
       assertTransition("delivery", "ARRIVED_AT_CUSTOMER", "DELIVERED", "RIDER");
 
-      await client.query(
+      const jobUpdated = await client.query(
         `UPDATE delivery_jobs SET status = 'DELIVERED', delivered_at = now(), updated_at = now()
-          WHERE id = $1`,
-        [jobId],
+          WHERE id = $1 AND status = $2`,
+        [jobId, job.status],
       );
+      if (jobUpdated.rowCount === 0) {
+        throw AppError.conflict("invalid_job_state", "Job status changed concurrently");
+      }
       await client.query(
         `INSERT INTO order_events (order_id, from_status, to_status, actor_id, actor_role)
          VALUES ($1,'OUT_FOR_DELIVERY','DELIVERED',$2,'RIDER')`,

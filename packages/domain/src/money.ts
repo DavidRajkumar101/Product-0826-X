@@ -30,10 +30,19 @@ export function formatINR(paise: Paise): string {
 
 /** Rupee input (number or decimal string) to paise, rounding half-up. */
 export function rupeesToPaise(rupees: number | string): Paise {
-  const value = typeof rupees === "string" ? Number(rupees.trim()) : rupees;
-  if (!Number.isFinite(value)) throw new Error(`invalid rupee value: ${rupees}`);
-  // Round through string decimals to avoid 0.1+0.2 style drift.
-  return Math.round(value * 100);
+  // Audit fix D3: parse on the decimal-string representation so values like
+  // 1.005 round half-up to 101 instead of suffering float drift (100).
+  const text = String(rupees).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) throw new Error(`invalid rupee value: ${rupees}`);
+  const negative = text.startsWith("-");
+  const [wholePart, fracPart = ""] = text.replace("-", "").split(".");
+  const wholePaise = Number(wholePart) * 100;
+  const fracDigits = (fracPart + "00").slice(0, 2);
+  const fracPaise = Number(fracDigits);
+  const extra = Number(fracPart[2] ?? "0") >= 5 ? 1 : 0; // half-up on the 3rd decimal
+  const paise = wholePaise + fracPaise + extra;
+  if (!Number.isSafeInteger(paise)) throw new Error(`invalid rupee value: ${rupees}`);
+  return negative ? -paise : paise;
 }
 
 export function paiseToRupees(paise: Paise): number {

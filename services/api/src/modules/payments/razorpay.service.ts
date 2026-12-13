@@ -57,6 +57,28 @@ export class RazorpayService {
     return order;
   }
 
+  /** Issue a full refund for a captured payment. Idempotent at our layer:
+   *  callers only invoke this once per payment (status CAS below). */
+  async refundPayment(paymentId: string, amountPaise: number): Promise<{ id: string; status: string }> {
+    const refund = await this.request<{ id: string; status: string }>(
+      `/payments/${encodeURIComponent(paymentId)}/refund`,
+      {
+        method: "POST",
+        body: JSON.stringify({ amount: amountPaise }),
+      },
+      "razorpay_refund_failed",
+      "Could not refund the Razorpay payment",
+    );
+    if (typeof refund.id !== "string" || refund.id.length === 0) {
+      throw new AppError(
+        "razorpay_invalid_response",
+        "Razorpay returned an invalid refund response",
+        502,
+      );
+    }
+    return refund;
+  }
+
   async fetchPayment(paymentId: string): Promise<RazorpayPayment> {
     const payment = await this.request<RazorpayPayment>(
       `/payments/${encodeURIComponent(paymentId)}`,

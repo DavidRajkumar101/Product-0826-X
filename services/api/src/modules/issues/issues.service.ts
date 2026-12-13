@@ -113,24 +113,11 @@ export class IssuesService {
 
       let refundPaise = 0;
       if (input.status === "RESOLVED") {
-        const payment = await one<{ amount_paise: number; refunded_paise: number }>(
-          client,
-          "SELECT amount_paise, refunded_paise FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1",
-          [order.id],
-        );
-        const remaining = payment ? payment.amount_paise - payment.refunded_paise : 0;
-        refundPaise = Math.min(Math.max(Math.floor(input.refundPaise ?? 0), 0), Math.max(remaining, 0));
-        if (refundPaise > 0) {
-          await client.query(
-            "UPDATE payments SET refunded_paise = refunded_paise + $2, updated_at = now() WHERE order_id = $1",
-            [order.id, refundPaise],
-          );
-          await client.query(
-            `INSERT INTO ledger_entries (order_id, account, kind, amount_paise)
-             VALUES ($1, 'CUSTOMER', 'REFUND_CREDIT', $2), ($1, 'SHOP', 'REFUND_DEBIT', $2)`,
-            [order.id, refundPaise],
-          );
-        }
+        // Audit fix O1: issue refunds must actually move money — wallet
+        // portion credited in this tx, provider portion refunded after commit.
+        // The cap covers wallet + provider minus what was already refunded.
+        const result = await this.orders.refundOrderPortion(client, order.id, input.refundPaise ?? 0, "ISSUE_REFUND");
+        refundPaise = result.totalPaise;
       }
 
       const updated = await one<IssueRow>(
