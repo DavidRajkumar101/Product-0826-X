@@ -27,6 +27,13 @@ Error envelope:
 | GET | `/discovery/shops?lat&lng&radiusM&limit` | approved, open shops inside radius ordered by distance |
 | GET | `/discovery/serviceability?lat&lng&radiusM` | `{ serviceable, shopCount, radiusM }` |
 
+## Discovery — riders (CUSTOMER, MERCHANT)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/discovery/riders?lat&lng&radiusM&limit` | online + KYC-approved + located riders in radius (default 2000 m, clamped 100–10 000). Items carry displayName, vehicleType, rating, busy, distanceBandM (rounded down to 500 m) — never coordinates or user ids |
+| GET | `/discovery/riders/count?shopId&radiusM` | `{ shopId, radiusM, onlineCount, availableCount }` — available = online and no active delivery job (`BUSY_DELIVERY_STATUSES`) |
+
 ## Catalogue
 
 | Method | Path | Notes |
@@ -64,7 +71,7 @@ Error envelope:
 | --- | --- | --- |
 | POST | `/orders/checkout` | `{ offerId }` (after selection) or `{ shopId, items[] }` (fixed) |
 | GET | `/orders` / `/orders/:id` | customer |
-| GET | `/orders/:id/tracking` | timeline + rider position when permitted |
+| GET | `/orders/:id/tracking` | CUSTOMER/MERCHANT/RIDER/ADMIN (order participants). Rider pin (`lat`/`lng` + `job_status`) is live for the whole post-acceptance journey (`LIVE_TRACKING_JOB_STATUSES`: HEADING_TO_SHOP … ARRIVED_AT_CUSTOMER); null before acceptance. `rider.location.updated` is emitted to both the customer and the shop on every accepted-leg position update |
 | POST | `/orders/:id/pay` | demo UPI confirm: `AWAITING_PAYMENT → CONFIRMED` |
 | POST | `/orders/:id/cancel` | customer requests cancellation |
 | GET | `/merchant/orders` | shop queue |
