@@ -8,6 +8,7 @@ import { AppConfig } from "./config/app-config";
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: false, rawBody: true });
   const config = app.get(AppConfig);
+  config.validate(); // fail fast on unsafe production configuration
 
   // API responses are all live data. Express' default ETag made browsers send
   // If-None-Match and receive 304s with no body, which is useless for fetch()
@@ -37,7 +38,21 @@ async function bootstrap(): Promise<void> {
   });
 
   app.setGlobalPrefix("api/v1");
-  app.enableCors({ origin: true, credentials: true });
+  if (config.corsOrigins) {
+    // Explicit allowlist (production): only these page origins may call the API.
+    app.enableCors({
+      origin: (origin: string | undefined, callback: (err: Error | null, ok?: boolean) => void) => {
+        // Non-browser clients (APK webview on capacitor://, curl, server-to-server)
+        // send no Origin header and are allowed.
+        if (!origin || config.corsOrigins!.includes(origin)) callback(null, true);
+        else callback(new Error(`origin ${origin} not allowed`), false);
+      },
+      credentials: true,
+    });
+  } else {
+    // Legacy/dev: any origin. Logged loudly in production by AppConfig.validate.
+    app.enableCors({ origin: true, credentials: true });
+  }
   app.enableShutdownHooks();
 
   await app.listen(config.port, "0.0.0.0");

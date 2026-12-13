@@ -19,6 +19,8 @@
     "sim:validate": "node .opencode/harness-memory/validate.mjs",
     "db:migrate": "npm run migrate -w @nego/api",
     "db:seed": "npm run seed -w @nego/api",
+    "db:backup": "powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/windows/backup-db.ps1",
+    "test:api": "npm test -w @nego/api",
     "dev:api": "npm run build -w @nego/domain && npm run build -w @nego/api && npm run start -w @nego/api"
   }
 }

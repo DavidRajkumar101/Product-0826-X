@@ -74,7 +74,36 @@ export class AppConfig {
   readonly rateLimitEnabled = bool("RATE_LIMIT_ENABLED", true);
   readonly rateLimitMaxRequests = num("RATE_LIMIT_MAX_REQUESTS", 120);
   readonly rateLimitWindowSeconds = num("RATE_LIMIT_WINDOW_SECONDS", 60);
+  // 'db' (default) shares the limit across API replicas; 'memory' is per-process.
+  readonly rateLimitStore = process.env.RATE_LIMIT_STORE === "memory" ? "memory" : "db";
   readonly apiPublicBaseUrl = process.env.API_PUBLIC_BASE_URL ?? "";
+
+  // Comma-separated CORS origin allowlist. Unset = allow any origin (dev/legacy
+  // behavior, logged as a warning in production); set it to lock the API down.
+  readonly corsOriginsEnv = process.env.CORS_ORIGINS ?? "";
+  readonly corsOrigins: string[] | null = this.corsOriginsEnv.trim()
+    ? this.corsOriginsEnv.split(",").map((entry) => entry.trim()).filter(Boolean)
+    : null;
+
+  // Optional webhook that receives a JSON alert whenever a request 5xx's.
+  readonly alertWebhookUrl = process.env.ALERT_WEBHOOK_URL ?? "";
+
+  /** Startup guard: refuse unsafe production configuration. */
+  validate(): void {
+    if (this.nodeEnv !== "production") return;
+    const problems: string[] = [];
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET === "dev-only-change-me") {
+      problems.push("JWT_SECRET must be set to a strong random value in production");
+    }
+    if (this.otpDevMode) problems.push("OTP_DEV_MODE must be off in production (dev OTP codes leak)");
+    if (this.paymentsDemoMode) problems.push("PAYMENTS_DEMO_MODE must be off in production");
+    if (!this.corsOrigins) {
+      problems.push("CORS_ORIGINS is unset — API allows any origin; set an explicit allowlist");
+    }
+    if (problems.length > 0) {
+      throw new Error(`unsafe production configuration:\n - ${problems.join("\n - ")}`);
+    }
+  }
   readonly biddingWindowSeconds = num("BIDDING_WINDOW_SECONDS", 120);
   readonly offerValiditySeconds = num("OFFER_VALIDITY_SECONDS", 120);
   readonly platformFeePaise = num("PLATFORM_FEE_PAISE", 300);

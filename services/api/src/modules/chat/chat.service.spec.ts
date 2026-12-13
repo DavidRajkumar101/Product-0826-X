@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import type { AuthUser, Role } from "../../common/auth";
 import { AppError } from "../../common/errors";
 import type { RealtimeGateway } from "../../common/realtime.gateway";

@@ -18,11 +18,27 @@ interface SocketAuth {
   typ?: string;
 }
 
+/** CORS for the socket gateway mirrors the HTTP API: CORS_ORIGINS allowlist. */
+function socketCors(): { origin: boolean | string[] | ((origin: string, cb: (err: Error | null, ok?: boolean) => void) => void); credentials: boolean } {
+  const raw = process.env.CORS_ORIGINS ?? "";
+  const allow = raw.split(",").map((entry) => entry.trim()).filter(Boolean);
+  if (allow.length > 0) {
+    return {
+      origin: (origin, callback) => {
+        if (!origin || allow.includes(origin)) callback(null, true);
+        else callback(new Error(`origin ${origin} not allowed`), false);
+      },
+      credentials: true,
+    };
+  }
+  return { origin: true, credentials: true };
+}
+
 /**
  * Realtime is notification-only. Clients use events as a hint to refetch;
  * state is always recoverable over HTTP.
  */
-@WebSocketGateway({ namespace: "/rt", cors: { origin: true, credentials: true } })
+@WebSocketGateway({ namespace: "/rt", cors: socketCors() })
 export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(RealtimeGateway.name);
 
@@ -46,7 +62,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       const payload = await this.jwt.verifyAsync<SocketAuth>(token);
       const userId = payload.sub ?? payload.id;
       const role = payload.role;
-      if (!userId || !role) {
+      // Access tokens only — a leaked refresh token must not open a socket.
+      if (payload.typ !== "access" || !userId || !role) {
         client.disconnect(true);
         return;
       }

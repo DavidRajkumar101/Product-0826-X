@@ -6,12 +6,15 @@ import {
   HttpStatus,
   Logger,
 } from "@nestjs/common";
-import type { Response } from "express";
+import type { Request, Response } from "express";
+import { AppConfig } from "../config/app-config";
 import { AppError } from "./errors";
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
+
+  constructor(private readonly config: AppConfig) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
@@ -48,5 +51,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: { code: "internal_error", message: "Unexpected server error" },
     });
+    // Optional alerting: ALERT_WEBHOOK_URL receives a JSON ping per 5xx.
+    if (this.config.alertWebhookUrl) {
+      const request = host.switchToHttp().getRequest<Request>();
+      void fetch(this.config.alertWebhookUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          service: "nego-api",
+          severity: "error",
+          message: error.message,
+          method: request.method,
+          path: request.path,
+          time: new Date().toISOString(),
+        }),
+      }).catch(() => undefined);
+    }
   }
 }

@@ -11,7 +11,7 @@
     "migrate": "node dist/scripts/migrate.js",
     "seed": "node dist/scripts/seed.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "echo \"see npm run verify\" && exit 0",
+    "test": "vitest run",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
@@ -34,6 +34,7 @@
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
     "socket.io-client": "^4.8.1",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
   }
 }
