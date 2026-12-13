@@ -69,6 +69,31 @@ Error envelope:
 | PATCH | `/support/tickets/:id/status` | admin any status; owner may CLOSE own ticket |
 | GET | `/support/inbox?status` | ADMIN: all tickets with unread counts + last message |
 
+## Wallet, coupons & referrals
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/wallet` | any role: `{ balancePaise, transactions[] }` |
+| POST | `/wallet/topup` | `{ amountPaise }` — dev-mode only; refused when Razorpay is enabled |
+| GET | `/admin/coupons` · POST `/admin/coupons` · PATCH `/admin/coupons/:code` | ADMIN coupon admin; seeded `WELCOME10` (10% up to ₹50, min ₹200), `FLAT50` (₹50 off, min ₹300) |
+| POST | `/auth/otp/verify` | optional `referralCode`; first-time accounts credit ₹50 to both wallets (`REFERRAL_BONUS_PAISE`) |
+| GET | `/auth/me` | includes `referralCode` |
+
+## Checkout extensions (POST `/orders/checkout`)
+
+`couponCode`, `tipPaise` (clamped 0–`MAX_TIP_PAISE`), `walletPaise` (must not exceed balance; debit journaled as `ORDER_PAYMENT`, provider only sees the remainder), `slotId`, `scheduledFor` (30 min – 7 days ahead; a sweeper offers the delivery job at the scheduled time).
+
+## Reorder, favorites, slots, analytics, insights
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/orders/:id/reorder` | CUSTOMER owner-only; clones items + address into a fresh COD checkout at current prices |
+| GET/POST/DELETE | `/favorites`, `/favorites/:shopId` | CUSTOMER shop favorites |
+| GET | `/shops/:id/slots` | public; `{ id, start, end, capacity, used, remaining }` per active slot |
+| GET/POST | `/merchant/slots` · PATCH `/merchant/slots/:id` | MERCHANT slot management; slots become mandatory at checkout when any are active |
+| GET | `/merchant/analytics` | MERCHANT: lifetime GMV/customers/rating, 14-day daily GMV + avg prep (from order events), top products |
+| GET | `/riders/insights` | RIDER: tips, hourly demand, acceptance funnel + avg rating (30 days) |
+
 ## Catalogue
 
 | Method | Path | Notes |
