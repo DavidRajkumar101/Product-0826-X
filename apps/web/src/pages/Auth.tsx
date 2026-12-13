@@ -7,6 +7,7 @@ import { Brand } from "../components/AppShell";
 import { Empty, Toast } from "../components/ui";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { AddressBook } from "../components/AddressBook";
+import { WalletPanel } from "../components/WalletPanel";
 import { AppInstallCard } from "../components/AppInstallCard";
 
 const ROLES = [
@@ -139,6 +140,7 @@ export function Account() {
     <div className="page">
       {user.role === "CUSTOMER" && token ? (
         <>
+          <WalletPanel />
           <ProfileEditor token={token} phone={user.phone} addressCount={addressCount} />
           <AddressBook token={token} onChange={(addresses) => setAddressCount(addresses.length)} />
         </>

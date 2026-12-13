@@ -10,6 +10,7 @@ import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
 import { AppInstallCard } from "../components/AppInstallCard";
+import { FavoritesStrip } from "../components/FavoritesStrip";
 
 interface ShopSummary {
   id: string;
@@ -283,6 +284,8 @@ export default function Home() {
           </section>
         </>
       )}
+
+      <FavoritesStrip />
 
       <section className="section" id="nearby">
         <div className="section-head">

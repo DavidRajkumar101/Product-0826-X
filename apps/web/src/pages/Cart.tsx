@@ -29,6 +29,32 @@ export default function CartPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [riderAvail, setRiderAvail] = useState<number | null>(null);
+  // wave 3 — coupon, tip, wallet, slot, schedule
+  const [couponCode, setCouponCode] = useState("");
+  const [tipPaise, setTipPaise] = useState(0);
+  const [wallet, setWallet] = useState<{ balancePaise: number } | null>(null);
+  const [useWallet, setUseWallet] = useState(false);
+  const [slots, setSlots] = useState<{ id: string; start: string; end: string; remaining: number }[] | null>(null);
+  const [slotId, setSlotId] = useState<string | null>(null);
+  const [scheduledFor, setScheduledFor] = useState("");
+
+  useEffect(() => {
+    if (!token) { setWallet(null); return; }
+    api<{ balancePaise: number }>("/wallet", { token }).then(setWallet).catch(() => setWallet(null));
+  }, [token]);
+
+  useEffect(() => {
+    if (!cart.shopId) { setSlots(null); return; }
+    let cancelled = false;
+    api<{ id: string; start: string; end: string; remaining: number }[]>(`/shops/${cart.shopId}/slots`)
+      .then((response) => { if (!cancelled) { setSlots(response); setSlotId(response.length === 1 ? response[0].id : null); } })
+      .catch(() => { if (!cancelled) setSlots([]); });
+    return () => { cancelled = true; };
+  }, [cart.shopId]);
+
+  const minSchedule = new Date(Date.now() + 31 * 60_000);
+  const minScheduleLocal = new Date(minSchedule.getTime() - minSchedule.getTimezoneOffset() * 60_000)
+    .toISOString().slice(0, 16);
 
   useEffect(() => {
     if (!token || !cart.shopId) {
@@ -78,6 +104,11 @@ export default function CartPage() {
           addressId: delivery.addressId || undefined,
           recipient: delivery.recipient,
           paymentMethod,
+          couponCode: couponCode.trim() || undefined,
+          tipPaise,
+          walletPaise: useWallet && wallet ? Math.min(wallet.balancePaise, (quote?.totalPaise ?? 0) + tipPaise) : undefined,
+          slotId: slots && slots.length > 0 ? slotId ?? undefined : undefined,
+          scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : undefined,
         },
       });
       cart.clear();
@@ -183,6 +214,73 @@ export default function CartPage() {
               </div>
             </Field>
             {paymentMethod === "UPI" ? <p className="hint">Pay securely on the next screen with Razorpay. A demo gateway is available only in development.</p> : null}
+
+            <div className="divider" />
+            <Field label="Coupon code">
+              <div className="row">
+                <input
+                  className="input"
+                  style={{ flex: 1 }}
+                  placeholder="e.g. WELCOME10"
+                  value={couponCode}
+                  onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
+                  aria-label="Coupon code"
+                />
+              </div>
+            </Field>
+
+            {wallet && wallet.balancePaise > 0 ? (
+              <Field label="nego wallet">
+                <label className="wallet-row">
+                  <input
+                    type="checkbox"
+                    checked={useWallet}
+                    onChange={(event) => setUseWallet(event.target.checked)}
+                    aria-label="Use wallet balance"
+                  />
+                  <span>Use wallet balance <strong>{rupees(wallet.balancePaise)}</strong></span>
+                </label>
+              </Field>
+            ) : null}
+
+            <Field label="Tip your rider">
+              <div className="chips">
+                {[0, 2500, 5000, 10000].map((amount) => (
+                  <button key={amount} className={`chip ${tipPaise === amount ? "active" : ""}`} onClick={() => setTipPaise(amount)}>
+                    {amount === 0 ? "No tip" : rupees(amount)}
+                  </button>
+                ))}
+              </div>
+            </Field>
+
+            {slots && slots.length > 0 ? (
+              <Field label="Delivery slot">
+                <div className="chips">
+                  {slots.map((slot) => (
+                    <button
+                      key={slot.id}
+                      className={`chip ${slotId === slot.id ? "active" : ""}`}
+                      disabled={slot.remaining === 0}
+                      onClick={() => setSlotId(slot.id)}
+                    >
+                      {slot.start}–{slot.end}{slot.remaining === 0 ? " (full)" : ` · ${slot.remaining} left`}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            ) : null}
+
+            <Field label="Schedule for later (optional)">
+              <input
+                className="input"
+                type="datetime-local"
+                min={minScheduleLocal}
+                value={scheduledFor}
+                onChange={(event) => setScheduledFor(event.target.value)}
+                aria-label="Schedule delivery time"
+              />
+              {scheduledFor ? <p className="hint">Your order is placed now and the rider is offered the job at the scheduled time.</p> : null}
+            </Field>
           </section>
         </div>
 
@@ -196,13 +294,17 @@ export default function CartPage() {
               <div className="summary-row"><span>Delivery fee</span><span>{quote.deliveryFeePaise === 0 ? <b className="free-label">FREE</b> : rupees(quote.deliveryFeePaise)}</span></div>
               <div className="summary-row"><span>Platform fee</span><span>{rupees(quote.platformFeePaise)}</span></div>
               <div className="summary-row"><span>Taxes</span><span>{rupees(quote.taxPaise)}</span></div>
-              <div className="summary-row total"><span>To pay</span><span>{rupees(quote.totalPaise)}</span></div>
+              {tipPaise > 0 ? <div className="summary-row"><span>Rider tip</span><span>{rupees(tipPaise)}</span></div> : null}
+              {useWallet && wallet ? (
+                <div className="summary-row savings-row"><span>Wallet</span><span>− {rupees(Math.min(wallet.balancePaise, quote.totalPaise + tipPaise))}</span></div>
+              ) : null}
+              <div className="summary-row total"><span>To pay</span><span>{rupees(Math.max(quote.totalPaise + tipPaise - (useWallet && wallet ? Math.min(wallet.balancePaise, quote.totalPaise + tipPaise) : 0), 0))}</span></div>
             </motion.div>
           ) : !quoteError ? (
             <div className="bill-loading"><span className="loading-spinner" /><p className="small muted">Calculating your landed total…</p></div>
           ) : null}
           {error ? <p className="small error-text">{error}</p> : null}
-          <button className="btn block checkout-button" disabled={placing || !quote || !user || !delivery.ready} onClick={checkout}>
+          <button className="btn block checkout-button" disabled={placing || !quote || !user || !delivery.ready || (slots !== null && slots.length > 0 && !slotId)} onClick={checkout}>
             <span>{placing ? "Placing your order…" : "Place order"}</span>
             {quote && !placing ? <strong>{rupees(quote.totalPaise)} →</strong> : null}
           </button>

@@ -863,6 +863,44 @@ input, select, textarea { font: inherit; color: inherit; }
 .chat-bubble.admin { align-self: flex-start; }
 .chat-bubble p { margin: 0 0 4px; font-size: 13.5px; }
 .chat-bubble small { color: var(--muted); font-size: 10.5px; }
+
+/* wave 3 — favorites, wallet, analytics, insights */
+.fav-toggle {
+  align-self: flex-start; border: 1px solid var(--line); background: var(--surface-soft);
+  color: var(--muted); border-radius: 999px; width: 44px; height: 44px; font-size: 19px;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.fav-toggle.active { color: #ff5d7a; border-color: #ff5d7a; background: rgba(255, 93, 122, 0.1); }
+.fav-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.fav-card {
+  min-width: 150px; display: grid; gap: 3px; padding: 12px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+}
+.fav-card strong { font-size: 13.5px; }
+.fav-card small { color: var(--muted); font-size: 11px; }
+.fav-avatar {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--brand), var(--brand-deep)); color: #fff; font-weight: 800;
+}
+.wallet-balance { font-size: 15px; padding: 6px 14px; }
+.wallet-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.wallet-row input { width: 18px; height: 18px; accent-color: var(--brand); }
+.referral-card {
+  display: grid; gap: 2px; padding: 12px 14px; border: 1px dashed var(--brand);
+  border-radius: var(--radius); background: rgba(47, 107, 255, 0.06);
+}
+.referral-code { font-size: 20px; letter-spacing: 3px; color: var(--brand); }
+.wallet-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wallet-stats > div { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); display: grid; gap: 2px; }
+.wallet-stats strong { font-size: 16px; }
+.wallet-stats small { color: var(--muted); font-size: 10.5px; }
+.bar-track { flex-basis: 70px; height: 6px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; display: inline-block; }
+.bar-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--accent)); }
+.hourly-chart { display: flex; align-items: flex-end; gap: 3px; height: 72px; padding: 8px 0; }
+.hourly-chart i { flex: 1; min-width: 6px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--brand), var(--brand-deep)); opacity: 0.85; }
+.credit { color: var(--ok, #22c07a); }
+.debit { color: var(--danger); }
+.error-text { color: var(--danger); }
 .checkout-steps { display: flex; align-items: center; max-width: 480px; gap: 10px; }
 .checkout-steps > span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .checkout-steps b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-soft); border: 1px solid var(--line); font-size: 10px; }

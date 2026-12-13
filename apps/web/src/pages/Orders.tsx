@@ -258,6 +258,20 @@ export function OrderDetailPage() {
   if (!order) return <div className="page"><Skeleton height={160} /></div>;
 
   const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
+  const canReorder = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(order.status);
+
+  async function reorder() {
+    if (!token) return;
+    setBusy(true);
+    try {
+      const created = await api<{ id: string }>(`/orders/${id}/reorder`, { token, method: "POST" });
+      navigate(`/orders/${created.id}`);
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const rider = tracking?.rider;
   const legLabel = riderLegLabel(order.delivery?.status) ?? riderLegLabel(rider?.job_status);
 
@@ -427,11 +441,18 @@ export function OrderDetailPage() {
         <PaymentPanel orderId={id} orderCode={order.code} totalPaise={order.totals.totalPaise} onPaid={load} onToast={setToast} />
       ) : null}
 
-      {canCancel ? (
-        <button className="btn danger" disabled={busy} onClick={cancel} style={{ justifySelf: "start" }}>
-          Cancel order
-        </button>
-      ) : null}
+      <div className="row wrap">
+        {canCancel ? (
+          <button className="btn danger" disabled={busy} onClick={cancel}>
+            Cancel order
+          </button>
+        ) : null}
+        {canReorder ? (
+          <button className="btn secondary" disabled={busy} onClick={reorder}>
+            🔁 Reorder again
+          </button>
+        ) : null}
+      </div>
       <Toast message={toast} />
     </div>
   );

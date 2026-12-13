@@ -10,6 +10,7 @@ import { Empty, Field, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import Inventory from "./Inventory";
 import { MerchantOnboarding } from "../components/MerchantOnboarding";
+import { MerchantAnalytics } from "../components/MerchantAnalytics";
 import { KycStatusBadge } from "../components/KycDocumentUpload";
 
 interface ShopInfo {
@@ -60,7 +61,7 @@ const NEXT_STATUS: Record<string, { to: string; label: string } | undefined> = {
 export default function Merchant() {
   const { token, user } = useAuth();
   const [shops, setShops] = useState<ShopInfo[] | null>(null);
-  const [tab, setTab] = useState<"setup" | "requests" | "orders" | "inventory">("requests");
+  const [tab, setTab] = useState<"setup" | "requests" | "orders" | "inventory" | "insights">("requests");
   const [requests, setRequests] = useState<MerchantRequest[] | null>(null);
   const [orders, setOrders] = useState<MerchantOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,6 +177,9 @@ export default function Merchant() {
         <button className={tab === "inventory" ? "active" : ""} onClick={() => setTab("inventory")}>
           Inventory
         </button>
+        <button disabled={!approved} className={tab === "insights" ? "active" : ""} onClick={() => setTab("insights")}>
+          Insights
+        </button>
       </div>
 
       {error ? <Empty glyph="⚠️" title="Could not load" hint={error} /> : null}
@@ -202,6 +206,8 @@ export default function Merchant() {
             <OrderRow key={order.id} order={order} onDone={() => { loadOrders(); loadRequests(); }} onToast={setToast} />
           ))}
         </>
+      ) : tab === "insights" ? (
+        <MerchantAnalytics />
       ) : (
         <Inventory />
       )}

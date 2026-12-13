@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { productName, rupees } from "../lib/format";
 import { useAsync, Empty, Skeleton } from "../components/ui";
@@ -90,6 +91,7 @@ export default function ShopPage() {
               <h1>{shop.data.name}</h1>
               <p>{shop.data.address.line} · {shop.data.address.area}, {shop.data.address.city}</p>
             </div>
+            <FavoriteToggle shopId={shop.data.id} />
           </div>
           <div className="shop-hero-metrics">
             <div><span className="metric-icon">★</span><strong>{shop.data.rating.toFixed(1)}</strong><small>{shop.data.ratingCount} ratings</small></div>
@@ -206,6 +208,53 @@ export default function ShopPage() {
         ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+function FavoriteToggle({ shopId }: { shopId: string }) {
+  const { token, user } = useAuth();
+  const [favorited, setFavorited] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!token || user?.role !== "CUSTOMER") { setFavorited(null); return; }
+    let cancelled = false;
+    api<{ shopId: string }[]>("/favorites", { token })
+      .then((list) => { if (!cancelled) setFavorited(list.some((entry) => entry.shopId === shopId)); })
+      .catch(() => { if (!cancelled) setFavorited(false); });
+    return () => { cancelled = true; };
+  }, [token, user, shopId]);
+
+  if (!token || user?.role !== "CUSTOMER" || favorited === null) return null;
+
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      if (favorited) {
+        await api(`/favorites/${shopId}`, { token, method: "DELETE" });
+        setFavorited(false);
+      } else {
+        await api(`/favorites/${shopId}`, { token, method: "POST" });
+        setFavorited(true);
+      }
+    } catch {
+      // ignore — next mount re-syncs
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      className={`fav-toggle ${favorited ? "active" : ""}`}
+      disabled={busy}
+      onClick={toggle}
+      aria-pressed={favorited}
+      aria-label={favorited ? "Remove from favorites" : "Add to favorites"}
+      title={favorited ? "Favorited" : "Add to favorites"}
+    >
+      {favorited ? "♥" : "♡"}
+    </button>
   );
 }
 

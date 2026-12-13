@@ -7,6 +7,7 @@ import { Empty, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { OrderChat } from "../components/OrderChat";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import { RiderOnboarding } from "../components/RiderOnboarding";
+import { RiderInsights } from "../components/RiderInsights";
 
 interface AvailableJob {
   id: string;
@@ -248,6 +249,8 @@ export default function Rider() {
           </div>
         </div>
       </section>
+
+      <RiderInsights />
 
       {error ? <Empty glyph="⚠️" title="Could not load runs" hint={error} /> : null}
 
