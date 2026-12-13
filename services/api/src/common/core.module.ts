@@ -3,6 +3,7 @@ import { JwtModule } from "@nestjs/jwt";
 import { AppConfig } from "../config/app-config";
 import { Db } from "../db/db.service";
 import { Idempotency } from "./idempotency.service";
+import { MetricsService } from "./metrics.service";
 import { RealtimeGateway } from "./realtime.gateway";
 import { Settings } from "./settings.service";
 
@@ -19,7 +20,7 @@ import { Settings } from "./settings.service";
       }),
     }),
   ],
-  providers: [AppConfig, Db, Settings, Idempotency, RealtimeGateway],
-  exports: [AppConfig, Db, Settings, Idempotency, RealtimeGateway, JwtModule],
+  providers: [AppConfig, Db, Settings, Idempotency, RealtimeGateway, MetricsService],
+  exports: [AppConfig, Db, Settings, Idempotency, RealtimeGateway, MetricsService, JwtModule],
 })
 export class CoreModule {}

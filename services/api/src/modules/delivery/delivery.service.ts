@@ -5,7 +5,9 @@ import { AppError } from "../../common/errors";
 import { RealtimeGateway } from "../../common/realtime.gateway";
 import { Db } from "../../db/db.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { MediaService } from "../media/media.service";
 import { OrdersService } from "../orders/orders.service";
+import { PushService } from "../push/push.service";
 import { validatePhoto, type UploadedPhotoFile } from "../customer/photo";
 
 interface JobRow {
@@ -34,6 +36,8 @@ export class DeliveryService {
     private readonly orders: OrdersService,
     private readonly ledger: LedgerService,
     private readonly realtime: RealtimeGateway,
+    private readonly media: MediaService,
+    private readonly push: PushService,
   ) {}
 
   /** Proof-of-delivery photo, only once the rider is at the customer's door. */
@@ -54,19 +58,29 @@ export class DeliveryService {
           status: job.status,
         });
       }
+      const photoKey = await this.media.store("pod", bytes, mime);
       await client.query(
-        "UPDATE delivery_jobs SET pod_photo = $2, pod_photo_mime = $3, pod_photo_at = now() WHERE id = $1",
-        [jobId, bytes, mime],
+        `UPDATE delivery_jobs
+            SET pod_photo_key = $2, pod_photo = $3, pod_photo_mime = $4, pod_photo_at = now()
+          WHERE id = $1`,
+        [jobId, photoKey, this.media.driver === "db" ? bytes : null, mime],
       );
       const order = await one<{ customer_id: string; shop_id: string }>(
         client,
         "SELECT customer_id, shop_id FROM orders WHERE id = $1",
         [job.order_id],
       );
-      return { jobId: job.id, orderId: job.order_id, customerId: order?.customer_id, shopId: order?.shop_id };
+      return { jobId: job.id, orderId: job.order_id, customerId: order?.customer_id, shopId: order?.shop_id, photoKey };
     }).then((result) => {
       const payload = { orderId: result.orderId, jobId: result.jobId };
-      if (result.customerId) this.realtime.emitToCustomer(result.customerId, "pod.uploaded", payload);
+      if (result.customerId) {
+        this.realtime.emitToCustomer(result.customerId, "pod.uploaded", payload);
+        void this.push.notifyUser(result.customerId, {
+          title: "Your order was delivered 📸",
+          body: "Your rider left a proof-of-delivery photo.",
+          data: { orderId: result.orderId, screen: "order" },
+        });
+      }
       if (result.shopId) this.realtime.emitToShop(result.shopId, "pod.uploaded", payload);
       return { ok: true, orderId: result.orderId, jobId: result.jobId };
     });

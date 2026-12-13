@@ -1,5 +1,7 @@
-import { Controller, Get, Module } from "@nestjs/common";
-import { Public } from "../../common/auth";
+import { Controller, Get, Module, Res } from "@nestjs/common";
+import type { Response } from "express";
+import { Public, Roles } from "../../common/auth";
+import { MetricsService } from "../../common/metrics.service";
 import { Db } from "../../db/db.service";
 
 @Controller()
@@ -28,5 +30,18 @@ export class HealthController {
   }
 }
 
-@Module({ controllers: [HealthController] })
+@Controller()
+export class MetricsController {
+  constructor(private readonly metrics: MetricsService) {}
+
+  @Roles("ADMIN")
+  @Get("metrics")
+  async render(@Res() response: Response) {
+    response.status(200);
+    response.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    response.end(await this.metrics.render());
+  }
+}
+
+@Module({ controllers: [HealthController, MetricsController] })
 export class HealthModule {}

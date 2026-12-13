@@ -24,6 +24,8 @@ import { AppConfig } from "../../config/app-config";
 import { Db } from "../../db/db.service";
 import { CatalogService, type ShopRow } from "../catalog/catalog.service";
 import { LedgerService } from "../ledger/ledger.service";
+import { MediaService } from "../media/media.service";
+import { PushService } from "../push/push.service";
 import { WalletService } from "../wallet/wallet.service";
 import { OsrmService } from "./osrm.service";
 
@@ -136,6 +138,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly config: AppConfig,
     private readonly osrm: OsrmService,
     private readonly wallet: WalletService,
+    private readonly media: MediaService,
+    private readonly push: PushService,
   ) {}
 
   private sweeper?: NodeJS.Timeout;
@@ -774,6 +778,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           totalPaise: order.total_paise,
           scheduled: Boolean(order.scheduled_for),
         });
+        void this.push.notifyUser(order.customer_id, {
+          title: order.scheduled_for ? "Order scheduled ✅" : "Order confirmed ✅",
+          body: `${order.code} is ${order.scheduled_for ? "scheduled" : "confirmed"} — track it live.`,
+          data: { orderId: order.id, screen: "order" },
+        });
         // Scheduled orders notify the shop and riders when the sweeper dispatches.
         if (!order.scheduled_for) {
           this.realtime.emitToShop(order.shop_id, "order.created", {
@@ -1241,6 +1250,16 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   /** POD photo for an order — order participants only. */
   async podForOrder(orderId: string, actor: { id: string; role: Role }) {
     await this.orderDetail(orderId, actor); // participant authorization
+    // Prefer the media key (R2/CDN or media_files); fall back to the legacy blob.
+    const keyed = await this.db.one<{ key: string }>(
+      "SELECT pod_photo_key AS key FROM delivery_jobs WHERE order_id = $1 AND pod_photo_key IS NOT NULL",
+      [orderId],
+    );
+    if (keyed) {
+      const url = this.media.publicUrl(keyed.key);
+      if (url) return { redirect: url };
+      return this.media.load(keyed.key);
+    }
     return this.db.one<{ mime: string; bytes: Buffer }>(
       `SELECT j.pod_photo_mime AS mime, j.pod_photo AS bytes
          FROM delivery_jobs j

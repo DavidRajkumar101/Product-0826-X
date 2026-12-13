@@ -60,6 +60,19 @@ export class AppConfig {
   readonly riderDiscoveryRadiusM = num("RIDER_DISCOVERY_RADIUS_M", 2000);
   readonly referralBonusPaise = num("REFERRAL_BONUS_PAISE", 5000);
   readonly maxTipPaise = num("MAX_TIP_PAISE", 100_000);
+
+  // wave 4 — hardening
+  readonly mediaDriver = process.env.MEDIA_DRIVER ?? "db"; // 'db' | 'r2'
+  readonly r2AccountId = process.env.R2_ACCOUNT_ID ?? "";
+  readonly r2AccessKeyId = process.env.R2_ACCESS_KEY_ID ?? "";
+  readonly r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY ?? "";
+  readonly r2Bucket = process.env.R2_BUCKET ?? "";
+  readonly r2PublicBaseUrl = process.env.R2_PUBLIC_BASE_URL ?? ""; // e.g. https://media.nego-market.example
+  readonly expoAccessToken = process.env.EXPO_ACCESS_TOKEN ?? "";
+  readonly rateLimitEnabled = bool("RATE_LIMIT_ENABLED", true);
+  readonly rateLimitMaxRequests = num("RATE_LIMIT_MAX_REQUESTS", 120);
+  readonly rateLimitWindowSeconds = num("RATE_LIMIT_WINDOW_SECONDS", 60);
+  readonly apiPublicBaseUrl = process.env.API_PUBLIC_BASE_URL ?? "";
   readonly biddingWindowSeconds = num("BIDDING_WINDOW_SECONDS", 120);
   readonly offerValiditySeconds = num("OFFER_VALIDITY_SECONDS", 120);
   readonly platformFeePaise = num("PLATFORM_FEE_PAISE", 300);

@@ -232,6 +232,8 @@ async function main() {
       OTP_DEV_MODE: "true",
       OTP_DEV_CODE: "123456",
       JWT_SECRET: "verify-secret",
+      RATE_LIMIT_MAX_REQUESTS: "25",
+      RATE_LIMIT_WINDOW_SECONDS: "60",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1796,6 +1798,55 @@ async function main() {
       body: { requestId: selfReferral.body.requestId, code: selfReferral.body.devCode, referralCode: "ZZZZZZZZ" },
     });
     check("unknown referral code is ignored, not an error", selfVerify.status === 201, selfVerify.status);
+
+    section("wave 4 — media, push, rate limit, metrics");
+
+    const podKeyRow = (await databaseQuery(
+      "SELECT pod_photo_key FROM delivery_jobs WHERE order_id = $1 AND pod_photo_key IS NOT NULL LIMIT 1",
+      [orderId],
+    )).rows[0];
+    check("POD upload stored a media key", Boolean(podKeyRow?.pod_photo_key), podKeyRow);
+    const mediaRow = podKeyRow
+      ? (await databaseQuery("SELECT key, mime, size_bytes FROM media_files WHERE key = $1", [podKeyRow.pod_photo_key])).rows[0]
+      : null;
+    check("media fallback keeps bytes in media_files (db driver)", Boolean(mediaRow) && mediaRow.size_bytes > 0, mediaRow);
+
+    const anonPush = await call("POST", "/push/tokens", { body: { token: "ExponentPushToken[xxxxxxxx]", platform: "ANDROID" } });
+    check("push token register requires auth", anonPush.status === 401, anonPush.status);
+    const regPush = await call("POST", "/push/tokens", {
+      token: customer.token,
+      body: { token: "ExponentPushToken[wave4testcustomer]", platform: "ANDROID" },
+    });
+    check("push token registered", regPush.status === 201 && regPush.body.registered === true, regPush.body);
+    const pushCount = await call("GET", "/push/tokens", { token: customer.token });
+    check("push token listed for the owner", pushCount.status === 200 && pushCount.body.count >= 1, pushCount.body);
+    const delPush = await call("DELETE", "/push/tokens", {
+      token: customer.token,
+      body: { token: "ExponentPushToken[wave4testcustomer]", platform: "ANDROID" },
+    });
+    check("push token removed", delPush.status === 200 && delPush.body.registered === false, delPush.body);
+    const pushAfter = await call("GET", "/push/tokens", { token: customer.token });
+    check("push token gone after delete", pushAfter.body.count === 0, pushAfter.body);
+
+    const anonMetrics = await call("GET", "/metrics");
+    check("metrics require auth", anonMetrics.status === 401, anonMetrics.status);
+    const forbiddenMetrics = await call("GET", "/metrics", { token: customer.token });
+    check("metrics are admin-only", forbiddenMetrics.status === 403, forbiddenMetrics.status);
+    const metrics = await call("GET", "/metrics", { token: admin.token });
+    check(
+      "metrics expose prometheus counters and gauges",
+      metrics.status === 200 && typeof metrics.body === "string" && metrics.body.includes("nego_http_requests_total") && metrics.body.includes("nego_orders_by_status"),
+      typeof metrics.body === "string" ? metrics.body.slice(0, 120) : metrics.body,
+    );
+
+    let limited = null;
+    for (let attempt = 0; attempt < 40 && !limited; attempt += 1) {
+      const burst = await call("POST", "/wallet/topup", { token: customer.token, body: { amountPaise: 100 } });
+      if (burst.status === 429) limited = burst;
+    }
+    check("burst on one endpoint trips the rate limit with 429", Boolean(limited) && limited.body.error?.code === "rate_limited", limited?.body);
+    const stillServing = await call("GET", "/orders", { token: customer.token });
+    check("reads stay available while writes are limited", stillServing.status === 200, stillServing.status);
 
     // --------------------------------------------------- token rotation
     section("sessions");

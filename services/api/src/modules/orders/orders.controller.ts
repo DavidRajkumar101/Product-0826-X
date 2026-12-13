@@ -112,6 +112,13 @@ export class OrdersController {
   ) {
     const photo = await this.orders.podForOrder(id, user);
     if (!photo) throw AppError.notFound("pod_not_found", "No proof-of-delivery photo for this order");
+    if ("redirect" in photo) {
+      response.status(302);
+      response.setHeader("Location", photo.redirect);
+      response.setHeader("Cache-Control", "private, max-age=3600");
+      response.end();
+      return;
+    }
     response.status(200);
     response.setHeader("Content-Type", photo.mime);
     response.setHeader("Content-Length", photo.bytes.length);

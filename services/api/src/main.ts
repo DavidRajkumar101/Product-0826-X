@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import { MetricsService } from "./common/metrics.service";
 import { AppConfig } from "./config/app-config";
 
 async function bootstrap(): Promise<void> {
@@ -17,6 +18,21 @@ async function bootstrap(): Promise<void> {
   express.set("etag", false);
   app.use((_req: unknown, res: { setHeader: (key: string, value: string) => void }, next: () => void) => {
     res.setHeader("cache-control", "no-store");
+    next();
+  });
+
+  // Request counters for /metrics. Route is the raw path; the global prefix is
+  // stripped here so labels stay stable across deployments.
+  app.use((req: { method: string; path: string }, res: { on: (event: string, cb: () => void) => void }, next: () => void) => {
+    res.on("finish", () => {
+      try {
+        const metrics = app.get(MetricsService);
+        const route = req.path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id");
+        metrics.record(req.method, route, (res as unknown as { statusCode: number }).statusCode);
+      } catch {
+        // metrics must never break a request
+      }
+    });
     next();
   });
 
