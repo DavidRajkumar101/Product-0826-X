@@ -24,7 +24,9 @@ export class AppConfig {
   readonly jwtSecret = process.env.JWT_SECRET ?? "dev-only-change-me";
   readonly accessTtlSeconds = num("JWT_ACCESS_TTL_MINUTES", 15) * 60;
   readonly refreshTtlDays = num("JWT_REFRESH_TTL_DAYS", 30);
-  readonly otpDevMode = bool("OTP_DEV_MODE", true);
+  // Wave 5 go-live: dev OTP codes are a dev convenience — off by default in
+  // production, enabled explicitly via OTP_DEV_MODE (the local wrapper sets it).
+  readonly otpDevMode = bool("OTP_DEV_MODE", this.nodeEnv !== "production");
   readonly otpDevCode = process.env.OTP_DEV_CODE ?? "123456";
   readonly otpTtlSeconds = num("OTP_TTL_SECONDS", 300);
   readonly otpMaxAttempts = num("OTP_MAX_ATTEMPTS", 5);

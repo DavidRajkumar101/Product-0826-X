@@ -42,7 +42,7 @@ export default function Admin() {
       .catch(() => undefined);
   }, [token]);
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as an operator" hint="Use the demo admin account." />;
+  if (!token) return <Empty glyph="🔐" title="Sign in as an operator" hint="Sign in with your mobile number to continue." />;
   if (error) return <Empty glyph="⚠️" title="Dashboard unavailable" hint={error} />;
   if (!dashboard) return <div className="page"><Skeleton height={160} /></div>;
 

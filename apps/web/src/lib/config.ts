@@ -13,6 +13,14 @@ const STORAGE_KEY = "nego.apiBase";
 const EMULATOR_HOST = "http://10.0.2.2:3000";
 const API_PORT = 3000;
 
+/**
+ * True only for `vite dev` / `vite build --mode development` output. Deployed
+ * builds (Workers, APK) are production builds, so every dev convenience in the
+ * UI (one-tap demo logins, demo-payment labels, dev OTP hints) is compiled
+ * out of them — wave 5 go-live.
+ */
+export const isDevBuild = import.meta.env.DEV === true;
+
 declare global {
   interface Window {
     Capacitor?: {

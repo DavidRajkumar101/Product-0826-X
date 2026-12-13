@@ -210,7 +210,7 @@ export default function Rider() {
     }
   }
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as a rider" hint="Use the demo rider account." />;
+  if (!token) return <Empty glyph="🔐" title="Sign in as a rider" hint="Sign in with your mobile number to continue." />;
   if (kycStatus !== "APPROVED") {
     return (
       <div className="page">

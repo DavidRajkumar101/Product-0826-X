@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { productName, rupees } from "../lib/format";
 import { ProductImage } from "../components/ProductImage";
+import { AddProductPanel } from "../components/AddProductPanel";
 import { Empty, Skeleton, Toast } from "../components/ui";
 
 interface ShopInfo {
@@ -31,6 +32,7 @@ export default function Inventory() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyShop, setBusyShop] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(() => {
     if (!token) return;
@@ -75,8 +77,13 @@ export default function Inventory() {
               {shop.isOpen ? "Close shop" : "Open shop"}
             </button>
           ) : null}
+          <button className="btn sm" onClick={() => setAdding((value) => !value)}>
+            {adding ? "Close" : "＋ Add product"}
+          </button>
         </div>
       </section>
+
+      {adding ? <AddProductPanel onDone={() => { setAdding(false); load(); }} onToast={setToast} /> : null}
 
       {error ? <Empty glyph="⚠️" title="Could not load inventory" hint={error} /> : null}
       {!listings ? <Skeleton height={100} /> : null}

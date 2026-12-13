@@ -3,6 +3,7 @@ import { NavLink, useLocation as useRouterLocation, useNavigate } from "react-ro
 import type { ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
+import { isDevBuild } from "../lib/config";
 import { useLocation } from "../lib/location";
 import { rupees } from "../lib/format";
 
@@ -153,7 +154,7 @@ export function AuthGate({ children, role }: { children: ReactNode; role?: strin
       <div className="empty" style={{ marginTop: 40 }}>
         <div className="glyph">🔐</div>
         <strong>Sign in to continue</strong>
-        <p className="small">Use a demo account to explore the marketplace.</p>
+        {isDevBuild ? <p className="small">Use a demo account to explore the marketplace.</p> : null}
         <button className="btn" onClick={() => navigate("/login")}>
           Sign in
         </button>

@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
+import { isDevBuild } from "../lib/config";
 import { rupees } from "../lib/format";
 import { Empty, Field, Toast } from "../components/ui";
 import { ProductImage } from "../components/ProductImage";
@@ -213,7 +214,12 @@ export default function CartPage() {
                 </button>
               </div>
             </Field>
-            {paymentMethod === "UPI" ? <p className="hint">Pay securely on the next screen with Razorpay. A demo gateway is available only in development.</p> : null}
+            {paymentMethod === "UPI" ? (
+              <p className="hint">
+                Pay securely on the next screen with Razorpay.
+                {isDevBuild ? " A demo gateway is available only in development builds." : ""}
+              </p>
+            ) : null}
 
             <div className="divider" />
             <Field label="Coupon code">

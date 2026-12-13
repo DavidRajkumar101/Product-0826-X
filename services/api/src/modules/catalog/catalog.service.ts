@@ -464,7 +464,7 @@ export class CatalogService {
       isAvailable?: boolean;
     },
   ) {
-    const product = await this.db.one("SELECT id, name FROM products WHERE id = $1", [
+    const product = await this.db.one("SELECT id, name FROM products WHERE id = $1 AND is_active", [
       input.productId,
     ]);
     if (!product) throw AppError.notFound("product_not_found", "Product not found");
@@ -535,10 +535,20 @@ export class CatalogService {
     categoryId?: string;
   }) {
     void ownerUserId;
+    // Wave 5 go-live: a shopkeeper creating a product adds it to the *global*
+    // catalogue directly (reusing an existing name returns that product), so
+    // any shop can then list it with its own price/stock.
+    const existing = await this.db.one<{ id: string; name: string; brand: string | null; unit: string; pack_size: string | null; is_active: boolean }>(
+      `SELECT id, name, brand, unit, pack_size, is_active FROM products
+        WHERE is_active AND lower(name) = lower($1)
+        ORDER BY created_at LIMIT 1`,
+      [input.name.trim()],
+    );
+    if (existing) return { ...existing, reused: true };
     return this.db.one(
       `INSERT INTO products (name, brand, unit, pack_size, category_id, is_active)
-       VALUES ($1,$2,$3,$4,$5,false) RETURNING id, name, brand, unit, pack_size, is_active`,
-      [input.name, input.brand ?? null, input.unit ?? "pc", input.packSize ?? null, input.categoryId ?? null],
+       VALUES ($1,$2,$3,$4,$5,true) RETURNING id, name, brand, unit, pack_size, is_active`,
+      [input.name.trim(), input.brand ?? null, input.unit ?? "pc", input.packSize ?? null, input.categoryId ?? null],
     );
   }
 

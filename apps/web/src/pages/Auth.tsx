@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { DEMO_ACCOUNTS, useAuth } from "../lib/auth";
-import { apiOrigin, getApiOverride, setApiOverride } from "../lib/config";
+import { apiOrigin, getApiOverride, isDevBuild, setApiOverride } from "../lib/config";
 import { Brand } from "../components/AppShell";
 import { Empty, Toast } from "../components/ui";
 import { ProfileEditor } from "../components/ProfileEditor";
@@ -79,7 +79,9 @@ export function Login() {
             <div className="field phone-field">
               <label>Mobile number</label>
               <div><span>+91</span><input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="90000 00001" inputMode="tel" autoComplete="tel" /></div>
-              <span className="hint">Demo {role.toLowerCase()} number: {DEMO_ACCOUNTS[role]} · OTP 123456</span>
+              {isDevBuild ? (
+                <span className="hint">Demo {role.toLowerCase()} number: {DEMO_ACCOUNTS[role]} · OTP 123456</span>
+              ) : null}
             </div>
             {error ? <p className="small error-text">{error}</p> : null}
             <button className="btn block auth-submit" disabled={busy || phone.replace(/\D/g, "").length < 10}>
@@ -87,16 +89,20 @@ export function Login() {
             </button>
           </form>
 
-          <div className="auth-divider"><span>ONE-TAP DEMO</span></div>
-          <div className="demo-grid">
-            {ROLES.map((entry) => (
-              <button key={entry.key} className="demo-btn" disabled={busy} onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}>
-                <span className="demo-icon">{entry.icon}</span>
-                <span className="demo-copy"><strong>{entry.label}</strong><span>{entry.hint}</span></span>
-                <span className="demo-arrow">→</span>
-              </button>
-            ))}
-          </div>
+          {isDevBuild ? (
+            <>
+              <div className="auth-divider"><span>ONE-TAP DEMO</span></div>
+              <div className="demo-grid">
+                {ROLES.map((entry) => (
+                  <button key={entry.key} className="demo-btn" disabled={busy} onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}>
+                    <span className="demo-icon">{entry.icon}</span>
+                    <span className="demo-copy"><strong>{entry.label}</strong><span>{entry.hint}</span></span>
+                    <span className="demo-arrow">→</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
           <p className="auth-privacy">🔒 OTP protected · No password needed</p>
           {getApiOverride() ? (
             <button
@@ -128,7 +134,7 @@ export function Account() {
   if (!user) {
     return (
       <div className="page">
-        <Empty glyph="👤" title="Not signed in" hint="Sign in with a demo account to continue." />
+        <Empty glyph="👤" title="Not signed in" hint="Sign in with your mobile number to continue." />
         <button className="btn" style={{ justifySelf: "center" }} onClick={() => navigate("/login")}>
           Sign in
         </button>
@@ -162,7 +168,7 @@ export function Account() {
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Switch surface</h2>
         <p className="small muted">
-          This single web app hosts all three sides of the marketplace. Signing in with another demo
+          This single web app hosts all three sides of the marketplace. Signing in with another
           account switches surfaces without deleting your session history.
         </p>
         <div className="row wrap">

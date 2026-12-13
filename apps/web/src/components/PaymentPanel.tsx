@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { isDevBuild } from "../lib/config";
 import { rupees } from "../lib/format";
 import "./payment.css";
 
@@ -81,7 +82,7 @@ export function PaymentPanel({
     setBusy(true);
     try {
       await api(`/orders/${orderId}/pay`, { method: "POST", token });
-      onToast("Demo payment confirmed");
+      onToast(isDevBuild ? "Demo payment confirmed" : "Payment confirmed");
       onPaid();
     } catch (cause) {
       onToast((cause as Error).message);
@@ -163,9 +164,9 @@ export function PaymentPanel({
       ) : config?.demoMode ? (
         <>
           <button className="btn accent block payment-button" disabled={busy} onClick={payDemo}>
-            {busy ? "Confirming…" : `Confirm demo payment · ${rupees(totalPaise)}`}
+            {busy ? "Confirming…" : `${isDevBuild ? "Confirm demo payment" : "Confirm payment"} · ${rupees(totalPaise)}`}
           </button>
-          <p className="demo-payment-note">Development gateway · no real money is charged</p>
+          {isDevBuild ? <p className="demo-payment-note">Development gateway · no real money is charged</p> : null}
         </>
       ) : config ? (
         <div className="payment-unavailable">Online payments are not configured yet. Contact support or choose cash on delivery for a new order.</div>

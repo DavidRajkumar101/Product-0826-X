@@ -901,6 +901,13 @@ input, select, textarea { font: inherit; color: inherit; }
 .credit { color: var(--ok, #22c07a); }
 .debit { color: var(--danger); }
 .error-text { color: var(--danger); }
+
+/* wave 5 — merchant add-product picker */
+.list-card.pick { width: 100%; text-align: left; cursor: pointer; background: var(--surface); color: var(--text); transition: border-color 0.15s ease; }
+.list-card.pick:hover { border-color: var(--brand); }
+.list-card.pick.active { border-color: var(--brand); background: var(--brand-soft); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 390px) { .grid-2 { grid-template-columns: 1fr; } }
 .checkout-steps { display: flex; align-items: center; max-width: 480px; gap: 10px; }
 .checkout-steps > span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .checkout-steps b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-soft); border: 1px solid var(--line); font-size: 10px; }

@@ -1848,6 +1848,67 @@ async function main() {
     const stillServing = await call("GET", "/orders", { token: customer.token });
     check("reads stay available while writes are limited", stillServing.status === 200, stillServing.status);
 
+    section("wave 5 — go-live: global product reuse + per-shop listings");
+
+    const uniqueName = `Wave5 Test Dal ${Date.now()}`;
+    const proposed = await call("POST", "/merchant/products", {
+      token: merchantA.token,
+      body: { name: uniqueName, brand: "Wave5", unit: "kg", packSize: "1 kg" },
+    });
+    check(
+      "merchant-created product is immediately global (active)",
+      proposed.status === 201 && proposed.body.is_active === true,
+      proposed.body,
+    );
+    const searchHit = await call("GET", `/catalog/products?q=${encodeURIComponent(uniqueName)}`);
+    check(
+      "new global product is searchable publicly",
+      searchHit.status === 200 && searchHit.body.items.some((item) => item.id === proposed.body.id),
+      searchHit.body.items?.length,
+    );
+    const dupe = await call("POST", "/merchant/products", {
+      token: merchantB.token,
+      body: { name: uniqueName.toLowerCase(), unit: "pc" },
+    });
+    check(
+      "same-name product is reused, not duplicated",
+      dupe.status === 201 && dupe.body.reused === true && dupe.body.id === proposed.body.id,
+      dupe.body,
+    );
+    const wave5Listing = await call("POST", "/merchant/shop/products", {
+      token: merchantA.token,
+      body: { productId: proposed.body.id, pricePaise: 12345, stockQty: 7 },
+    });
+    check(
+      "listing via global productId keeps the shop's own price/stock",
+      wave5Listing.status === 201 && wave5Listing.body.price_paise === 12345 && wave5Listing.body.stock_qty === 7,
+      wave5Listing.body,
+    );
+    const wave5ReList = await call("POST", "/merchant/shop/products", {
+      token: merchantB.token,
+      body: { productId: proposed.body.id, pricePaise: 9999, stockQty: 3 },
+    });
+    check(
+      "second shop lists the same global product with its own price/stock",
+      wave5ReList.status === 201 && wave5ReList.body.price_paise === 9999 && wave5ReList.body.stock_qty === 3,
+      wave5ReList.body,
+    );
+    const missingProduct = await call("POST", "/merchant/shop/products", {
+      token: merchantA.token,
+      body: { productId: "00000000-0000-4000-8000-000000000000", pricePaise: 100, stockQty: 1 },
+    });
+    check("listing with unknown productId is 404", missingProduct.status === 404, missingProduct.status);
+    await databaseQuery(
+      "INSERT INTO products (name, unit, is_active) VALUES ($1, 'pc', false)",
+      [`Wave5 Inactive ${Date.now()}`],
+    );
+    const inactive = (await databaseQuery("SELECT id FROM products WHERE is_active = false ORDER BY created_at DESC LIMIT 1")).rows[0];
+    const inactiveListing = await call("POST", "/merchant/shop/products", {
+      token: merchantA.token,
+      body: { productId: inactive.id, pricePaise: 100, stockQty: 1 },
+    });
+    check("inactive products cannot be listed", inactiveListing.status === 404, inactiveListing.status);
+
     // --------------------------------------------------- token rotation
     section("sessions");
     const refreshed = await call("POST", "/auth/refresh", { body: { refreshToken: customer.refreshToken } });

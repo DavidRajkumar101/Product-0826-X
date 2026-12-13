@@ -126,7 +126,7 @@ export default function Merchant() {
 
   const live = requests?.length ?? 0;
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as a merchant" hint="Use the demo merchant account." />;
+  if (!token) return <Empty glyph="🔐" title="Sign in as a merchant" hint="Sign in with your mobile number to continue." />;
 
   return (
     <div className="page">
