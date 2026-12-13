@@ -240,6 +240,8 @@ c506a96 docs: record verified onboarding release
 
 Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/master`; APK published as release `v0.4.0-precise-locations`.
 
+**Release 4 (in progress):** branch `release/rider-availability-tracking` (per product-owner decision, new releases go to a feature branch first). Commits `d0c7216`…`c735018`: rider availability count/list near shops, full-journey rider tracking for customer + shop owner, migration `013`, 243-check `VERIFY OK`. Spec/plan: `docs/superpowers/specs|plans/2026-12-13-rider-availability-tracking*.md`. Pending at time of writing: live API restart with new build, `wrangler deploy`, public checks, APK + GitHub release, branch push.
+
 ## 11. Demo accounts (OTP `123456`)
 
 | Role | Phone |
@@ -262,6 +264,8 @@ Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/ma
 7. **Production hardening:** custom domain + HTTPS, provider credential rotation, rate limits, Redis/BullMQ for multi-node scheduling, and production secrets management are still needed. Real KYC uploads remain gated on admin OTP removal, strong stable JWT/encryption keys, HTTPS and backups.
 
 ## 13. Recommended next steps
+
+ Full prioritized backlog with wave status and external blockers: **`docs/ROADMAP.md`** (Wave 1 = Release 4 rider availability & tracking, in progress on branch `release/rider-availability-tracking`).
 
 1. Configure valid Twilio Messaging and Razorpay credentials; run provider smoke tests without exposing secrets.
 2. Replace the quick tunnel with a stable named tunnel/domain or stable backend host and redeploy with its `VITE_API_BASE`.
