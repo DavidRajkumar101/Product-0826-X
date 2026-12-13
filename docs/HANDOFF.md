@@ -244,6 +244,8 @@ Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/ma
 
 **Wave 2 (shipped):** branch `release/wave-2-trust` = `9f37876` (pushed). Migration `014`; domain 23/23; `VERIFY OK` incl. 30 new checks (search/filters, verified reviews, issue+refund cap+ledger, POD matrix, support inbox matrix). CF version `2d7a4874-e8f6-4927-b207-301522e6c39f` serving `index-B7IYaOl9.js`; API task restarted; public tunnel checks pass. APK 6,002,962 B SHA-256 `8B998586…CB7EE1E` → release **`v0.6.0-wave2-trust`** (`releases/latest`), digest verified via API. Per-wave target/solution/verification log: `docs/WAVES.md`.
 
+**Wave 3 (shipped):** branch `release/wave-3-retention` = `f3cd49f` (pushed). Migration `015` applied live; domain 31/31; `VERIFY OK` incl. 45 new checks (wallet/coupon/referral/reorder/favorites/slots/scheduled/tip/analytics/insights). CF version `96ed9f13-f0b0-497c-b25d-7d13a49d6971` serving `index-kAcdiS78.js`; API task restarted; tunnel checks pass (new authed routes 401, public slots 200). APK 6,019,206 B SHA-256 `58510E64…11D8F` → release **`v0.7.0-wave3-retention`**, digest verified via API.
+
 ## 11. Demo accounts (OTP `123456`)
 
 | Role | Phone |
