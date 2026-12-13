@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { Type } from "class-transformer";
 import {
   ArrayMinSize,
@@ -94,6 +96,23 @@ export class OrdersController {
   @Get(":id/tracking")
   tracking(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
     return this.orders.tracking(id, user);
+  }
+
+  @Roles("CUSTOMER", "MERCHANT", "RIDER", "ADMIN")
+  @Get(":id/pod")
+  async pod(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Res() response: Response,
+  ) {
+    const photo = await this.orders.podForOrder(id, user);
+    if (!photo) throw AppError.notFound("pod_not_found", "No proof-of-delivery photo for this order");
+    response.status(200);
+    response.setHeader("Content-Type", photo.mime);
+    response.setHeader("Content-Length", photo.bytes.length);
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.end(photo.bytes);
   }
 
   @Get(":id/route")

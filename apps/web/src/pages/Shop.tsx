@@ -183,6 +183,8 @@ export default function ShopPage() {
         </div>
       ) : null}
 
+      <ShopReviews shopId={id} />
+
       <AnimatePresence>
         {inThisShop && inThisShop.count > 0 ? (
           <motion.div
@@ -204,6 +206,44 @@ export default function ShopPage() {
         ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+interface ShopReview {
+  id: string;
+  reviewer: string;
+  rating: number;
+  comment: string | null;
+  orderCode: string;
+  verified: boolean;
+  createdAt: string;
+}
+
+function ShopReviews({ shopId }: { shopId: string }) {
+  const reviews = useAsync(() => api<ShopReview[]>(`/shops/${shopId}/reviews?limit=10`), [shopId]);
+  if (reviews.loading || !reviews.data || reviews.data.length === 0) return null;
+  return (
+    <section className="panel stack" aria-label="Customer reviews">
+      <div className="section-head">
+        <div>
+          <span className="section-eyebrow">VERIFIED REVIEWS</span>
+          <h2>What customers say</h2>
+        </div>
+        <span className="small muted">{reviews.data.length} review{reviews.data.length === 1 ? "" : "s"}</span>
+      </div>
+      <div className="stack">
+        {reviews.data.map((review) => (
+          <div key={review.id} className="review-row">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>{review.reviewer}</strong>
+              <span className="badge accent" title={`Review tied to order ${review.orderCode}`}>✔ verified · {review.orderCode}</span>
+            </div>
+            <span className="rating-pill">★ {review.rating}/5</span>
+            {review.comment ? <p className="small">{review.comment}</p> : null}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

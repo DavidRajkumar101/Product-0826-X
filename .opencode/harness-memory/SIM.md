@@ -385,3 +385,10 @@ Rules:
 - **Predicted:** Domain-owned visibility rule (`canSeeRiderLiveLocation`/`isRiderBusyStatus`) keeps coordinates participant-only; count/list endpoints leak no coordinates (500 m bands); shop-bound leg reaches customer AND shop rooms.
 - **Observed:** Domain 18/18 tests; `VERIFY OK` with 24 new rider-availability/tracking checks (auth matrix, radius clamp 100–10 000 m default 2000, banded distances, no lat/lng keys, busy flag, pre-acceptance null pin, merchant 200 pin, foreign 403, socket events to both rooms). One verify iteration failed on a stale `dist/` build (rebuilt API before rerun) and one on a reused `addressId` (switched to `/auth/me` lookup) — both fixed in `verify.mjs`. Web build OK (`index-C9e-Ei64.js`).
 - **Decision:** kept (branch workflow + domain rule + E2E matrix proved out; release deploy/APK steps in progress)
+
+##### A07 — 2026-12-13 · nvidia/mistralai/mistral-large-4-1t-a52b
+- **Modification:** Product owner authorized no-approval execution of roadmap Waves 2–4 ("work on all the waves… COMPLETE ALL THE WAVES"), each wave on its own `release/…` branch with design→code→tests→deploy→push, and a per-wave target/solution/verification log in `docs/WAVES.md` for a later independent model review of code+tests against the doc. SIM consult: no rule changes; P-12 (one verification+deployment plan per release) is extended to "per wave".
+- **Rationale:** Waves are individually verifiable; branch-per-wave keeps each reviewable; the WAVES.md log is the review contract.
+- **Predicted:** Faster delivery; risk of doc/code drift — mitigated by updating WAVES.md in the same commit as each wave's evidence.
+- **Observed:** in progress (Wave 2 building on `release/wave-2-trust`).
+- **Decision:** kept

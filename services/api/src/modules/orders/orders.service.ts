@@ -1060,6 +1060,17 @@ export class OrdersService {
     return this.updateStatus(orderId, actor, target, reason);
   }
 
+  /** POD photo for an order — order participants only. */
+  async podForOrder(orderId: string, actor: { id: string; role: Role }) {
+    await this.orderDetail(orderId, actor); // participant authorization
+    return this.db.one<{ mime: string; bytes: Buffer }>(
+      `SELECT j.pod_photo_mime AS mime, j.pod_photo AS bytes
+         FROM delivery_jobs j
+        WHERE j.order_id = $1 AND j.pod_photo IS NOT NULL`,
+      [orderId],
+    );
+  }
+
   async tracking(orderId: string, actor: { id: string; role: Role }) {
     const detail = await this.orderDetail(orderId, actor);
     const job = detail.delivery as { id: string; status: string; rider_id: string | null } | null;

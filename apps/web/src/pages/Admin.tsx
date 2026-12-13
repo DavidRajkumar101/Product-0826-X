@@ -5,6 +5,7 @@ import { compactRupees, rupees, statusLabel, timeAgo } from "../lib/format";
 import { Empty, Skeleton, StatusBadge } from "../components/ui";
 import { FeedbackModeration } from "../components/FeedbackModeration";
 import { KycReview } from "../components/KycReview";
+import { SupportInbox } from "../components/SupportInbox";
 
 interface Dashboard {
   today: { orders: number; gmvPaise: number; offers: number };
@@ -108,6 +109,8 @@ export default function Admin() {
       <KycReview token={token} />
 
       <FeedbackModeration />
+
+      <SupportInbox />
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Latest orders</h2>

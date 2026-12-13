@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
+import { productName, rupees } from "../lib/format";
+import { Empty, Skeleton } from "../components/ui";
+
+interface SuggestionProduct {
+  id: string;
+  name: string;
+  brand: string | null;
+  unit: string;
+  pack_size: string | null;
+  image_url: string | null;
+  kind: "product";
+}
+interface SuggestionShop {
+  id: string;
+  name: string;
+  area: string | null;
+  rating: string;
+  rating_count: number;
+  kind: "shop";
+}
+interface ProductHit {
+  id: string;
+  name: string;
+  brand: string | null;
+  unit: string;
+  pack_size: string | null;
+  image_url: string | null;
+  best_price_paise: number | null;
+  shop_count: number;
+}
+interface Category {
+  id: string;
+  name: string;
+  children?: Category[];
+}
+
+const RECENTS_KEY = "nego.search.recents";
+
+function readRecents(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY);
+    return raw ? (JSON.parse(raw) as string[]).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function Search() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<{ products: SuggestionProduct[]; shops: SuggestionShop[] } | null>(null);
+  const [showSuggest, setShowSuggest] = useState(false);
+  const [recents, setRecents] = useState<string[]>(readRecents);
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [results, setResults] = useState<ProductHit[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    api<Category[]>("/catalog/categories").then((rows) => setCategories(rows.flatMap((c) => [c, ...(c.children ?? [])]))).catch(() => setCategories([]));
+  }, []);
+
+  useEffect(() => {
+    if (debounce.current) clearTimeout(debounce.current);
+    if (!query.trim()) {
+      setSuggestions(null);
+      return;
+    }
+    debounce.current = setTimeout(() => {
+      api<{ products: SuggestionProduct[]; shops: SuggestionShop[] }>(`/catalog/autosuggest?q=${encodeURIComponent(query.trim())}&limit=5`)
+        .then((response) => {
+          setSuggestions(response);
+          setShowSuggest(true);
+        })
+        .catch(() => setSuggestions(null));
+    }, 180);
+    return () => {
+      if (debounce.current) clearTimeout(debounce.current);
+    };
+  }, [query]);
+
+  const runSearch = (term: string) => {
+    const trimmed = term.trim();
+    if (!trimmed) return;
+    setSubmitted(trimmed);
+    setShowSuggest(false);
+    setRecents((current) => {
+      const next = [trimmed, ...current.filter((entry) => entry !== trimmed)].slice(0, 8);
+      localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+      return next;
+    });
+    setLoading(true);
+    setError(null);
+    const params = new URLSearchParams({ q: trimmed, limit: "30" });
+    if (categoryId) params.set("categoryId", categoryId);
+    if (minPrice) params.set("minPricePaise", String(Math.round(Number(minPrice) * 100)));
+    if (maxPrice) params.set("maxPricePaise", String(Math.round(Number(maxPrice) * 100)));
+    api<{ items: ProductHit[] }>(`/catalog/products?${params.toString()}`)
+      .then((response) => setResults(response.items))
+      .catch((cause: Error) => setError(cause.message))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (submitted) runSearch(submitted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryId, minPrice, maxPrice]);
+
+  return (
+    <div className="page">
+      <div className="search search-page-search">
+        <span className="search-icon" aria-hidden>⌕</span>
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onFocus={() => setShowSuggest(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") runSearch(query);
+          }}
+          placeholder="Search products or shops…"
+          aria-label="Search products or shops"
+          autoFocus
+        />
+        {query ? <button className="search-clear" onClick={() => { setQuery(""); setSubmitted(null); setResults(null); }} aria-label="Clear search">×</button> : null}
+      </div>
+
+      {showSuggest && suggestions && (suggestions.products.length > 0 || suggestions.shops.length > 0) ? (
+        <div className="suggest-box" role="listbox">
+          {suggestions.shops.map((shop) => (
+            <button key={`shop-${shop.id}`} className="suggest-row" onClick={() => navigate(`/shops/${shop.id}`)}>
+              <span aria-hidden>🏪</span>
+              <span className="suggest-main"><strong>{shop.name}</strong><small>{shop.area ?? "nearby"} · ★ {Number(shop.rating).toFixed(1)}</small></span>
+              <span className="badge neutral">Shop</span>
+            </button>
+          ))}
+          {suggestions.products.map((product) => (
+            <button key={`product-${product.id}`} className="suggest-row" onClick={() => runSearch(product.name)}>
+              <span aria-hidden>📦</span>
+              <span className="suggest-main"><strong>{productName(product.name, product.brand)}</strong><small>{product.pack_size ?? product.unit}</small></span>
+              <span className="badge neutral">Product</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {!submitted ? (
+        <>
+          {recents.length > 0 ? (
+            <section className="section">
+              <div className="section-head"><div><span className="section-eyebrow">RECENT</span><h2>Recent searches</h2></div></div>
+              <div className="chips">
+                {recents.map((term) => (
+                  <button key={term} className="chip" onClick={() => { setQuery(term); runSearch(term); }}>🕘 {term}</button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          <Empty glyph="⌕" title="Search the whole market" hint="Type a product or shop name — suggestions appear as you type." />
+        </>
+      ) : null}
+
+      {submitted ? (
+        <>
+          <div className="chips">
+            <select className="chip select" value={categoryId ?? ""} onChange={(event) => setCategoryId(event.target.value || null)} aria-label="Filter by category">
+              <option value="">All categories</option>
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+            <input className="chip input" type="number" min="0" placeholder="Min ₹" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} aria-label="Minimum price in rupees" />
+            <input className="chip input" type="number" min="0" placeholder="Max ₹" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} aria-label="Maximum price in rupees" />
+          </div>
+          <p className="small muted">{results ? `${results.length} result${results.length === 1 ? "" : "s"} for “${submitted}”` : `Searching “${submitted}”…`}</p>
+          {loading ? <div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={220} key={item} />)}</div> : null}
+          {error ? <Empty glyph="⚠️" title="Search failed" hint={error} /> : null}
+          {results && results.length === 0 ? <Empty glyph="🔎" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
+          {results ? (
+            <div className="shop-product-grid">
+              {results.map((product) => (
+                <div className="shop-card" key={product.id}>
+                  <div className="shop-card-title">
+                    <h3>{productName(product.name, product.brand)}</h3>
+                    <div className="shop-meta">
+                      <span>{product.pack_size ?? product.unit}</span>
+                      {product.shop_count > 0 ? <span>{product.shop_count} shop{product.shop_count === 1 ? "" : "s"}</span> : null}
+                      {product.best_price_paise != null ? <span className="rating-pill">from {rupees(product.best_price_paise)}</span> : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      <p className="small muted"><Link to="/">← Back to home</Link></p>
+    </div>
+  );
+}

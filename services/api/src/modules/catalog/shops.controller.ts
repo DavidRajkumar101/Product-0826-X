@@ -54,6 +54,13 @@ export class ShopsController {
   }
 
   @Public()
+  @Get(":id/reviews")
+  reviews(@Param("id", new ParseUUIDPipe()) id: string, @Query("limit") limit?: string) {
+    const parsed = Number(limit);
+    return this.catalog.shopReviews(id, Number.isFinite(parsed) ? Math.min(Math.max(Math.floor(parsed), 1), 50) : 20);
+  }
+
+  @Public()
   @Get(":id/photo")
   async photo(@Param("id", new ParseUUIDPipe()) id: string, @Res() response: Response) {
     const photo = await this.kyc.shopPhoto(id, "PUBLIC");

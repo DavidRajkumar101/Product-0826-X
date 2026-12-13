@@ -369,6 +369,9 @@ export function OrderDetailPage() {
 
       <OrderChat orderId={id} peerName={rider?.display_name ?? "your rider"} />
 
+      <PodPhoto orderId={id} token={token} />
+      <OrderIssue orderId={id} token={token} status={order.status} onChanged={load} />
+
       {order.codeAccess.delivery && ["PICKED_UP", "OUT_FOR_DELIVERY"].includes(order.status) ? (
         <section className="panel stack">
           <h2 style={{ fontSize: 17 }}>Delivery code</h2>
@@ -431,5 +434,137 @@ export function OrderDetailPage() {
       ) : null}
       <Toast message={toast} />
     </div>
+  );
+}
+
+interface IssueView {
+  id: string;
+  type: string;
+  description: string;
+  status: string;
+  refundPaise: number;
+  resolutionNote: string | null;
+  createdAt: string;
+}
+
+function PodPhoto({ orderId, token }: { orderId: string; token: string | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    let objectUrl: string | null = null;
+    api<Blob>(`/orders/${orderId}/pod`, { token, responseType: "blob" })
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => setUrl(null));
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [orderId, token]);
+  if (!url) return null;
+  return (
+    <section className="panel stack">
+      <h2 style={{ fontSize: 17 }}>Proof of delivery</h2>
+      <img src={url} alt="Photo taken by the rider at your door" className="pod-photo" />
+      <p className="small muted">Photo captured by your rider at delivery. Visible only to order participants.</p>
+    </section>
+  );
+}
+
+const ISSUE_TYPES = ["DAMAGED", "MISSING", "LATE", "WRONG_ITEM", "OTHER"] as const;
+
+function OrderIssue({
+  orderId,
+  token,
+  status,
+  onChanged,
+}: {
+  orderId: string;
+  token: string | null;
+  status: string;
+  onChanged: () => void;
+}) {
+  const [issue, setIssue] = useState<IssueView | null | undefined>(undefined);
+  const [formOpen, setFormOpen] = useState(false);
+  const [type, setType] = useState<(typeof ISSUE_TYPES)[number]>("DAMAGED");
+  const [description, setDescription] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (!token) return;
+    api<{ issue: IssueView | null }>(`/orders/${orderId}/issue`, { token })
+      .then((response) => setIssue(response.issue))
+      .catch(() => setIssue(null));
+  }, [orderId, token]);
+
+  useEffect(load, [load]);
+  useSocketEvent(token, "issue.updated", load);
+
+  const issuable = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(status);
+  if (!issuable) return null;
+
+  const submit = async () => {
+    if (!token || !description.trim()) return;
+    setBusy(true);
+    try {
+      const response = await api<IssueView>(`/orders/${orderId}/issue`, {
+        token,
+        method: "POST",
+        body: { type, description: description.trim() },
+      });
+      setIssue(response);
+      setFormOpen(false);
+      setDescription("");
+      onChanged();
+    } catch (cause) {
+      setToast((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel stack">
+      <h2 style={{ fontSize: 17 }}>Something wrong?</h2>
+      {issue ? (
+        <div className="issue-card">
+          <div className="row wrap">
+            <strong>{issue.type.replaceAll("_", " ").toLowerCase()}</strong>
+            <span className={`badge ${issue.status === "RESOLVED" ? "accent" : issue.status === "REJECTED" ? "neutral" : ""}`}>
+              {issue.status.toLowerCase()}
+            </span>
+          </div>
+          <p className="small">{issue.description}</p>
+          {issue.status === "RESOLVED" && issue.refundPaise > 0 ? (
+            <p className="small">Refund issued: <strong>{rupees(issue.refundPaise)}</strong>{issue.resolutionNote ? ` · ${issue.resolutionNote}` : ""}</p>
+          ) : issue.resolutionNote ? (
+            <p className="small muted">{issue.resolutionNote}</p>
+          ) : null}
+        </div>
+      ) : formOpen ? (
+        <div className="stack">
+          <div className="chips">
+            {ISSUE_TYPES.map((entry) => (
+              <button key={entry} className={`chip ${type === entry ? "active" : ""}`} onClick={() => setType(entry)}>
+                {entry.replaceAll("_", " ").toLowerCase()}
+              </button>
+            ))}
+          </div>
+          <textarea className="input" rows={3} placeholder="Describe the problem…" value={description} onChange={(event) => setDescription(event.target.value)} aria-label="Issue description" />
+          <div className="row">
+            <button className="btn" disabled={busy || !description.trim()} onClick={submit}>Submit issue</button>
+            <button className="btn ghost" onClick={() => setFormOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row wrap">
+          <p className="small muted" style={{ flex: 1 }}>Damaged, missing or late? Report it — the shop can issue a refund.</p>
+          <button className="btn secondary sm" onClick={() => setFormOpen(true)}>Report an issue</button>
+        </div>
+      )}
+      <Toast message={toast} />
+    </section>
   );
 }

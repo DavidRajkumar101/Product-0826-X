@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation as useRouterLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { useLocation } from "../lib/location";
+import { rupees } from "../lib/format";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -29,8 +30,9 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { location, locating, locationError, useMyLocation } = useLocation();
-  const { count } = useCart();
+  const { count, subtotalPaise } = useCart();
   const navigate = useNavigate();
+  const route = useRouterLocation();
   const [condensed, setCondensed] = useState(false);
 
   useEffect(() => {
@@ -78,10 +80,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {children}
 
+      {role === "CUSTOMER" && count > 0 && route.pathname !== "/cart" && !route.pathname.startsWith("/shops/") ? (
+        <button className="cart-fab" onClick={() => navigate("/cart")} aria-label={`View cart, ${count} items, ${rupees(subtotalPaise)}`}>
+          <span>🛒 {count} item{count === 1 ? "" : "s"}</span>
+          <strong>{rupees(subtotalPaise)}</strong>
+          <span className="cart-fab-cta">View cart →</span>
+        </button>
+      ) : null}
+
       <nav className="bottom-nav">
         {role === "CUSTOMER" ? (
           <>
             <NavItem to="/" icon="🏠" label="Home" end />
+            <NavItem to="/search" icon="⌕" label="Search" />
             <NavItem to="/cart" icon="🛒" label="Cart" badge={count} />
             <NavItem to="/bids" icon="🤝" label="Bids" />
             <NavItem to="/orders" icon="📦" label="Orders" />

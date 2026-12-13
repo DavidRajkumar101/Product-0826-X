@@ -172,6 +172,32 @@ export function isRiderBusyStatus(jobStatus: string): boolean {
   return (BUSY_DELIVERY_STATUSES as readonly string[]).includes(jobStatus);
 }
 
+/** Issue (report-a-problem) lifecycle — server-decided. */
+export const ISSUE_TYPES = ["DAMAGED", "MISSING", "LATE", "WRONG_ITEM", "OTHER"] as const;
+
+export const ISSUE_STATUSES = ["OPEN", "ACKNOWLEDGED", "RESOLVED", "REJECTED"] as const;
+
+const ISSUE_TRANSITIONS: Record<string, readonly string[]> = {
+  OPEN: ["ACKNOWLEDGED", "RESOLVED", "REJECTED"],
+  ACKNOWLEDGED: ["RESOLVED", "REJECTED"],
+  RESOLVED: [],
+  REJECTED: [],
+};
+
+export function canTransitionIssue(from: string, to: string): boolean {
+  return (ISSUE_TRANSITIONS[from] ?? []).includes(to);
+}
+
+/** Orders a customer/rider may open an issue on. */
+export function canOpenIssue(orderStatus: string): boolean {
+  return ["DELIVERED", "COMPLETED", "CANCELLED"].includes(orderStatus);
+}
+
+/** POD photo may be captured on the customer-bound leg, at the door at the latest. */
+export function canUploadPod(jobStatus: string): boolean {
+  return jobStatus === "HEADING_TO_CUSTOMER" || jobStatus === "ARRIVED_AT_CUSTOMER";
+}
+
 export type Machine = "request" | "offer" | "order" | "delivery";
 
 const MACHINES: Record<Machine, Transition<string>[]> = {

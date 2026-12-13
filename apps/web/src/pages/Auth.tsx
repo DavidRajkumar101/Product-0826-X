@@ -176,6 +176,9 @@ export function Account() {
           <button className="btn secondary" onClick={() => navigate("/admin")}>
             City ops
           </button>
+          <button className="btn secondary" onClick={() => navigate("/help")}>
+            Help & Support
+          </button>
         </div>
       </section>
 

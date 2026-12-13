@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { IsBoolean, IsNumber, IsString, Length, Max, Min } from "class-validator";
 import { CurrentUser, Roles, type AuthUser } from "../../common/auth";
+import { PhotoUploadInterceptor, type UploadedPhotoFile } from "../customer/photo";
 import { DeliveryService } from "./delivery.service";
 
 class AvailabilityDto {
@@ -89,5 +90,16 @@ export class DeliveryJobsController {
     @Body() body: OtpDto,
   ) {
     return this.delivery.deliver(id, user.id, body.otp);
+  }
+
+  @Post(":id/pod")
+  @HttpCode(200)
+  @UseInterceptors(PhotoUploadInterceptor)
+  pod(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @UploadedFile() file?: UploadedPhotoFile,
+  ) {
+    return this.delivery.uploadPod(id, user.id, file);
   }
 }

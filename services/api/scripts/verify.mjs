@@ -891,6 +891,18 @@ async function main() {
     const tracking = await call("GET", `/orders/${orderId}/tracking`, { token: customer.token });
     check("tracking shows rider position after pickup", tracking.body.rider?.lat === 13.0418, tracking.body.rider);
 
+    // POD photo: only allowed on the customer-bound leg
+    const wrongRiderPod = await multipart("POST", `/delivery/jobs/${job.id}/pod`, { token: otherRider.token, bytes: validPng });
+    check("POD refused for a non-assigned rider", wrongRiderPod.status === 403, wrongRiderPod);
+    const podUpload = await multipart("POST", `/delivery/jobs/${job.id}/pod`, { token: rider.token, bytes: validPng });
+    check("rider uploads POD photo on the way to the customer", podUpload.status === 200, podUpload);
+    const podRead = await binary(`/orders/${orderId}/pod`, customer.token);
+    check("customer reads the exact POD bytes", podRead.status === 200 && podRead.bytes.equals(validPng) && podRead.contentType === "image/png", podRead.status);
+    const podForeign = await binary(`/orders/${orderId}/pod`, secondCustomer.token);
+    check("foreign customer cannot read POD", podForeign.status === 403, podForeign.status);
+    const podAnon = await binary(`/orders/${orderId}/pod`);
+    check("anonymous cannot read POD", podAnon.status === 401, podAnon.status);
+
     const delivered = await call("POST", `/delivery/jobs/${job.id}/deliver`, {
       token: rider.token,
       body: { otp: deliveryCode.body.code },
@@ -1503,6 +1515,106 @@ async function main() {
     );
     const merchantLoc = await merchantLocPromise;
     check("shop owner receives live location on the shop-bound leg", merchantLoc.orderId === visOrderId, merchantLoc);
+
+    // ------------------------------------- wave 2: search, reviews, issues, support
+    section("wave 2 — search, reviews, issues, support");
+
+    const earlyPod = await multipart("POST", `/delivery/jobs/${visJob.id}/pod`, { token: rider.token, bytes: validPng });
+    check("POD refused before the customer-bound leg", earlyPod.status === 409, earlyPod);
+
+    const seedProduct = (await databaseQuery("SELECT name FROM products WHERE is_active ORDER BY name LIMIT 1")).rows[0].name;
+    const term = seedProduct.slice(0, 3);
+    const suggest = await call("GET", `/catalog/autosuggest?q=${encodeURIComponent(term)}`);
+    check("autosuggest returns matching products", suggest.status === 200 && suggest.body.products.some((entry) => entry.name.toLowerCase().includes(term.toLowerCase())), suggest.body.products?.length);
+    check("autosuggest returns matching shops", Array.isArray(suggest.body.shops), suggest.body.shops?.length);
+    const emptySuggest = await call("GET", "/catalog/autosuggest?q=");
+    check("empty autosuggest query returns empty lists", emptySuggest.body.products.length === 0 && emptySuggest.body.shops.length === 0, emptySuggest.body);
+    const priceFiltered = await call("GET", `/catalog/products?q=${encodeURIComponent(term)}&minPricePaise=99999999`);
+    check("price floor filter excludes everything above it", priceFiltered.status === 200 && priceFiltered.body.items.length === 0, priceFiltered.body.items?.length);
+    const priceOpen = await call("GET", `/catalog/products?q=${encodeURIComponent(term)}&maxPricePaise=99999999`);
+    check("price ceiling filter keeps results", priceOpen.status === 200 && priceOpen.body.items.length >= 1, priceOpen.body.items?.length);
+
+    const orderShopRow = (await databaseQuery("SELECT shop_id FROM orders WHERE id = $1", [orderId])).rows[0];
+    const shopOwner = (await databaseQuery("SELECT owner_user_id FROM shops WHERE id = $1", [orderShopRow.shop_id])).rows[0].owner_user_id;
+    const ownerToken = shopOwner === merchantA.user.id ? merchantA.token : merchantB.token;
+
+    const reviewsBefore = await call("GET", `/shops/${orderShopRow.shop_id}/reviews`);
+    const hadReview = reviewsBefore.status === 200 && reviewsBefore.body.some((entry) => entry.orderCode === finalOrder.body.code);
+    const customerReview = await call("PUT", `/orders/${orderId}/feedback`, {
+      token: customer.token,
+      body: { targetRole: "SHOP", rating: 5, comment: "Fresh and on time" },
+    });
+    check("customer submits a review on the delivered order", customerReview.status === 200, customerReview);
+    const pendingList = await call("GET", "/admin/feedback?status=PENDING", { token: admin.token });
+    const pending = pendingList.body.find((entry) => entry.orderId === orderId && entry.targetRole === "SHOP");
+    check("review starts pending moderation", Boolean(pending), pendingList.body.length);
+    const approved = await call("PATCH", `/admin/feedback/${pending.id}`, { token: admin.token, body: { status: "APPROVED" } });
+    check("admin approves the review", approved.status === 200, approved);
+    const reviewsAfter = await call("GET", `/shops/${orderShopRow.shop_id}/reviews`);
+    const publicReview = reviewsAfter.body.find((entry) => entry.orderCode === finalOrder.body.code);
+    check("public shop reviews show a verified badge", publicReview?.verified === true && publicReview?.rating === 5, publicReview);
+    check("review moderation state is not leaked as unverified", reviewsAfter.body.every((entry) => entry.verified === true), reviewsAfter.body.length);
+    const anonReviews = await call("GET", `/shops/${orderShopRow.shop_id}/reviews`);
+    check("shop reviews are public", anonReviews.status === 200, anonReviews.status);
+
+    const badIssueType = await call("POST", `/orders/${orderId}/issue`, { token: customer.token, body: { type: "NOPE", description: "x" } });
+    check("invalid issue type rejected", badIssueType.status === 400, badIssueType);
+    const earlyIssue = await call("POST", `/orders/${visOrderId}/issue`, { token: customer.token, body: { type: "LATE", description: "not delivered yet" } });
+    check("issue refused on an undelivered order", earlyIssue.status === 409, earlyIssue);
+    const foreignIssue = await call("POST", `/orders/${orderId}/issue`, { token: secondCustomer.token, body: { type: "LATE", description: "x" } });
+    check("foreign customer cannot open an issue", foreignIssue.status === 403, foreignIssue);
+    const issue = await call("POST", `/orders/${orderId}/issue`, {
+      token: customer.token,
+      body: { type: "DAMAGED", description: "One item arrived crushed" },
+    });
+    check("customer opens an issue on the delivered order", issue.status === 201 && issue.body.status === "OPEN", issue);
+    const dupIssue = await call("POST", `/orders/${orderId}/issue`, { token: customer.token, body: { type: "OTHER", description: "again" } });
+    check("duplicate issue refused", dupIssue.status === 409, dupIssue);
+    const paymentRow = (await databaseQuery("SELECT amount_paise FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1", [orderId])).rows[0];
+    const hugeRefund = await call("PATCH", `/issues/${issue.body.id}`, {
+      token: ownerToken,
+      body: { status: "RESOLVED", refundPaise: 99_999_999, note: "Full refund" },
+    });
+    check("issue resolved by the shop owner", hugeRefund.status === 200 && hugeRefund.body.status === "RESOLVED", hugeRefund);
+    check("refund is capped at the paid amount", hugeRefund.body.refundPaise === paymentRow.amount_paise, hugeRefund.body.refundPaise);
+    const refundDb = (await databaseQuery("SELECT refunded_paise FROM payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1", [orderId])).rows[0];
+    check("refund recorded on the payment row", refundDb.refunded_paise === paymentRow.amount_paise, refundDb);
+    const refundLedger = (await databaseQuery("SELECT account, kind, amount_paise FROM ledger_entries WHERE order_id = $1 AND kind LIKE 'REFUND%' ORDER BY kind", [orderId])).rows;
+    check("refund posts customer credit + shop debit", refundLedger.length === 2 && refundLedger.every((entry) => entry.amount_paise === paymentRow.amount_paise), refundLedger);
+    const illegalIssue = await call("PATCH", `/issues/${issue.body.id}`, { token: ownerToken, body: { status: "OPEN" } });
+    check("terminal issue cannot reopen", illegalIssue.status === 409, illegalIssue);
+    const issueRead = await call("GET", `/orders/${orderId}/issue`, { token: customer.token });
+    check("customer reads back the issue with refund", issueRead.body.issue?.refundPaise === paymentRow.amount_paise, issueRead.body.issue);
+
+    const anonTicket = await call("POST", "/support/tickets", { body: { subject: "x", message: "y" } });
+    check("support ticket requires auth", anonTicket.status === 401, anonTicket);
+    const ticket = await call("POST", "/support/tickets", {
+      token: customer.token,
+      body: { subject: "Where is my refund?", message: "Order " + finalOrder.body.code },
+    });
+    check("customer opens a support ticket", ticket.status === 201 && ticket.body.ticket.status === "OPEN", ticket);
+    const supportInbox = await call("GET", "/support/inbox", { token: admin.token });
+    const inboxEntry = supportInbox.body.find((entry) => entry.id === ticket.body.ticket.id);
+    check("admin inbox lists the ticket with unread count", Boolean(inboxEntry) && inboxEntry.unread === 1, inboxEntry);
+    const foreignTicket = await call("GET", `/support/tickets/${ticket.body.ticket.id}`, { token: secondCustomer.token });
+    check("foreign user cannot read the ticket", foreignTicket.status === 403, foreignTicket.status);
+    const adminReply = await call("POST", `/support/tickets/${ticket.body.ticket.id}/messages`, {
+      token: admin.token,
+      body: { body: "Refund issued to your wallet/original method." },
+    });
+    check("admin replies to the ticket", adminReply.status === 201, adminReply);
+    const thread = await call("GET", `/support/tickets/${ticket.body.ticket.id}`, { token: customer.token });
+    check("customer sees the full thread", thread.body.messages.length === 2, thread.body.messages?.length);
+    const myTickets = await call("GET", "/support/tickets", { token: customer.token });
+    check("customer lists own tickets with admin unread", myTickets.body.some((entry) => entry.id === ticket.body.ticket.id && entry.unread === 1), myTickets.body);
+    const nonAdminStatus = await call("PATCH", `/support/tickets/${ticket.body.ticket.id}/status`, { token: secondCustomer.token, body: { status: "RESOLVED" } });
+    check("non-admin cannot change ticket status", nonAdminStatus.status === 403, nonAdminStatus.status);
+    const adminResolve = await call("PATCH", `/support/tickets/${ticket.body.ticket.id}/status`, { token: admin.token, body: { status: "RESOLVED" } });
+    check("admin resolves the ticket", adminResolve.status === 200 && adminResolve.body.status === "RESOLVED", adminResolve);
+    const ownerClose = await call("PATCH", `/support/tickets/${ticket.body.ticket.id}/status`, { token: customer.token, body: { status: "CLOSED" } });
+    check("owner can close their own ticket", ownerClose.status === 200 && ownerClose.body.status === "CLOSED", ownerClose);
+    const adminInboxForbidden = await call("GET", "/support/inbox", { token: customer.token });
+    check("inbox is admin-only", adminInboxForbidden.status === 403, adminInboxForbidden.status);
 
     // --------------------------------------------------- token rotation
     section("sessions");

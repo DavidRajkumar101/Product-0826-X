@@ -22,6 +22,10 @@ Wallet/cashback, coupons, referral, one-tap reorder, favorites/wishlist, schedul
 ## Wave 4 — platform hardening
 Media (shop/product/customer photos) from Postgres to R2 + CDN with config-flag fallback; push notifications (Capacitor Push), offline cart, app badge; API rate limiting; monitoring/backups; stable API domain replacing the quick tunnel.
 
+## Wave 5 — go-live polish (product owner, 2026-12-13)
+1. **Remove every demo badge/label** so the app looks totally live (OTP dev-code hints, "demo payment"/UPI-stub UI, KYC test-mode banners, any "DEMO" chips) — dev conveniences stay config-gated (`OTP_DEV_MODE`, `KYC_TEST_MODE`), never visible in the default build.
+2. **Global product list for inventory:** any shopkeeper can add inventory by reusing a product from the global catalogue (search + pick) or creating a new global product, then setting their own price and stock on their listing.
+
 ## External blockers (need the owner)
 - Real Razorpay keys + webhook; Twilio key with Messaging permission (current key 401/8001); production KYC gates (admin OTP off, strong JWT secret, KYC_MASTER_KEY, HTTPS/backup confirmations).
 - An Android handset for native GPS + Share → nego validation (ADB shows no device here).

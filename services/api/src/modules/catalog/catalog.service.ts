@@ -82,7 +82,14 @@ export class CatalogService {
     return build(null);
   }
 
-  async products(query: { q?: string; categoryId?: string; limit: number; offset: number }) {
+  async products(query: {
+    q?: string;
+    categoryId?: string;
+    minPricePaise?: number;
+    maxPricePaise?: number;
+    limit: number;
+    offset: number;
+  }) {
     const params: unknown[] = [];
     const where: string[] = ["p.is_active"];
     if (query.q) {
@@ -92,6 +99,18 @@ export class CatalogService {
     if (query.categoryId) {
       params.push(query.categoryId);
       where.push(`p.category_id = $${params.length}`);
+    }
+    const bestPrice = `(SELECT min(sp.price_paise) FROM shop_products sp
+                JOIN shops s ON s.id = sp.shop_id
+                WHERE sp.product_id = p.id AND sp.is_available AND sp.stock_qty > 0
+                  AND s.status = 'APPROVED' AND s.is_active AND s.is_open)`;
+    if (query.minPricePaise !== undefined) {
+      params.push(query.minPricePaise);
+      where.push(`${bestPrice} >= $${params.length}`);
+    }
+    if (query.maxPricePaise !== undefined) {
+      params.push(query.maxPricePaise);
+      where.push(`(${bestPrice}) IS NULL OR ${bestPrice} <= $${params.length}`);
     }
     params.push(query.limit, query.offset);
     const rows = await this.db.query(
@@ -111,6 +130,67 @@ export class CatalogService {
       params,
     );
     return { items: rows, limit: query.limit, offset: query.offset };
+  }
+
+  /** Lightweight autosuggest: top matching products and approved open shops. */
+  async autosuggest(q: string, limit: number) {
+    const term = q.trim();
+    if (!term) return { products: [], shops: [] };
+    const pattern = `${term}%`;
+    const like = `%${term}%`;
+    const [products, shops] = await Promise.all([
+      this.db.query(
+        `SELECT p.id, p.name, p.brand, p.unit, p.pack_size, p.image_url, p.category_id, 'product' AS kind
+            FROM products p
+           WHERE p.is_active AND (p.name ILIKE $1 OR coalesce(p.brand,'') ILIKE $2)
+           ORDER BY p.name
+           LIMIT $3`,
+        [pattern, like, limit],
+      ),
+      this.db.query(
+        `SELECT s.id, s.name, s.area, s.rating::text AS rating, s.rating_count, 'shop' AS kind
+            FROM shops s
+           WHERE s.status = 'APPROVED' AND s.is_active AND s.is_open
+             AND (s.name ILIKE $1 OR coalesce(s.area,'') ILIKE $2)
+           ORDER BY s.rating DESC, s.name
+           LIMIT $3`,
+        [pattern, like, limit],
+      ),
+    ]);
+    return { products, shops };
+  }
+
+  /** Public, approved reviews for a shop — all tied to a delivered order, hence verified. */
+  async shopReviews(shopId: string, limit = 20) {
+    await this.requirePublicShop(shopId);
+    const rows = await this.db.query<{
+      id: string;
+      reviewer_display_name: string;
+      rating: number;
+      comment: string | null;
+      order_code: string;
+      created_at: Date;
+    }>(
+      `SELECT f.id,
+              COALESCE(cp.display_name, 'Customer') AS reviewer_display_name,
+              f.rating, f.comment, o.code AS order_code, f.created_at
+         FROM order_feedback f
+         JOIN orders o ON o.id = f.order_id
+         LEFT JOIN customer_profiles cp ON cp.user_id = f.reviewer_user_id
+        WHERE f.target_role = 'SHOP' AND f.target_shop_id = $1 AND f.status = 'APPROVED'
+        ORDER BY f.created_at DESC
+        LIMIT $2`,
+      [shopId, limit],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      reviewer: row.reviewer_display_name,
+      rating: row.rating,
+      comment: row.comment,
+      orderCode: row.order_code,
+      verified: true, // order_feedback rows exist only for participants of a delivered order
+      createdAt: row.created_at.toISOString(),
+    }));
   }
 
   async product(id: string) {

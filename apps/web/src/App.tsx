@@ -20,6 +20,8 @@ const OrdersList = lazy(() => import("./pages/Orders").then((module) => ({ defau
 const OrderDetailPage = lazy(() => import("./pages/Orders").then((module) => ({ default: module.OrderDetailPage })));
 const Login = lazy(() => import("./pages/Auth").then((module) => ({ default: module.Login })));
 const Account = lazy(() => import("./pages/Auth").then((module) => ({ default: module.Account })));
+const SearchPage = lazy(() => import("./pages/Search"));
+const Help = lazy(() => import("./pages/Help"));
 
 function RouteLoader({ fullScreen = false }: { fullScreen?: boolean }) {
   return (
@@ -67,6 +69,8 @@ function RoutedPages() {
         <Suspense fallback={<RouteLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/help" element={<AuthGate><Help /></AuthGate>} />
             <Route path="/shops/:id" element={<ShopPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/bids" element={<AuthGate role="CUSTOMER"><BidsList /></AuthGate>} />

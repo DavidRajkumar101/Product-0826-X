@@ -1,10 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { assertTransition, canTransition, LIVE_TRACKING_JOB_STATUSES, type Role } from "@nego/domain";
+import { assertTransition, canTransition, canUploadPod, LIVE_TRACKING_JOB_STATUSES, type Role } from "@nego/domain";
+import type { PoolClient, QueryResultRow } from "pg";
 import { AppError } from "../../common/errors";
 import { RealtimeGateway } from "../../common/realtime.gateway";
 import { Db } from "../../db/db.service";
 import { LedgerService } from "../ledger/ledger.service";
 import { OrdersService } from "../orders/orders.service";
+import { validatePhoto, type UploadedPhotoFile } from "../customer/photo";
 
 interface JobRow {
   id: string;
@@ -20,6 +22,11 @@ interface JobRow {
 
 const ACTIVE_JOB_STATUSES = [...LIVE_TRACKING_JOB_STATUSES];
 
+async function one<T extends QueryResultRow>(client: PoolClient, sql: string, params: unknown[]): Promise<T | undefined> {
+  const result = await client.query<T>(sql, params);
+  return result.rows[0];
+}
+
 @Injectable()
 export class DeliveryService {
   constructor(
@@ -28,6 +35,42 @@ export class DeliveryService {
     private readonly ledger: LedgerService,
     private readonly realtime: RealtimeGateway,
   ) {}
+
+  /** Proof-of-delivery photo, only once the rider is at the customer's door. */
+  async uploadPod(jobId: string, riderId: string, file: UploadedPhotoFile | undefined) {
+    const { bytes, mime } = validatePhoto(file);
+    return this.db.tx(async (client) => {
+      const job = await one<{ id: string; order_id: string; rider_id: string; status: string }>(
+        client,
+        "SELECT id, order_id, rider_id, status FROM delivery_jobs WHERE id = $1 FOR UPDATE",
+        [jobId],
+      );
+      if (!job) throw AppError.notFound("job_not_found", "Delivery job not found");
+      if (job.rider_id !== riderId) {
+        throw AppError.forbidden("not_your_job", "Only the assigned rider can upload POD");
+      }
+      if (!canUploadPod(job.status)) {
+        throw AppError.conflict("pod_not_allowed", "POD photo is captured when you arrive at the customer", {
+          status: job.status,
+        });
+      }
+      await client.query(
+        "UPDATE delivery_jobs SET pod_photo = $2, pod_photo_mime = $3, pod_photo_at = now() WHERE id = $1",
+        [jobId, bytes, mime],
+      );
+      const order = await one<{ customer_id: string; shop_id: string }>(
+        client,
+        "SELECT customer_id, shop_id FROM orders WHERE id = $1",
+        [job.order_id],
+      );
+      return { jobId: job.id, orderId: job.order_id, customerId: order?.customer_id, shopId: order?.shop_id };
+    }).then((result) => {
+      const payload = { orderId: result.orderId, jobId: result.jobId };
+      if (result.customerId) this.realtime.emitToCustomer(result.customerId, "pod.uploaded", payload);
+      if (result.shopId) this.realtime.emitToShop(result.shopId, "pod.uploaded", payload);
+      return { ok: true, orderId: result.orderId, jobId: result.jobId };
+    });
+  }
 
   async setAvailability(riderId: string, isOnline: boolean) {
     const updated = await this.db.one<{ user_id: string; is_online: boolean; kyc_status: string }>(
