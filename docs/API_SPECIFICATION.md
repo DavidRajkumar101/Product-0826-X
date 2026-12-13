@@ -116,9 +116,11 @@ Media driver: `MEDIA_DRIVER=db` (default) stores upload bytes in `media_files`; 
 | GET | `/catalog/shops` | merchant's own shops |
 | POST | `/catalog/shop` | merchant: create shop |
 | PATCH | `/catalog/shops/:shopId` | merchant: update shop |
-| GET/POST | `/catalog/shop/products` | merchant: list / add listings |
-| PATCH | `/catalog/shop-products/:id` | merchant: price/stock |
-| POST | `/catalog/products` | create master product |
+| GET/POST | `/merchant/shop/products` | merchant: list / upsert listings — POST takes a global `productId` + the shop's own `pricePaise`/`stockQty`; the product must be active |
+| PATCH | `/merchant/shop-products/:id` | merchant: price/stock/availability |
+| POST | `/merchant/products` | merchant: add a product to the **global** catalogue (active immediately; same-name reuse returns the existing product with `reused: true`) |
+
+Wave 5 go-live: web dev conveniences (one-tap demo logins, demo OTP hints, demo-gateway labels) are compiled out of production builds via `import.meta.env.DEV`; `OTP_DEV_MODE` defaults off when `NODE_ENV=production` |
 
 ## Bidding
 
