@@ -148,6 +148,30 @@ export const DELIVERY_TRANSITIONS: Transition<DeliveryStatus>[] = [
   { from: "ACCEPTED", to: "REALLOCATION_PENDING", actors: ["RIDER", "ADMIN", "SYSTEM"] },
 ];
 
+/**
+ * Job statuses after a rider has accepted: the order's customer and shop
+ * owner may see the rider's live coordinates for these. Earlier statuses
+ * (OFFERED, ACCEPTED, …) and terminal ones never expose live location.
+ */
+export const LIVE_TRACKING_JOB_STATUSES = [
+  "HEADING_TO_SHOP",
+  "ARRIVED_AT_SHOP",
+  "PICKED_UP",
+  "HEADING_TO_CUSTOMER",
+  "ARRIVED_AT_CUSTOMER",
+] as const;
+
+export function canSeeRiderLiveLocation(jobStatus: string): boolean {
+  return (LIVE_TRACKING_JOB_STATUSES as readonly string[]).includes(jobStatus);
+}
+
+/** Statuses that mean a rider is occupied and therefore not "available". */
+export const BUSY_DELIVERY_STATUSES = ["ACCEPTED", ...LIVE_TRACKING_JOB_STATUSES] as const;
+
+export function isRiderBusyStatus(jobStatus: string): boolean {
+  return (BUSY_DELIVERY_STATUSES as readonly string[]).includes(jobStatus);
+}
+
 export type Machine = "request" | "offer" | "order" | "delivery";
 
 const MACHINES: Record<Machine, Transition<string>[]> = {
