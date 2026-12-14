@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-12
-**Status:** Release 2 verified onboarding deployed: encrypted fake-document rider/shop KYC, guided onboarding, private admin review, rejection/resubmission, audit history, and complete rider/shop approval enforcement. Release 1 customer profiles, addresses and delivery snapshots remain live. Backend runs locally behind IIS through a Cloudflare quick tunnel. Structured chat location sharing is the next independent release. Live Razorpay and Twilio delivery require valid provider credentials; real KYC documents remain disabled by an explicit production gate.
+**Last updated:** 2026-12-14
+**Status:** **Waves 1–6 fully shipped** — Apple-professional dual-theme UI (Wave 6) deployed to `https://nego-web.nego-market.workers.dev` and released as APK `v1.0.0-wave6-apple-ui`. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, physical handset, and revoked leaked `nvapi-` key remain open blockers in `docs/OPEN_ITEMS.md`.
 
 ---
 
@@ -135,7 +135,8 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (5,971,804 bytes; SHA-256 `95CE609E8EA19D71DBF5D699078505BE14F60EA1549182BED9D8BC102B646ED6`). Latest build embeds the current public API and Release 3 bundle `index-CnpFcRGi.js`; merged manifest keeps the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (6,026,560 bytes; SHA-256 `165E0AADE5D2A3332BDED1012529487DB316E2972CF213DC07EC661655829F09`). Latest build embeds the current public API and Wave 6 bundle `index-Bzosp-SO.js`; merged manifest keeps the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Release APK (GitHub): **`v1.0.0-wave6-apple-ui`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave6-apple-ui (asset `nego-android.apk`, 6,026,560 B, SHA-256 verified via API).
 - Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.4.0-precise-locations`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 5,971,804 bytes and the matching digest `sha256:95ce609e8ea19d71dbf5d699078505be14f60ea1549182bed9d8bc102b646ed6`.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
@@ -251,6 +252,8 @@ Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/ma
 **Wave 5 (shipped):** branch `release/wave-5-golive`. Demo UI compiled out of production bundles (verified by grepping `index-rBq7ZCwq.js`); `OTP_DEV_MODE` off by default in production; merchants list global products (reuse-or-create with dedupe) with own price/stock — `VERIFY OK` incl. 7 new checks, domain 31/31. CF version `ef1d632e-bbba-49a8-91b8-a7b6e92277df` serving `index-rBq7ZCwq.js`; API task restarted, tunnel checks pass. APK 6,026,560 B SHA-256 `165E0AAD…9F09` → release **`v0.9.0-wave5-golive`**, digest verified via API. **All waves 1–5 are now shipped on their own release branches.** Migration `016` applied live; `VERIFY OK` incl. 12 new checks (media key + DB fallback bytes, push token auth/CRUD, metrics 401/403/200, 429 rate limit with reads unaffected). CF version `e80a01e3-9533-4c85-bbe3-9db30831de42` serving `index-D7cGC_gT.js`; API task restarted, tunnel health 200, metrics/push anon 401. APK 6,020,730 B SHA-256 `CA798B01…D82881` → release **`v0.8.0-wave4-hardening`**, digest verified via API. Stable API domain runbook: `docs/STABLE_API_DOMAIN.md`.
 
 **Wave 3 (shipped):** branch `release/wave-3-retention` = `f3cd49f` (pushed). Migration `015` applied live; domain 31/31; `VERIFY OK` incl. 45 new checks (wallet/coupon/referral/reorder/favorites/slots/scheduled/tip/analytics/insights). CF version `96ed9f13-f0b0-497c-b25d-7d13a49d6971` serving `index-kAcdiS78.js`; API task restarted; tunnel checks pass (new authed routes 401, public slots 200). APK 6,019,206 B SHA-256 `58510E64…11D8F` → release **`v0.7.0-wave3-retention`**, digest verified via API.
+
+**Wave 6 (shipped):** branch `release/wave-6-apple-ui` = `5409ea6` (pushed). Apple-professional dual-theme UI: token layer in `styles.css` (dark `#000`/`#1c1c1e` surfaces, light `#f2f2f7`/`#fff`, one brand `#f9105e`, system typography, hairlines, spring curve), SVG icon set (~32 icons), theme boot script + `ThemeProvider` auto/light/dark persisted, topbar theme-toggle cycle, bottom iOS-style tabs, cart FAB, Account segmented control; `chat.css`/`payment.css`/`feedback.css` tokenized, `AmbientBackground` neutralized; zero behavior/route/socket/cart changes, no new deps. `VERIFY OK` (337 checks): domain 31/31, API 29/29, web typecheck+build clean; visual pass 390×844 + desktop, light+dark, all 4 roles; contrast ≥4.5:1. Cloudflare Workers deployed `https://nego-web.nego-market.workers.dev` (version `9da8b69b-bc39-4ba6-9799-c97f963d6ca4` serving `index-Bzosp-SO.js`); APK 6,026,560 B SHA-256 `165E0AADE5D2A3332BDED1012529487DB316E2972CF213DC07EC661655829F09` → release **`v1.0.0-wave6-apple-ui`**, digest verified via API.
 
 ## 11. Demo accounts (OTP `123456`)
 
