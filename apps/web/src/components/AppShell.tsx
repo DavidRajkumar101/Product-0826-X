@@ -9,7 +9,7 @@ import { rupees } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { Icon, type IconName } from "./Icon";
 import { CoachmarkProvider } from "./Coachmark";
-import { MorphSheet } from "./motion";
+import { MorphSheet, haptic } from "./motion";
 import { CartSheetContent } from "./CartSheetContent";
 
 const ROLE_HOME: Record<string, string> = {
@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             ref={fabRef}
             className="cart-fab"
-            onClick={() => setCartSheetOpen(true)}
+            onClick={() => { void haptic("medium"); setCartSheetOpen(true); }}
             aria-label={`View cart, ${count} items, ${rupees(subtotalPaise)}`}
           >
             <Icon name="cart" size={20} />

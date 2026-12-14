@@ -2524,3 +2524,7 @@ body { background: var(--bg); }
 .product-rail > div { flex: 0 0 184px; min-width: 0; }
 .fav-strip > div { flex: 0 0 auto; min-width: 150px; }
 .shop-product-grid > div { min-width: 0; }
+
+/* Wave 7 Task 2.6: toast tones */
+.toast-success { border-color: var(--ok); color: var(--ok); }
+.toast-error { border-color: var(--danger); color: var(--danger); }

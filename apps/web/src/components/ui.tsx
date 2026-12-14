@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
+import { haptic } from "./motion/Haptics";
 
 export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -71,9 +72,15 @@ export function Skeleton({ height = 72 }: { height?: number }) {
   return <div className="skeleton" style={{ height }} />;
 }
 
-export function Toast({ message }: { message: string | null }) {
+export function Toast({ message, tone }: { message: string | null; tone?: "success" | "error" }) {
+  useEffect(() => {
+    if (!message) return;
+    if (tone === "success") void haptic("success");
+    else if (tone === "error") void haptic("error");
+    else void haptic("selection");
+  }, [message, tone]);
   if (!message) return null;
-  return <div className="toast">{message}</div>;
+  return <div className={`toast${tone ? ` toast-${tone}` : ""}`}>{message}</div>;
 }
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

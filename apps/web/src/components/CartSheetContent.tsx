@@ -29,6 +29,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "UPI">("COD");
   const [placing, setPlacing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<"success" | "error" | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [riderAvail, setRiderAvail] = useState<number | null>(null);
   const [couponCode, setCouponCode] = useState("");
@@ -112,10 +113,13 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
         body,
       });
       setToast("Order placed!");
+      setToastTone("success");
       navigate(`/orders/${order.id}`);
       onClose();
     } catch (cause) {
       setError((cause as Error).message);
+      setToast((cause as Error).message);
+      setToastTone("error");
     } finally {
       setPlacing(false);
     }
@@ -311,7 +315,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
           </motion.button>
         </>
       )}
-      <Toast message={toast} />
+      <Toast message={toast} tone={toastTone} />
     </div>
   );
 }
