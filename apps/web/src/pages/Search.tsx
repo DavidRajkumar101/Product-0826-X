@@ -61,6 +61,7 @@ export default function Search() {
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [results, setResults] = useState<ProductHit[] | null>(null);
+  const [trending, setTrending] = useState<ProductHit[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -74,6 +75,13 @@ export default function Search() {
 
   useEffect(() => {
     api<Category[]>("/catalog/categories").then((rows) => setCategories(rows.flatMap((c) => [c, ...(c.children ?? [])]))).catch(() => setCategories([]));
+  }, [refreshKey]);
+
+  // Wave 7 (task 3.1): trending products shown when the search box is empty.
+  useEffect(() => {
+    api<{ items: ProductHit[] }>("/catalog/products?limit=8")
+      .then((response) => setTrending(response.items))
+      .catch(() => setTrending([]));
   }, [refreshKey]);
 
   useEffect(() => {
@@ -168,6 +176,18 @@ export default function Search() {
               <div className="chips">
                 {recents.map((term) => (
                   <button key={term} className="chip" onClick={() => { setQuery(term); runSearch(term); }}><Icon name="clock" size={12} className="icon-inline" /> {term}</button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {trending && trending.length > 0 ? (
+            <section className="section">
+              <div className="section-head"><div><span className="section-eyebrow">TRENDING NOW</span><h2>Popular near you</h2></div></div>
+              <div className="chips">
+                {trending.slice(0, 8).map((product) => (
+                  <button key={product.id} className="chip" onClick={() => { const term = productName(product.name, product.brand); setQuery(term); runSearch(term); }}>
+                    <Icon name="bolt" size={12} className="icon-inline" /> {productName(product.name, product.brand)}
+                  </button>
                 ))}
               </div>
             </section>

@@ -2599,3 +2599,12 @@ body { background: var(--bg); }
 @media (prefers-reduced-motion: reduce) {
   .toast-stack .toast-card, .notification-panel, .notification-banner, .permission-gate { animation: none !important; transition: none !important; }
 }
+
+/* Wave 7 Phase 3: admin anomaly flags */
+.anomaly-flag {
+  display: flex; gap: 10px; align-items: center; width: 100%; text-align: left;
+  padding: 12px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface-soft); color: var(--text); cursor: pointer; min-height: 44px;
+}
+.anomaly-flag.critical { border-color: var(--danger); background: var(--danger-soft); }
+.anomaly-flag.warning { border-color: var(--brand-border); background: var(--brand-soft); }

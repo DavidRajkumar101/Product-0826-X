@@ -2,7 +2,32 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Link } from "react-router-dom";
 import { getAddresses, getProfile, validIndianMobile, type Address, type RecipientInput } from "../lib/customer";
+import { useLocation } from "../lib/location";
 import { Empty, Skeleton } from "./ui";
+
+/** Haversine distance in metres (matches packages/domain/geo.ts). */
+export function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function nearestAddress(list: Address[], lat: number, lng: number): Address | undefined {
+  let best: Address | undefined;
+  let bestM = Infinity;
+  for (const address of list) {
+    const m = haversineM(lat, lng, address.lat, address.lng);
+    if (m < bestM) {
+      bestM = m;
+      best = address;
+    }
+  }
+  return best ?? list[0];
+}
 
 export interface DeliverySelection {
   addressId: string;
@@ -27,6 +52,7 @@ interface CheckoutDeliveryProps {
 
 export function CheckoutDelivery({ token, selfPhone, onChange }: CheckoutDeliveryProps) {
   const groupName = useId();
+  const { location } = useLocation();
   const [addresses, setAddresses] = useState<Address[] | null>(null);
   const [selfName, setSelfName] = useState("Customer");
   const [addressId, setAddressId] = useState("");
@@ -53,7 +79,12 @@ export function CheckoutDelivery({ token, selfPhone, onChange }: CheckoutDeliver
         if (controller.signal.aborted) return;
         setAddresses(nextAddresses);
         setSelfName(profile.displayName || "Customer");
-        const initial = nextAddresses.find((address) => address.isDefault) ?? nextAddresses[0];
+        // Wave 7 (task 3.2): auto-select the address nearest to the current
+        // GPS pin; fall back to the saved default, then the first address.
+        const here = location.lat != null && location.lng != null ? location : null;
+        const initial = here
+          ? nearestAddress(nextAddresses, here.lat, here.lng)
+          : nextAddresses.find((address) => address.isDefault) ?? nextAddresses[0];
         if (initial) selectAddress(initial);
       })
       .catch((cause: Error) => {
@@ -63,7 +94,7 @@ export function CheckoutDelivery({ token, selfPhone, onChange }: CheckoutDeliver
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, attempt, location.lat, location.lng]);
 
   function selectAddress(address: Address) {
     setAddressId(address.id);

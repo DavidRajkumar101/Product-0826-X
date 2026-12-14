@@ -25,6 +25,14 @@ export function RiderInsights() {
 
   const maxEarnings = Math.max(1, ...insights.hourly.map((row) => row.earningsPaise));
 
+  // Wave 7 (task 3.5): best 2-hour window from hourly demand (last 30 days).
+  const hourlyByHour = new Map(insights.hourly.map((row) => [row.hour, row.earningsPaise]));
+  let bestWindow: { start: number; total: number } | null = null;
+  for (let start = 6; start <= 22; start += 1) {
+    const total = (hourlyByHour.get(start) ?? 0) + (hourlyByHour.get(start + 1) ?? 0);
+    if (!bestWindow || total > bestWindow.total) bestWindow = { start, total };
+  }
+
   return (
     <section className="panel stack" aria-label="Rider insights">
       <div className="row wrap">
@@ -51,6 +59,13 @@ export function RiderInsights() {
               />
             ))}
           </div>
+          {bestWindow && bestWindow.total > 0 ? (
+            <p className="small">
+              <Icon name="bolt" size={12} className="icon-inline" /> Best window for you:{" "}
+              <strong>{String(bestWindow.start).padStart(2, "0")}:00–{String(bestWindow.start + 2).padStart(2, "0")}:00</strong>{" "}
+              (highest earnings in the last 30 days)
+            </p>
+          ) : null}
         </>
       ) : null}
     </section>

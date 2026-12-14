@@ -40,10 +40,14 @@ export function MerchantAnalytics() {
   useEffect(load, [load]);
 
   const createSlot = async () => {
+    await createSlotWith(start, end, capacity);
+  };
+
+  const createSlotWith = async (startMinute: number, endMinute: number, capacityValue: number) => {
     if (!token) return;
     setError(null);
     try {
-      await api("/merchant/slots", { token, method: "POST", body: { startMinute: start, endMinute: end, capacity } });
+      await api("/merchant/slots", { token, method: "POST", body: { startMinute, endMinute, capacity: capacityValue } });
       load();
     } catch (cause) {
       setError((cause as Error).message);
@@ -122,6 +126,14 @@ export function MerchantAnalytics() {
           </div>
         ))}
         {slots && slots.length === 0 ? <Empty glyph="clock" title="No slots yet" hint="Customers order anytime until you add a slot." /> : null}
+        {data && data.daily.length > 0 ? (
+          <MerchantSlotSuggestions daily={data.daily} onAdd={(startMinute, endMinute, capacityValue) => {
+            setStart(startMinute);
+            setEnd(endMinute);
+            setCapacity(capacityValue);
+            void createSlotWith(startMinute, endMinute, capacityValue);
+          }} />
+        ) : null}
         <div className="row wrap">
           <input className="input" type="time" value={label(start)} onChange={(event) => {
             const [h, m] = event.target.value.split(":").map(Number);
@@ -137,5 +149,38 @@ export function MerchantAnalytics() {
         {error ? <p className="small error-text">{error}</p> : null}
       </section>
     </>
+  );
+}
+
+/**
+ * Wave 7 (task 3.4): demand-derived slot suggestions. Peak evening windows
+ * (18–20h, 20–22h) sized from the average daily order volume over 14 days.
+ */
+export function MerchantSlotSuggestions({
+  daily,
+  onAdd,
+}: {
+  daily: { day: string; orders: number }[];
+  onAdd: (startMinute: number, endMinute: number, capacity: number) => void;
+}) {
+  const avgOrders = daily.reduce((sum, row) => sum + row.orders, 0) / Math.max(1, daily.length);
+  if (avgOrders < 2) return null;
+  const suggestions = [
+    { startMinute: 18 * 60, endMinute: 20 * 60, label: "6–8 PM", expected: Math.max(1, Math.round(avgOrders / 2)) },
+    { startMinute: 20 * 60, endMinute: 22 * 60, label: "8–10 PM", expected: Math.max(1, Math.round(avgOrders / 3)) },
+  ];
+  return (
+    <div className="stack" aria-label="Suggested slots">
+      <h3 style={{ fontSize: 14 }}>Suggested slots</h3>
+      <p className="small muted">Based on ~{Math.round(avgOrders)} orders/day over the last 14 days.</p>
+      {suggestions.map((slot) => (
+        <div className="summary-row" key={slot.label}>
+          <span>{slot.label} · ~{slot.expected} orders</span>
+          <button className="btn sm secondary" onClick={() => onAdd(slot.startMinute, slot.endMinute, Math.max(2, slot.expected))}>
+            Add {slot.label}
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }

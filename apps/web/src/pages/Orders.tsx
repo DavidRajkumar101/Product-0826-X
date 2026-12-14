@@ -278,11 +278,30 @@ export function OrderDetailPage() {
   const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
   const canReorder = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(order.status);
 
+  // Wave 7 (task 3.3): slot suggestions for one-tap reorder.
+  const [slotSuggestions, setSlotSuggestions] = useState<Array<{ id: string; start: string; end: string; remaining: number }> | null>(null);
+  const [chosenSlot, setChosenSlot] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || !canReorder || !order?.shopId) return;
+    let cancelled = false;
+    api<Array<{ id: string; start: string; end: string; remaining: number }>>(`/shops/${order.shopId}/slots`, { token })
+      .then((rows) => { if (!cancelled) setSlotSuggestions(rows.filter((row) => row.remaining > 0)); })
+      .catch(() => { if (!cancelled) setSlotSuggestions([]); });
+    return () => { cancelled = true; };
+  }, [token, canReorder, order?.shopId]);
+
+  const lastHour = order ? new Date(order.placedAt).getHours() : null;
+
   async function reorder() {
     if (!token) return;
     setBusy(true);
     try {
-      const created = await api<{ id: string }>(`/orders/${id}/reorder`, { token, method: "POST" });
+      const created = await api<{ id: string }>(`/orders/${id}/reorder`, {
+        token,
+        method: "POST",
+        body: chosenSlot ? { slotId: chosenSlot } : undefined,
+      });
       navigate(`/orders/${created.id}`);
     } catch (cause) {
       setToast((cause as Error).message);
@@ -468,9 +487,38 @@ export function OrderDetailPage() {
           </button>
         ) : null}
         {canReorder ? (
-          <button className="btn secondary" disabled={busy} onClick={reorder}>
-            <Icon name="refresh" size={14} className="icon-inline" /> Reorder again
-          </button>
+          <>
+            {slotSuggestions && slotSuggestions.length > 0 ? (
+              <div className="chips" style={{ width: "100%" }} aria-label="Suggested delivery slots">
+                <button
+                  className={`chip ${chosenSlot === null ? "active" : ""}`}
+                  onClick={() => setChosenSlot(null)}
+                >
+                  Earliest available
+                </button>
+                {lastHour !== null ? (
+                  <button
+                    className={`chip ${chosenSlot === "same-time" ? "active" : ""}`}
+                    onClick={() => setChosenSlot("same-time")}
+                  >
+                    Same time as last order ({lastHour}:00–{lastHour + 1}:00)
+                  </button>
+                ) : null}
+                {slotSuggestions.slice(0, 3).map((slot) => (
+                  <button
+                    key={slot.id}
+                    className={`chip ${chosenSlot === slot.id ? "active" : ""}`}
+                    onClick={() => setChosenSlot(slot.id)}
+                  >
+                    {new Date(slot.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · {slot.remaining} left
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <button className="btn secondary" disabled={busy} onClick={reorder}>
+              <Icon name="refresh" size={14} className="icon-inline" /> Reorder again
+            </button>
+          </>
         ) : null}
       </div>
       <Toast message={toast} />

@@ -6,6 +6,7 @@ import { Empty, Skeleton, StatusBadge } from "../components/ui";
 import { FeedbackModeration } from "../components/FeedbackModeration";
 import { KycReview } from "../components/KycReview";
 import { SupportInbox } from "../components/SupportInbox";
+import { AdminAnomalyFlags } from "../components/AdminAnomalyFlags";
 
 interface Dashboard {
   today: { orders: number; gmvPaise: number; offers: number };
@@ -105,6 +106,8 @@ export default function Admin() {
           ))}
         </div>
       </section>
+
+      <AdminAnomalyFlags shopsPending={dashboard.live.shopsPending} />
 
       <KycReview token={token} />
 
