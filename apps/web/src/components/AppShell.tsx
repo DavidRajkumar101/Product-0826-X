@@ -6,6 +6,8 @@ import { useCart } from "../lib/cart";
 import { isDevBuild } from "../lib/config";
 import { useLocation } from "../lib/location";
 import { rupees } from "../lib/format";
+import { useTheme } from "../lib/theme";
+import { Icon, type IconName } from "./Icon";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -28,13 +30,22 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
+const THEME_CYCLE: Array<{ choice: "auto" | "light" | "dark"; icon: IconName; label: string }> = [
+  { choice: "auto", icon: "sun", label: "Appearance: auto" },
+  { choice: "light", icon: "sun", label: "Appearance: light" },
+  { choice: "dark", icon: "moon", label: "Appearance: dark" },
+];
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { location, locating, locationError, useMyLocation } = useLocation();
   const { count, subtotalPaise } = useCart();
+  const { choice, setChoice } = useTheme();
   const navigate = useNavigate();
   const route = useRouterLocation();
   const [condensed, setCondensed] = useState(false);
+  const themeToggle = THEME_CYCLE.find((t) => t.choice === choice) ?? THEME_CYCLE[0]!;
+  const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(themeToggle) + 1) % THEME_CYCLE.length]!;
 
   useEffect(() => {
     const onScroll = () => setCondensed(window.scrollY > 48);
@@ -55,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="topbar-spacer" />
         {role === "CUSTOMER" ? (
           <button className="location-chip" onClick={useMyLocation} title={`Use current GPS location. Current: ${location.label}`}>
-            <span aria-hidden>📍</span>
+            <Icon name="pin" size={16} />
             <span>
               <strong>{locating ? "Locating…" : location.label}</strong>
             </span>
@@ -65,10 +76,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         <button
           className="icon-btn"
+          title={nextTheme.label}
+          aria-label={nextTheme.label}
+          onClick={() => setChoice(nextTheme.choice)}
+        >
+          <Icon name={themeToggle.icon} size={20} />
+        </button>
+        <button
+          className="icon-btn"
           title={user ? "Account" : "Sign in"}
           onClick={() => navigate(user ? "/account" : "/login")}
         >
-          {user ? "👤" : "→"}
+          <Icon name={user ? "user" : "logout"} size={20} />
         </button>
       </header>
 
@@ -83,39 +102,41 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {role === "CUSTOMER" && count > 0 && route.pathname !== "/cart" && !route.pathname.startsWith("/shops/") ? (
         <button className="cart-fab" onClick={() => navigate("/cart")} aria-label={`View cart, ${count} items, ${rupees(subtotalPaise)}`}>
-          <span>🛒 {count} item{count === 1 ? "" : "s"}</span>
+          <Icon name="cart" size={20} />
+          <span>{count} item{count === 1 ? "" : "s"}</span>
           <strong>{rupees(subtotalPaise)}</strong>
-          <span className="cart-fab-cta">View cart →</span>
+          <span className="cart-fab-cta">View cart</span>
+          <Icon name="chevronRight" size={16} />
         </button>
       ) : null}
 
       <nav className="bottom-nav">
         {role === "CUSTOMER" ? (
           <>
-            <NavItem to="/" icon="🏠" label="Home" end />
-            <NavItem to="/search" icon="⌕" label="Search" />
-            <NavItem to="/cart" icon="🛒" label="Cart" badge={count} />
-            <NavItem to="/bids" icon="🤝" label="Bids" />
-            <NavItem to="/orders" icon="📦" label="Orders" />
-            <NavItem to="/account" icon="👤" label="You" />
+            <NavItem to="/" icon="home" label="Home" end />
+            <NavItem to="/search" icon="search" label="Search" />
+            <NavItem to="/cart" icon="cart" label="Cart" badge={count} />
+            <NavItem to="/bids" icon="bids" label="Bids" />
+            <NavItem to="/orders" icon="orders" label="Orders" />
+            <NavItem to="/account" icon="user" label="You" />
           </>
         ) : null}
         {role === "MERCHANT" ? (
           <>
-            <NavItem to="/merchant" icon="🧾" label="Counter" />
-            <NavItem to="/account" icon="👤" label="You" />
+            <NavItem to="/merchant" icon="receipt" label="Counter" />
+            <NavItem to="/account" icon="user" label="You" />
           </>
         ) : null}
         {role === "RIDER" ? (
           <>
-            <NavItem to="/rider" icon="🛵" label="Runs" />
-            <NavItem to="/account" icon="👤" label="You" />
+            <NavItem to="/rider" icon="scooter" label="Runs" />
+            <NavItem to="/account" icon="user" label="You" />
           </>
         ) : null}
         {role === "ADMIN" ? (
           <>
-            <NavItem to="/admin" icon="📊" label="Ops" />
-            <NavItem to="/account" icon="👤" label="You" />
+            <NavItem to="/admin" icon="chart" label="Ops" />
+            <NavItem to="/account" icon="user" label="You" />
           </>
         ) : null}
       </nav>
@@ -131,14 +152,14 @@ function NavItem({
   badge,
 }: {
   to: string;
-  icon: string;
+  icon: IconName;
   label: string;
   end?: boolean;
   badge?: number;
 }) {
   return (
     <NavLink to={to} end={end} className={({ isActive }) => (isActive ? "active" : "")}>
-      <span className="nav-icon">{icon}</span>
+      <span className="nav-icon"><Icon name={icon} size={22} /></span>
       <span>{label}</span>
       {badge ? <span className="nav-badge">{badge}</span> : null}
     </NavLink>
