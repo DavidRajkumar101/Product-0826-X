@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Icon } from "../components/Icon";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -15,6 +15,7 @@ import {
   Pulse,
   MorphSheet,
   Haptics,
+  PullToRefresh,
 } from "../components/motion";
 
 interface ProductHit {
@@ -54,8 +55,14 @@ interface BidSummary {
 
 export function BidsList() {
   const { token } = useAuth();
-  const { data, loading, error } = useAsyncBids(token);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(async () => {
+    setRefreshKey((key) => key + 1);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }, []);
+  const { data, loading, error } = useAsyncBids(token, refreshKey);
   return (
+    <PullToRefresh onRefresh={refresh}>
     <div className="page">
       <div className="section-head">
         <h2>Your price requests</h2>
@@ -105,10 +112,11 @@ export function BidsList() {
         </Link>
       ))}
     </div>
+    </PullToRefresh>
   );
 }
 
-function useAsyncBids(token: string | null) {
+function useAsyncBids(token: string | null, refreshKey = 0) {
   const [data, setData] = useState<BidSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,7 +145,7 @@ function useAsyncBids(token: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, refreshKey]);
 
   return { data, error, loading };
 }

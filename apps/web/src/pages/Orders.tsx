@@ -12,6 +12,7 @@ import { OrderMap } from "../components/OrderMap";
 import { OrderChat } from "../components/OrderChat";
 import { PaymentPanel } from "../components/PaymentPanel";
 import { OrderFeedback } from "../components/OrderFeedback";
+import { PullToRefresh } from "../components/motion";
 
 interface OrderSummary {
   id: string;
@@ -50,11 +51,17 @@ export function OrdersList() {
   useSocketEvent(token, "order.updated", load);
   useSocketEvent(token, "order.confirmed", load);
 
+  const refresh = useCallback(async () => {
+    load();
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }, [load]);
+
   if (ready && !token) {
     return <Empty glyph="lock" title="Sign in to see your orders" hint="Your basket and history live with your number." />;
   }
 
   return (
+    <PullToRefresh onRefresh={refresh}>
     <div className="page">
       <div className="page-heading">
         <div>
@@ -97,6 +104,7 @@ export function OrdersList() {
         ))}
       </div>
     </div>
+    </PullToRefresh>
   );
 }
 

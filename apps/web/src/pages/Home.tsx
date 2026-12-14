@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "../components/Icon";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
@@ -12,6 +12,7 @@ import { ProductRail } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
 import { AppInstallCard } from "../components/AppInstallCard";
 import { FavoritesStrip } from "../components/FavoritesStrip";
+import { PullToRefresh } from "../components/motion";
 
 interface ShopSummary {
   id: string;
@@ -67,6 +68,12 @@ export default function Home() {
   const [products, setProducts] = useState<ProductHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refresh = useCallback(async () => {
+    setRefreshKey((key) => key + 1);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -85,11 +92,11 @@ export default function Home() {
         if (!cancelled) setShopError(error.message);
       });
     return () => { cancelled = true; };
-  }, [location.lat, location.lng]);
+  }, [location.lat, location.lng, refreshKey]);
 
   useEffect(() => {
     api<Category[]>("/catalog/categories").then(setCategories).catch(() => setCategories([]));
-  }, []);
+  }, [refreshKey]);
 
   useEffect(() => {
     if (!token) {
@@ -105,7 +112,7 @@ export default function Home() {
       .then((response) => { if (!cancelled) setRiders(response.items); })
       .catch(() => { if (!cancelled) setRiders([]); });
     return () => { cancelled = true; };
-  }, [token, location.lat, location.lng]);
+  }, [token, location.lat, location.lng, refreshKey]);
 
   useEffect(() => {
     if (!query.trim() && !activeCategory) {
@@ -166,6 +173,7 @@ export default function Home() {
   }
 
   return (
+    <PullToRefresh onRefresh={refresh}>
     <div className="page home-page">
       <motion.div className="welcome-strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <div>
@@ -371,6 +379,7 @@ export default function Home() {
         </div>
       </section>
     </div>
+    </PullToRefresh>
   );
 }
 

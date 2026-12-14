@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName, rupees } from "../lib/format";
 import { Empty, Skeleton } from "../components/ui";
+import { PullToRefresh } from "../components/motion";
 
 interface SuggestionProduct {
   id: string;
@@ -64,10 +65,16 @@ export default function Search() {
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refresh = useCallback(async () => {
+    setRefreshKey((key) => key + 1);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }, []);
 
   useEffect(() => {
     api<Category[]>("/catalog/categories").then((rows) => setCategories(rows.flatMap((c) => [c, ...(c.children ?? [])]))).catch(() => setCategories([]));
-  }, []);
+  }, [refreshKey]);
 
   useEffect(() => {
     if (debounce.current) clearTimeout(debounce.current);
@@ -113,9 +120,10 @@ export default function Search() {
   useEffect(() => {
     if (submitted) runSearch(submitted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryId, minPrice, maxPrice]);
+  }, [categoryId, minPrice, maxPrice, refreshKey]);
 
   return (
+    <PullToRefresh onRefresh={refresh}>
     <div className="page">
       <div className="search search-page-search">
         <span className="search-icon" aria-hidden>⌕</span>
@@ -202,5 +210,6 @@ export default function Search() {
       ) : null}
       <p className="small muted"><Link to="/">← Back to home</Link></p>
     </div>
+    </PullToRefresh>
   );
 }

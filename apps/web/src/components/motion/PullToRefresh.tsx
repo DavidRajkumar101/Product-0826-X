@@ -56,17 +56,22 @@ export function PullToRefresh({
   const startYRef = useRef<number | null>(null);
   const refreshTriggeredRef = useRef(false);
   
+  const getScrollTop = useCallback(() => {
+    const el = containerRef.current;
+    if (el && el.scrollTop > 0) return el.scrollTop;
+    return window.scrollY || document.documentElement.scrollTop || 0;
+  }, []);
+
   const handleTouchStart = useCallback((event: React.TouchEvent) => {
     if (!enabled || isRefreshing || prefersReduced) return;
-    
-    const scrollTop = containerRef.current?.scrollTop ?? 0;
-    if (scrollTop > 0) return; // Only trigger at top
+
+    if (getScrollTop() > 0) return; // Only trigger at top
     
     startYRef.current = event.touches[0].clientY;
     setIsPulling(true);
     refreshTriggeredRef.current = false;
     onPullStart?.();
-  }, [enabled, isRefreshing, prefersReduced, onPullStart]);
+  }, [enabled, isRefreshing, prefersReduced, onPullStart, getScrollTop]);
   
   const handleTouchMove = useCallback((event: React.TouchEvent) => {
     if (!isPulling || startYRef.current === null) return;
@@ -107,16 +112,15 @@ export function PullToRefresh({
   // Also handle mouse events for desktop testing
   const handleMouseDown = useCallback((event: React.MouseEvent) => {
     if (!enabled || isRefreshing || prefersReduced) return;
-    
-    const scrollTop = containerRef.current?.scrollTop ?? 0;
-    if (scrollTop > 0) return;
-    
+
+    if (getScrollTop() > 0) return;
+
     event.preventDefault();
     startYRef.current = event.clientY;
     setIsPulling(true);
     refreshTriggeredRef.current = false;
     onPullStart?.();
-  }, [enabled, isRefreshing, prefersReduced, onPullStart]);
+  }, [enabled, isRefreshing, prefersReduced, onPullStart, getScrollTop]);
   
   const handleMouseMove = useCallback((event: React.MouseEvent) => {
     if (!isPulling || startYRef.current === null) return;

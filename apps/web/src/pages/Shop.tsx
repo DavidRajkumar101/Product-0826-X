@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "../components/Icon";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -8,6 +8,7 @@ import { useCart } from "../lib/cart";
 import { productName, rupees } from "../lib/format";
 import { useAsync, Empty, Skeleton } from "../components/ui";
 import { ProductCard } from "../components/ProductCard";
+import { PullToRefresh } from "../components/motion";
 
 interface Shop {
   id: string;
@@ -43,9 +44,15 @@ export default function ShopPage() {
   const cart = useCart();
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const shop = useAsync(() => api<Shop>(`/shops/${id}`), [id]);
-  const listings = useAsync(() => api<Listing[]>(`/shops/${id}/products`), [id]);
+  const refresh = useCallback(async () => {
+    setRefreshKey((key) => key + 1);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }, []);
+
+  const shop = useAsync(() => api<Shop>(`/shops/${id}`), [id, refreshKey]);
+  const listings = useAsync(() => api<Listing[]>(`/shops/${id}/products`), [id, refreshKey]);
 
   const groups = useMemo(() => {
     const names = new Map<string, string>();
@@ -74,6 +81,7 @@ export default function ShopPage() {
   ) ?? 0;
 
   return (
+    <PullToRefresh onRefresh={refresh}>
     <div className="page shop-page">
       <button className="back-link" onClick={() => navigate(-1)}><span>←</span> Back to discovery</button>
 
@@ -221,6 +229,7 @@ export default function ShopPage() {
         ) : null}
       </AnimatePresence>
     </div>
+    </PullToRefresh>
   );
 }
 
