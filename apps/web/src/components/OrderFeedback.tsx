@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { timeAgo } from "../lib/format";
 import { StarRating } from "./StarRating";
 import { Skeleton } from "./ui";
+import { StaggeredList, Pulse } from "./motion";
 import "./feedback.css";
 
 type TargetRole = "SHOP" | "CUSTOMER" | "RIDER";
@@ -103,41 +104,81 @@ export function OrderFeedback({ orderId }: { orderId: string }) {
       </div>
       {notice ? <div className="feedback-notice"><Icon name="check" size={12} className="icon-inline" /> {notice}</div> : null}
       <div className="feedback-targets">
-        {data.eligibleTargets.map((target) => {
-          const review = target.review;
-          return (
-            <motion.article className="feedback-target" key={target.targetRole} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-              <div className="feedback-target-head">
-                <span className="feedback-target-icon">{target.targetRole === "SHOP" ? <Icon name="store" size={18} /> : target.targetRole === "RIDER" ? <Icon name="scooter" size={18} /> : <Icon name="user" size={18} />}</span>
-                <div><strong>{target.displayName}</strong><small>{target.targetRole === "SHOP" ? "Shop" : target.targetRole === "RIDER" ? "Delivery partner" : "Customer"}</small></div>
-                {review ? <span className={`badge ${review.status === "APPROVED" ? "open" : review.status === "REJECTED" ? "danger" : "neutral"}`}>{review.status.toLowerCase()}</span> : null}
-              </div>
-              {target.rating !== null && (target.ratingCount ?? 0) > 0 ? <span className="feedback-aggregate"><Icon name="star" size={11} className="icon-inline" /> {target.rating?.toFixed(1)} · {target.ratingCount} approved rating{target.ratingCount === 1 ? "" : "s"}</span> : null}
-              <StarRating value={ratings[target.targetRole] ?? 5} onChange={(value) => setRatings((current) => ({ ...current, [target.targetRole]: value }))} label={`Rate ${target.displayName}`} />
-              <textarea
-                value={comments[target.targetRole] ?? ""}
-                maxLength={500}
-                rows={2}
-                onChange={(event) => setComments((current) => ({ ...current, [target.targetRole]: event.target.value }))}
-                placeholder={`Share what went well or could improve with ${target.displayName}…`}
-                aria-label={`Feedback about ${target.displayName}`}
-              />
-              <div className="feedback-form-foot"><span>{comments[target.targetRole]?.length ?? 0}/500</span><button className="btn sm secondary" disabled={saving !== null} onClick={() => submit(target)}>{saving === target.targetRole ? "Submitting…" : review ? "Update & resubmit" : "Submit for approval"}</button></div>
-              {review?.status === "REJECTED" && review.moderationNote ? <p className="moderation-note">Admin note: {review.moderationNote}</p> : null}
-            </motion.article>
-          );
-        })}
+        <StaggeredList staggerMs={40}>
+          {data.eligibleTargets.map((target, index) => {
+            const review = target.review;
+            return (
+              <motion.article className="feedback-target" key={target.targetRole} layout initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }} whileHover={{ y: -2 }}>
+                <div className="feedback-target-head">
+                  <span className="feedback-target-icon">{target.targetRole === "SHOP" ? <Icon name="store" size={18} /> : target.targetRole === "RIDER" ? <Icon name="scooter" size={18} /> : <Icon name="user" size={18} />}</span>
+                  <div><strong>{target.displayName}</strong><small>{target.targetRole === "SHOP" ? "Shop" : target.targetRole === "RIDER" ? "Delivery partner" : "Customer"}</small></div>
+                  {review ? (
+                    <motion.span
+                      className={`badge ${review.status === "APPROVED" ? "open" : review.status === "REJECTED" ? "danger" : "neutral"}`}
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ delay: 0.2, type: "spring", stiffness: 340, damping: 26 }}
+                    >
+                      {review.status === "APPROVED" && (
+                        <motion.span
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ delay: 0.3, type: "spring", stiffness: 340, damping: 26 }}
+                          className="verified-badge"
+                        >
+                          <Icon name="checkCircle" size={10} className="icon-inline" /> Verified
+                        </motion.span>
+                      )}
+                      {review.status.toLowerCase()}
+                    </motion.span>
+                  ) : null}
+                </div>
+                {target.rating !== null && (target.ratingCount ?? 0) > 0 ? <span className="feedback-aggregate"><Icon name="star" size={11} className="icon-inline" /> {target.rating?.toFixed(1)} · {target.ratingCount} approved rating{target.ratingCount === 1 ? "" : "s"}</span> : null}
+                <StarRating value={ratings[target.targetRole] ?? 5} onChange={(value) => setRatings((current) => ({ ...current, [target.targetRole]: value }))} label={`Rate ${target.displayName}`} />
+                <textarea
+                  value={comments[target.targetRole] ?? ""}
+                  maxLength={500}
+                  rows={2}
+                  onChange={(event) => setComments((current) => ({ ...current, [target.targetRole]: event.target.value }))}
+                  placeholder={`Share what went well or could improve with ${target.displayName}…`}
+                  aria-label={`Feedback about ${target.displayName}`}
+                />
+                <div className="feedback-form-foot"><span>{comments[target.targetRole]?.length ?? 0}/500</span><button className="btn sm secondary" disabled={saving !== null} onClick={() => submit(target)}>{saving === target.targetRole ? "Submitting…" : review ? "Update & resubmit" : "Submit for approval"}</button></div>
+                {review?.status === "REJECTED" && review.moderationNote ? <p className="moderation-note">Admin note: {review.moderationNote}</p> : null}
+              </motion.article>
+            );
+          })}
+        </StaggeredList>
       </div>
       {data.orderReviews.length > 0 ? (
         <div className="approved-reviews">
           <h3>Approved order feedback</h3>
-          {data.orderReviews.map((review, index) => (
-            <div className="approved-review" key={`${review.reviewerRole}-${review.targetRole}-${index}`}>
-              <div><strong>{review.reviewerDisplayName}</strong><span>about {review.targetRole.toLowerCase()} · {timeAgo(review.createdAt)}</span></div>
-              <StarRating value={review.rating} size="sm" label="Approved rating" />
-              {review.comment ? <p>“{review.comment}”</p> : null}
-            </div>
-          ))}
+          <StaggeredList staggerMs={40}>
+            {data.orderReviews.map((review, index) => (
+              <motion.article
+                className="approved-review"
+                key={`${review.reviewerRole}-${review.targetRole}-${index}`}
+                layout
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }}
+              >
+                <div><strong>{review.reviewerDisplayName}</strong><span>about {review.targetRole.toLowerCase()} · {timeAgo(review.createdAt)}</span></div>
+                <StarRating value={review.rating} size="sm" label="Approved rating" />
+                {review.comment ? <p>“{review.comment}”</p> : null}
+                {review.reviewerRole === "CUSTOMER" && (
+                  <motion.span
+                    className="verified-badge"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ delay: 0.2, type: "spring", stiffness: 340, damping: 26 }}
+                  >
+                    <Icon name="checkCircle" size={10} className="icon-inline" /> Verified purchase
+                  </motion.span>
+                )}
+              </motion.article>
+            ))}
+          </StaggeredList>
         </div>
       ) : null}
     </section>
