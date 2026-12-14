@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName, rupees } from "../lib/format";
 import { Empty, Skeleton } from "../components/ui";
-import { PullToRefresh } from "../components/motion";
+import { PullToRefresh, StaggeredList } from "../components/motion";
 
 interface SuggestionProduct {
   id: string;
@@ -191,7 +191,7 @@ export default function Search() {
           {error ? <Empty glyph="alert" title="Search failed" hint={error} /> : null}
           {results && results.length === 0 ? <Empty glyph="search" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
           {results ? (
-            <div className="shop-product-grid">
+            <StaggeredList staggerMs={40} containerProps={{ className: "shop-product-grid" }}>
               {results.map((product) => (
                 <div className="shop-card" key={product.id}>
                   <div className="shop-card-title">
@@ -204,7 +204,7 @@ export default function Search() {
                   </div>
                 </div>
               ))}
-            </div>
+            </StaggeredList>
           ) : null}
         </>
       ) : null}

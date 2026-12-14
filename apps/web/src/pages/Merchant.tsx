@@ -13,6 +13,7 @@ import Inventory from "./Inventory";
 import { MerchantOnboarding } from "../components/MerchantOnboarding";
 import { MerchantAnalytics } from "../components/MerchantAnalytics";
 import { KycStatusBadge } from "../components/KycDocumentUpload";
+import { StaggeredStack } from "../components/motion";
 
 interface ShopInfo {
   id: string;
@@ -193,9 +194,11 @@ export default function Merchant() {
           {requests && requests.length === 0 ? (
             <Empty glyph="inbox" title="No live requests" hint="New customer bids appear here with a two-minute clock." />
           ) : null}
-          {requests?.map((request) => (
-            <RequestCard key={request.id} request={request} onDone={() => { loadRequests(); loadOrders(); }} onToast={setToast} />
-          ))}
+          <StaggeredStack staggerMs={40} gap={12}>
+            {requests?.map((request) => (
+              <RequestCard key={request.id} request={request} onDone={() => { loadRequests(); loadOrders(); }} onToast={setToast} />
+            ))}
+          </StaggeredStack>
         </>
       ) : tab === "orders" ? (
         <>
@@ -203,9 +206,11 @@ export default function Merchant() {
           {orders && orders.length === 0 ? (
             <Empty glyph="receipt" title="No orders yet" hint="Win a bid or receive a fixed-price order." />
           ) : null}
-          {orders?.map((order) => (
-            <OrderRow key={order.id} order={order} onDone={() => { loadOrders(); loadRequests(); }} onToast={setToast} />
-          ))}
+          <StaggeredStack staggerMs={40} gap={12}>
+            {orders?.map((order) => (
+              <OrderRow key={order.id} order={order} onDone={() => { loadOrders(); loadRequests(); }} onToast={setToast} />
+            ))}
+          </StaggeredStack>
         </>
       ) : tab === "insights" ? (
         <MerchantAnalytics />

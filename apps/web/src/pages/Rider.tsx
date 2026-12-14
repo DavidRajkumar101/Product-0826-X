@@ -8,6 +8,7 @@ import { OrderChat } from "../components/OrderChat";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import { RiderOnboarding } from "../components/RiderOnboarding";
 import { RiderInsights } from "../components/RiderInsights";
+import { StaggeredStack } from "../components/motion";
 
 interface AvailableJob {
   id: string;
@@ -346,6 +347,7 @@ export default function Rider() {
       {jobs && jobs.available.length === 0 ? (
         <Empty glyph="scooter" title="No runs right now" hint="Stay online — new pickups appear here instantly." />
       ) : null}
+      <StaggeredStack staggerMs={40} gap={12}>
       {jobs?.available.map((job) => (
         <div className="list-card" key={job.id}>
           <div className="list-head">
@@ -372,19 +374,22 @@ export default function Rider() {
           </div>
         </div>
       ))}
+      </StaggeredStack>
 
       {earnings && earnings.recent.length > 0 ? (
         <section className="panel stack">
           <h2 style={{ fontSize: 17 }}>Recent payouts</h2>
-          {earnings.recent.map((entry) => (
-            <div className="payout-entry" key={`${entry.order_id}-${entry.created_at}`}>
-              <div className="summary-row">
-                <span>{entry.code} · {timeAgo(entry.created_at)}</span>
-                <span>{rupees(entry.amount_paise)}</span>
+          <StaggeredStack staggerMs={40} gap={8}>
+            {earnings.recent.map((entry) => (
+              <div className="payout-entry" key={`${entry.order_id}-${entry.created_at}`}>
+                <div className="summary-row">
+                  <span>{entry.code} · {timeAgo(entry.created_at)}</span>
+                  <span>{rupees(entry.amount_paise)}</span>
+                </div>
+                <FeedbackLauncher orderId={entry.order_id} />
               </div>
-              <FeedbackLauncher orderId={entry.order_id} />
-            </div>
-          ))}
+            ))}
+          </StaggeredStack>
         </section>
       ) : null}
       <Toast message={toast} />

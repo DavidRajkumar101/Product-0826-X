@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { productName } from "../lib/format";
 import { ProductCard } from "./ProductCard";
 import { Empty, Skeleton } from "./ui";
+import { StaggeredList } from "./motion";
 
 interface ProductHit {
   id: string;
@@ -41,7 +42,7 @@ export function ProductRail() {
           {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}
         </div>
       ) : null}
-      <div className="product-rail">
+      <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
         {products?.map((product, index) => {
           const name = productName(product.name, product.brand);
           const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
@@ -60,7 +61,7 @@ export function ProductRail() {
             />
           );
         })}
-      </div>
+      </StaggeredList>
     </section>
   );
 }

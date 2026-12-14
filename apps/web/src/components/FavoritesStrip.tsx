@@ -3,6 +3,7 @@ import { Icon } from "./Icon";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { StaggeredList } from "./motion";
 
 interface FavoriteShop {
   shopId: string;
@@ -32,7 +33,7 @@ export function FavoritesStrip() {
           <h2>Saved shops</h2>
         </div>
       </div>
-      <div className="fav-strip">
+      <StaggeredList staggerMs={40} containerProps={{ className: "fav-strip" }}>
         {favorites.map((shop) => (
           <Link key={shop.shopId} className="fav-card" to={`/shops/${shop.shopId}`}>
             <span className="fav-avatar" aria-hidden>{shop.name.slice(0, 1)}</span>
@@ -43,7 +44,7 @@ export function FavoritesStrip() {
             </span>
           </Link>
         ))}
-      </div>
+      </StaggeredList>
     </section>
   );
 }
