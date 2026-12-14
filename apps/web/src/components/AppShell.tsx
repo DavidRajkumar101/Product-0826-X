@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { NavLink, useLocation as useRouterLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "../lib/auth";
@@ -9,6 +9,8 @@ import { rupees } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { Icon, type IconName } from "./Icon";
 import { CoachmarkProvider } from "./Coachmark";
+import { MorphSheet } from "./motion";
+import { CartSheetContent } from "./CartSheetContent";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -46,6 +48,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const route = useRouterLocation();
   const [condensed, setCondensed] = useState(false);
+  const [cartSheetOpen, setCartSheetOpen] = useState(false);
+  const fabRef = useRef<HTMLButtonElement>(null);
   const themeToggle = THEME_CYCLE.find((t) => t.choice === choice) ?? THEME_CYCLE[0]!;
   const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(themeToggle) + 1) % THEME_CYCLE.length]!;
 
@@ -104,13 +108,27 @@ export function AppShell({ children }: { children: ReactNode }) {
       {children}
 
       {role === "CUSTOMER" && count > 0 && route.pathname !== "/cart" && !route.pathname.startsWith("/shops/") ? (
-        <button className="cart-fab" onClick={() => navigate("/cart")} aria-label={`View cart, ${count} items, ${rupees(subtotalPaise)}`}>
-          <Icon name="cart" size={20} />
-          <span>{count} item{count === 1 ? "" : "s"}</span>
-          <strong>{rupees(subtotalPaise)}</strong>
-          <span className="cart-fab-cta">View cart</span>
-          <Icon name="chevronRight" size={16} />
-        </button>
+        <>
+          <button
+            ref={fabRef}
+            className="cart-fab"
+            onClick={() => setCartSheetOpen(true)}
+            aria-label={`View cart, ${count} items, ${rupees(subtotalPaise)}`}
+          >
+            <Icon name="cart" size={20} />
+            <span>{count} item{count === 1 ? "" : "s"}</span>
+            <strong>{rupees(subtotalPaise)}</strong>
+            <span className="cart-fab-cta">View cart</span>
+            <Icon name="chevronRight" size={16} />
+          </button>
+          <MorphSheet
+            isOpen={cartSheetOpen}
+            onClose={() => setCartSheetOpen(false)}
+            fabRef={fabRef}
+          >
+            <CartSheetContent onClose={() => setCartSheetOpen(false)} />
+          </MorphSheet>
+        </>
       ) : null}
 
       <nav className="bottom-nav">
