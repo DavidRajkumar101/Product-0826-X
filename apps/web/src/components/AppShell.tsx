@@ -8,6 +8,7 @@ import { useLocation } from "../lib/location";
 import { rupees } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { Icon, type IconName } from "./Icon";
+import { CoachmarkProvider } from "./Coachmark";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -37,6 +38,7 @@ const THEME_CYCLE: Array<{ choice: "auto" | "light" | "dark"; icon: IconName; la
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
+  // CoachmarkProvider wraps the entire app shell to enable contextual coachmarks
   const { user } = useAuth();
   const { location, locating, locationError, useMyLocation } = useLocation();
   const { count, subtotalPaise } = useCart();
@@ -58,11 +60,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const home = ROLE_HOME[role] ?? "/";
 
   return (
-    <div className="app-shell">
-      <header className={`topbar ${condensed ? "condensed" : ""}`}>
-        <NavLink to={home} aria-label="nego home">
-          <Brand />
-        </NavLink>
+    <CoachmarkProvider>
+      <div className="app-shell">
+        <header className={`topbar ${condensed ? "condensed" : ""}`}>
+          <NavLink to={home} aria-label="nego home">
+            <Brand />
+          </NavLink>
         <div className="topbar-spacer" />
         {role === "CUSTOMER" ? (
           <button className="location-chip" onClick={useMyLocation} title={`Use current GPS location. Current: ${location.label}`}>
@@ -141,7 +144,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
       </nav>
     </div>
-  );
+  </CoachmarkProvider>
+);
 }
 
 function NavItem({
