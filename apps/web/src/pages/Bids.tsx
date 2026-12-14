@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { Icon } from "../components/Icon";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api, idempotencyKey } from "../lib/api";
@@ -10,6 +10,12 @@ import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Section, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
 import { getAddresses, type Address } from "../lib/customer";
+import {
+  StaggeredList,
+  Pulse,
+  MorphSheet,
+  Haptics,
+} from "../components/motion";
 
 interface ProductHit {
   id: string;
@@ -711,23 +717,45 @@ export function BidDetail() {
         {offers && offers.length === 0 ? (
           <Empty glyph="clock" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
         ) : null}
-        <div className="stack">
+        <StaggeredList staggerMs={40}>
           {offers?.map((offer, index) => {
             const isBest = best?.id === offer.id;
+            const isLive = LIVE_STATUSES.includes(detail?.status ?? "");
+            const [showCounter, setShowCounter] = useState(false);
+            const counterRef = useRef<HTMLButtonElement>(null);
+            
+            const handleSelect = () => {
+              Haptics.offerSelect();
+              select(offer);
+            };
+            
             return (
               <motion.article
                 className={`offer-card ${isBest ? "best" : ""}`}
                 key={offer.id}
                 layout
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 26 }}
+                transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }}
+                whileHover={{ y: -2, boxShadow: "var(--shadow)" }}
               >
                 <div className="offer-head">
                   <div>
-                    <div className="row" style={{ gap: 8 }}>
+                    <div className="row" style={{ gap: 8, alignItems: "center" }}>
                       <h3>{offer.shop.name}</h3>
-                      {isBest ? <span className="badge">Best match</span> : null}
+                      {isBest && (
+                        <motion.span
+                          className="badge"
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ delay: 0.2, type: "spring", stiffness: 340, damping: 26 }}
+                        >
+                          <Icon name="checkCircle" size={10} className="icon-inline" /> Best match
+                        </motion.span>
+                      )}
+                      {isLive && offer.selection.selectable && (
+                        <Pulse size={8} color="var(--ok)" />
+                      )}
                       {offer.status === "COUNTERED" ? (
                         <span className="badge accent">Counter</span>
                       ) : null}
@@ -741,7 +769,13 @@ export function BidDetail() {
                     </p>
                   </div>
                   <div style={{ textAlign: "right" }}>
-                    <div className="offer-price">{rupees(offer.breakdown.totalPaise)}</div>
+                    <motion.div
+                      className="offer-price"
+                      initial={false}
+                      whileHover={{ scale: 1.02 }}
+                    >
+                      {rupees(offer.breakdown.totalPaise)}
+                    </motion.div>
                     <div className="offer-sub">landed total</div>
                   </div>
                 </div>
@@ -782,17 +816,61 @@ export function BidDetail() {
                   </span>
                   <div className="spacer" />
                   <button
+                    ref={counterRef}
                     className="btn"
                     disabled={!offer.selection.selectable || selecting !== null || seconds === 0 || !delivery.ready}
-                    onClick={() => select(offer)}
+                    onClick={handleSelect}
                   >
                     {selecting === offer.id ? "Locking…" : "Choose & order"}
                   </button>
+                  
+                  {offer.selection.selectable && !offer.selection.expired && seconds > 0 && delivery.ready && (
+                    <button
+                      className="btn secondary"
+                      style={{ marginLeft: 8 }}
+                      onClick={() => setShowCounter(true)}
+                    >
+                      Counter
+                    </button>
+                  )}
                 </div>
+                
+                <AnimatePresence>
+                  {showCounter && (
+                    <MorphSheet
+                      isOpen={showCounter}
+                      onClose={() => setShowCounter(false)}
+                      fabRef={counterRef}
+                    >
+                      <div className="panel stack">
+                        <h3>Counter offer for {offer.shop.name}</h3>
+                        <p className="small muted">Name your total landed price. The shop will see your counter and can accept or counter again.</p>
+                        <Field label="Your counter price (₹)">
+                          <input
+                            type="number"
+                            step="0.5"
+                            min={offer.breakdown.itemsTotalPaise / 100}
+                            placeholder={rupees(offer.breakdown.totalPaise)}
+                            onChange={(e) => console.log("counter:", e.target.value)}
+                          />
+                        </Field>
+                        <Field label="Note (optional)">
+                          <textarea rows={2} placeholder={'e.g., "Can you do this price if I add one more item?"'} />
+                        </Field>
+                        <div className="row">
+                          <button className="btn secondary" onClick={() => setShowCounter(false)}>Cancel</button>
+                          <button className="btn" disabled>
+                            Send counter offer
+                          </button>
+                        </div>
+                      </div>
+                    </MorphSheet>
+                  )}
+                </AnimatePresence>
               </motion.article>
             );
           })}
-        </div>
+        </StaggeredList>
       </Section>
       <Toast message={toast} />
     </div>
