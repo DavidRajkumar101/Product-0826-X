@@ -2528,3 +2528,74 @@ body { background: var(--bg); }
 /* Wave 7 Task 2.6: toast tones */
 .toast-success { border-color: var(--ok); color: var(--ok); }
 .toast-error { border-color: var(--danger); color: var(--danger); }
+
+/* Wave 7 Phase 2.5: notifications */
+.notification-bell { position: relative; }
+.notification-badge { position: absolute; top: -4px; right: -4px; }
+.notification-panel {
+  position: absolute; top: calc(100% + 10px); right: 0; width: min(360px, calc(100vw - 32px));
+  max-height: 70vh; overflow-y: auto; z-index: 300;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-lg); padding: 14px;
+}
+.notification-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.notification-panel-head > div { display: flex; gap: 6px; }
+.notification-empty { margin: 18px 0; }
+.notification-list { display: flex; flex-direction: column; gap: 12px; }
+.notification-group-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 2px 2px; }
+.notification-item {
+  display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
+  padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft);
+  color: var(--text); cursor: pointer; min-height: 44px;
+}
+.notification-item.unread { border-color: var(--brand-border); background: var(--brand-soft); }
+.notification-icon {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line); color: var(--brand);
+}
+.notification-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.notification-copy strong { font-size: 13.5px; }
+.notification-copy span { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.unread-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); margin-top: 6px; }
+
+.toast-stack {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; z-index: 400; width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast-card {
+  pointer-events: auto; display: flex; gap: 10px; align-items: center; text-align: left;
+  padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); cursor: pointer; min-height: 44px;
+}
+.toast-card.critical { border-color: var(--brand-border); background: var(--brand-soft); }
+.toast-dismiss { margin-left: auto; font-size: 18px; color: var(--muted); padding: 4px 8px; }
+
+.notification-banner {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 390;
+  display: flex; gap: 10px; align-items: center; width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px; border-radius: 16px; border: 1px solid var(--brand-border);
+  background: var(--brand-soft); color: var(--text); box-shadow: var(--shadow-lg);
+}
+
+.notification-prefs .pref-group { display: flex; flex-direction: column; }
+.pref-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 44px; cursor: pointer;
+}
+.pref-row:last-child { border-bottom: 0; }
+.pref-row span { display: flex; flex-direction: column; gap: 2px; }
+.pref-row strong { font-size: 14px; }
+.pref-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--brand); flex: 0 0 auto; }
+
+.permission-gate {
+  position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 500;
+  width: min(380px, calc(100vw - 32px)); padding: 18px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; gap: 8px; align-items: center;
+}
+.permission-gate .row { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-stack .toast-card, .notification-panel, .notification-banner, .permission-gate { animation: none !important; transition: none !important; }
+}

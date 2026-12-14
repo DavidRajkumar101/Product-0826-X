@@ -11,6 +11,7 @@ import { Icon, type IconName } from "./Icon";
 import { CoachmarkProvider } from "./Coachmark";
 import { MorphSheet, haptic } from "./motion";
 import { CartSheetContent } from "./CartSheetContent";
+import { NotificationsProvider, NotificationBell, ToastStack, PermissionGate } from "./notifications";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -65,7 +66,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <CoachmarkProvider>
+      <NotificationsProvider>
       <div className="app-shell">
+        <ToastStack />
+        <PermissionGate />
         <header className={`topbar ${condensed ? "condensed" : ""}`}>
           <NavLink to={home} aria-label="nego home">
             <Brand />
@@ -81,6 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : (
           <span className="badge accent">{role.toLowerCase()}</span>
         )}
+        {user ? <NotificationBell /> : null}
         <button
           className="icon-btn"
           title={nextTheme.label}
@@ -162,6 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
       </nav>
     </div>
+      </NotificationsProvider>
   </CoachmarkProvider>
 );
 }

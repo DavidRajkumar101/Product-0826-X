@@ -11,6 +11,8 @@ import { WalletPanel } from "../components/WalletPanel";
 import { AppInstallCard } from "../components/AppInstallCard";
 import { Icon, type IconName } from "../components/Icon";
 import { useTheme } from "../lib/theme";
+import { NotificationPreferencesPanel } from "../components/notifications";
+import { useResetCoachmarks } from "../components/Coachmark";
 
 const ROLES = [
   { key: "CUSTOMER", label: "Customer", hint: "shop & bid", icon: "bag" },
@@ -130,8 +132,10 @@ export function Account() {
   const { user, token, logout } = useAuth();
   const { choice, setChoice } = useTheme();
   const navigate = useNavigate();
+  const resetCoachmarks = useResetCoachmarks();
   const [apiHost, setApiHost] = useState(getApiOverride());
   const [saved, setSaved] = useState(false);
+  const [coachmarksReset, setCoachmarksReset] = useState(false);
   const [addressCount, setAddressCount] = useState<number | undefined>();
 
   if (!user) {
@@ -167,6 +171,21 @@ export function Account() {
       )}
 
       <AppInstallCard />
+
+      <NotificationPreferencesPanel role={user.role} />
+
+      <section className="panel stack">
+        <h2 style={{ fontSize: 17 }}>Tips</h2>
+        <p className="small muted">Coachmarks explain key features once. Replay them any time.</p>
+        <div>
+          <button
+            className="btn secondary sm"
+            onClick={() => { resetCoachmarks(); setCoachmarksReset(true); }}
+          >
+            {coachmarksReset ? "Coachmarks will replay" : "Replay coachmarks"}
+          </button>
+        </div>
+      </section>
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Appearance</h2>

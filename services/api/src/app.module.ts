@@ -14,6 +14,7 @@ import { DeliveryModule } from "./modules/delivery/delivery.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
 import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { MediaModule } from "./modules/media/media.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PushModule } from "./modules/push/push.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -47,6 +48,7 @@ import { WalletModule } from "./modules/wallet/wallet.module";
     WalletModule,
     FavoritesModule,
     MediaModule,
+    NotificationsModule,
     PushModule,
   ],
   providers: [

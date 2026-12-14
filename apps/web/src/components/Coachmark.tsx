@@ -24,6 +24,13 @@ export function useCoachmark(featureKey: string) {
   };
 }
 
+/** Reset all coachmarks (or one) so they show again on next visit. */
+export function useResetCoachmarks() {
+  const context = React.useContext(CoachmarkContext);
+  if (!context) throw new Error("useResetCoachmarks must be used within CoachmarkProvider");
+  return () => context.reset();
+}
+
 interface CoachmarkProviderProps {
   children: ReactNode;
 }
