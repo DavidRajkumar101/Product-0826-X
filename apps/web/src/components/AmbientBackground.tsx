@@ -1,10 +1,6 @@
-/** Subtle, GPU-friendly colour field shared by every surface. */
+/** Wave 6: ambient blobs removed — the Apple-style theme is a flat,
+ *  token-driven background. Component kept (rendered as null) so imports
+ *  don't churn; the CSS also hides `.bg-blob`. */
 export function AmbientBackground() {
-  return (
-    <div className="bg-blob" aria-hidden>
-      <span className="blob blob-1" />
-      <span className="blob blob-2" />
-      <span className="blob blob-3" />
-    </div>
-  );
+  return null;
 }
