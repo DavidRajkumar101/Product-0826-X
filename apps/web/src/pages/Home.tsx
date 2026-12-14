@@ -12,7 +12,7 @@ import { ProductRail } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
 import { AppInstallCard } from "../components/AppInstallCard";
 import { FavoritesStrip } from "../components/FavoritesStrip";
-import { PullToRefresh } from "../components/motion";
+import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
 interface ShopSummary {
   id: string;
@@ -230,33 +230,39 @@ export default function Home() {
             </div>
             <button className="section-link" onClick={clearSearch}>Clear <span>×</span></button>
           </div>
-          {products === null ? (
-            <div className="search-product-grid">
-              {[0, 1, 2, 3].map((item) => <Skeleton height={250} key={item} />)}
-            </div>
-          ) : products.length === 0 ? (
-            <Empty glyph="search" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
-          ) : (
-            <div className="search-product-grid">
-              {products.map((product, index) => {
-                const name = productName(product.name, product.brand);
-                const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
-                return (
-                  <ProductCard
-                    key={product.id}
-                    name={name}
-                    pack={`${product.pack_size ?? product.unit} · ${product.shop_count} shop${product.shop_count === 1 ? "" : "s"}`}
-                    pricePaise={product.best_price_paise}
-                    imageUrl={product.image_url}
-                    icon={glyphFor(product.name, product.brand)}
-                    to={bidUrl}
-                    index={index}
-                    action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
-                  />
-                );
-              })}
-            </div>
-          )}
+          <SkeletonFade
+            isLoaded={products !== null}
+            skeleton={
+              <div className="search-product-grid">
+                {[0, 1, 2, 3].map((item) => <Skeleton height={250} key={item} />)}
+              </div>
+            }
+            content={
+              products && products.length === 0 ? (
+                <Empty glyph="search" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
+              ) : (
+                <StaggeredList staggerMs={40} containerProps={{ className: "search-product-grid" }}>
+                  {products?.map((product, index) => {
+                    const name = productName(product.name, product.brand);
+                    const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
+                    return (
+                      <ProductCard
+                        key={product.id}
+                        name={name}
+                        pack={`${product.pack_size ?? product.unit} · ${product.shop_count} shop${product.shop_count === 1 ? "" : "s"}`}
+                        pricePaise={product.best_price_paise}
+                        imageUrl={product.image_url}
+                        icon={glyphFor(product.name, product.brand)}
+                        to={bidUrl}
+                        index={index}
+                        action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
+                      />
+                    );
+                  })}
+                </StaggeredList>
+              )
+            }
+          />
         </section>
       ) : (
         <>
@@ -304,28 +310,33 @@ export default function Home() {
           </div>
           <p>within 1 km of {location.label}</p>
         </div>
-        {shopError ? <Empty glyph="alert" title="Could not load shops" hint={shopError} /> : null}
-        {!shopError && shops === null ? (
-          <div className="shop-grid">{[0, 1, 2].map((item) => <Skeleton height={170} key={item} />)}</div>
-        ) : null}
-        {!shopError && shops?.length === 0 ? (
-          <Empty glyph="scooter" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
-        ) : null}
-        {shops && shops.length > 0 ? (
-          <div className="shop-grid">
-            {shops.map((shop, index) => (
-              <motion.div
-                key={shop.id}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-30px" }}
-                transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 24 }}
-              >
-                <ShopCard shop={shop} />
-              </motion.div>
-            ))}
-          </div>
-        ) : null}
+        <SkeletonFade
+          isLoaded={shops !== null || shopError !== null}
+          skeleton={<div className="shop-grid">{[0, 1, 2].map((item) => <Skeleton height={170} key={item} />)}</div>}
+          content={
+            <>
+              {shopError ? <Empty glyph="alert" title="Could not load shops" hint={shopError} /> : null}
+              {!shopError && shops?.length === 0 ? (
+                <Empty glyph="scooter" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
+              ) : null}
+              {shops && shops.length > 0 ? (
+                <div className="shop-grid">
+                  {shops.map((shop, index) => (
+                    <motion.div
+                      key={shop.id}
+                      initial={{ opacity: 0, y: 16 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, margin: "-30px" }}
+                      transition={{ delay: Math.min(index * 0.06, 0.3), type: "spring", stiffness: 260, damping: 24 }}
+                    >
+                      <ShopCard shop={shop} />
+                    </motion.div>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          }
+        />
       </section>
 
       {token && riders && riders.length > 0 ? (

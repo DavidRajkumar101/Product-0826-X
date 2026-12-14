@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName, rupees } from "../lib/format";
 import { Empty, Skeleton } from "../components/ui";
-import { PullToRefresh, StaggeredList } from "../components/motion";
+import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
 interface SuggestionProduct {
   id: string;
@@ -187,7 +187,11 @@ export default function Search() {
             <input className="chip input" type="number" min="0" placeholder="Max ₹" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} aria-label="Maximum price in rupees" />
           </div>
           <p className="small muted">{results ? `${results.length} result${results.length === 1 ? "" : "s"} for “${submitted}”` : `Searching “${submitted}”…`}</p>
-          {loading ? <div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={220} key={item} />)}</div> : null}
+          <SkeletonFade
+            isLoaded={!loading}
+            skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={220} key={item} />)}</div>}
+            content={
+              <>
           {error ? <Empty glyph="alert" title="Search failed" hint={error} /> : null}
           {results && results.length === 0 ? <Empty glyph="search" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
           {results ? (
@@ -206,6 +210,9 @@ export default function Search() {
               ))}
             </StaggeredList>
           ) : null}
+              </>
+            }
+          />
         </>
       ) : null}
       <p className="small muted"><Link to="/">← Back to home</Link></p>

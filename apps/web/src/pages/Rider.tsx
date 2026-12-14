@@ -8,7 +8,7 @@ import { OrderChat } from "../components/OrderChat";
 import { FeedbackLauncher } from "../components/OrderFeedback";
 import { RiderOnboarding } from "../components/RiderOnboarding";
 import { RiderInsights } from "../components/RiderInsights";
-import { StaggeredStack } from "../components/motion";
+import { SkeletonFade, StaggeredStack } from "../components/motion";
 
 interface AvailableJob {
   id: string;
@@ -343,7 +343,11 @@ export default function Rider() {
         <p>{jobs?.available.length ?? 0} nearby</p>
       </div>
 
-      {!jobs ? <Skeleton height={110} /> : null}
+      <SkeletonFade
+        isLoaded={jobs !== null}
+        skeleton={<Skeleton height={110} />}
+        content={
+          <>
       {jobs && jobs.available.length === 0 ? (
         <Empty glyph="scooter" title="No runs right now" hint="Stay online — new pickups appear here instantly." />
       ) : null}
@@ -375,6 +379,9 @@ export default function Rider() {
         </div>
       ))}
       </StaggeredStack>
+          </>
+        }
+      />
 
       {earnings && earnings.recent.length > 0 ? (
         <section className="panel stack">

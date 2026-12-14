@@ -12,10 +12,12 @@ import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } fr
 import { getAddresses, type Address } from "../lib/customer";
 import {
   StaggeredList,
+  StaggeredStack,
   Pulse,
   MorphSheet,
   Haptics,
   PullToRefresh,
+  SkeletonFade,
 } from "../components/motion";
 
 interface ProductHit {
@@ -70,7 +72,11 @@ export function BidsList() {
           + New request
         </Link>
       </div>
-      {loading ? <Skeleton height={90} /> : null}
+      <SkeletonFade
+        isLoaded={!loading}
+        skeleton={<Skeleton height={90} />}
+        content={
+          <>
       {error ? <Empty glyph="alert" title="Could not load requests" hint={error} /> : null}
       {data && data.length === 0 ? (
         <Empty
@@ -79,6 +85,7 @@ export function BidsList() {
           hint="Post a basket with your target price and nearby shops will respond."
         />
       ) : null}
+      <StaggeredStack staggerMs={40} gap={12}>
       {data?.map((request) => (
         <Link className="list-card" key={request.id} to={`/bids/${request.id}`}>
           <div className="list-head">
@@ -111,6 +118,10 @@ export function BidsList() {
           </ul>
         </Link>
       ))}
+      </StaggeredStack>
+          </>
+        }
+      />
     </div>
     </PullToRefresh>
   );

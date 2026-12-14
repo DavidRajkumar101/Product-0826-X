@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { productName } from "../lib/format";
 import { ProductCard } from "./ProductCard";
 import { Empty, Skeleton } from "./ui";
-import { StaggeredList } from "./motion";
+import { StaggeredList, SkeletonFade } from "./motion";
 
 interface ProductHit {
   id: string;
@@ -36,32 +36,39 @@ export function ProductRail() {
         </div>
         <Link className="section-link" to="/bids/new">Bid your price <span>→</span></Link>
       </div>
-      {error ? <Empty glyph="alert" title="Could not load products" hint={error} /> : null}
-      {!products && !error ? (
-        <div className="product-rail">
-          {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}
-        </div>
-      ) : null}
-      <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
-        {products?.map((product, index) => {
-          const name = productName(product.name, product.brand);
-          const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
-          return (
-            <ProductCard
-              key={product.id}
-              name={name}
-              pack={product.pack_size ?? product.unit}
-              pricePaise={product.best_price_paise}
-              imageUrl={product.image_url}
-              eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
-              to={bidUrl}
-              index={index}
-              productId={product.id}
-              action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
-            />
-          );
-        })}
-      </StaggeredList>
+      <SkeletonFade
+        isLoaded={Boolean(products || error)}
+        skeleton={
+          <div className="product-rail">
+            {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}
+          </div>
+        }
+        content={
+          <>
+            {error ? <Empty glyph="alert" title="Could not load products" hint={error} /> : null}
+            <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
+              {products?.map((product, index) => {
+                const name = productName(product.name, product.brand);
+                const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
+                return (
+                  <ProductCard
+                    key={product.id}
+                    name={name}
+                    pack={product.pack_size ?? product.unit}
+                    pricePaise={product.best_price_paise}
+                    imageUrl={product.image_url}
+                    eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
+                    to={bidUrl}
+                    index={index}
+                    productId={product.id}
+                    action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
+                  />
+                );
+              })}
+            </StaggeredList>
+          </>
+        }
+      />
     </section>
   );
 }

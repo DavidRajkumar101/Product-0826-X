@@ -8,7 +8,7 @@ import { useCart } from "../lib/cart";
 import { productName, rupees } from "../lib/format";
 import { useAsync, Empty, Skeleton } from "../components/ui";
 import { ProductCard } from "../components/ProductCard";
-import { PullToRefresh } from "../components/motion";
+import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
 interface Shop {
   id: string;
@@ -146,11 +146,15 @@ export default function ShopPage() {
         ))}
       </div>
 
-      {listings.loading ? <div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={260} key={item} />)}</div> : null}
+      <SkeletonFade
+        isLoaded={!listings.loading}
+        skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={260} key={item} />)}</div>}
+        content={
+          <>
       {listings.error ? <Empty glyph="alert" title="Could not load the shelf" hint={listings.error} /> : null}
       {listings.data && visible.length === 0 ? <Empty glyph="search" title="No matching products" hint="Try another search or browse everything." /> : null}
       {listings.data ? (
-        <div className="shop-product-grid">
+        <StaggeredList staggerMs={40} containerProps={{ className: "shop-product-grid" }}>
           {visible.map((listing, index) => {
             const quantity = inThisShop?.lines.find((line) => line.shopProductId === listing.id)?.quantity ?? 0;
             const line = {
@@ -203,8 +207,11 @@ export default function ShopPage() {
               />
             );
           })}
-        </div>
+        </StaggeredList>
       ) : null}
+          </>
+        }
+      />
 
       <ShopReviews shopId={id} />
 

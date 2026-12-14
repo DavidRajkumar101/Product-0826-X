@@ -12,7 +12,7 @@ import { OrderMap } from "../components/OrderMap";
 import { OrderChat } from "../components/OrderChat";
 import { PaymentPanel } from "../components/PaymentPanel";
 import { OrderFeedback } from "../components/OrderFeedback";
-import { PullToRefresh } from "../components/motion";
+import { PullToRefresh, SkeletonFade } from "../components/motion";
 
 interface OrderSummary {
   id: string;
@@ -71,8 +71,12 @@ export function OrdersList() {
         </div>
         <Link className="btn sm" to="/bids/new">+ New price request</Link>
       </div>
+      <SkeletonFade
+        isLoaded={orders !== null || error !== null}
+        skeleton={<Skeleton height={96} />}
+        content={
+          <>
       {error ? <Empty glyph="alert" title="Could not load orders" hint={error} /> : null}
-      {!orders && !error ? <Skeleton height={96} /> : null}
       {orders && orders.length === 0 ? (
         <Empty glyph="orders" title="No orders yet" hint="Start with a nearby shop or name your price." />
       ) : null}
@@ -103,6 +107,9 @@ export function OrdersList() {
           </motion.div>
         ))}
       </div>
+          </>
+        }
+      />
     </div>
     </PullToRefresh>
   );
