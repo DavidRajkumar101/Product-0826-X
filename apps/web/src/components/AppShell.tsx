@@ -173,7 +173,7 @@ export function AuthGate({ children, role }: { children: ReactNode; role?: strin
   if (!user) {
     return (
       <div className="empty" style={{ marginTop: 40 }}>
-        <div className="glyph">🔐</div>
+        <div className="glyph"><Icon name="lock" size={26} /></div>
         <strong>Sign in to continue</strong>
         {isDevBuild ? <p className="small">Use a demo account to explore the marketplace.</p> : null}
         <button className="btn" onClick={() => navigate("/login")}>
@@ -185,7 +185,7 @@ export function AuthGate({ children, role }: { children: ReactNode; role?: strin
   if (role && user.role !== role && user.role !== "ADMIN") {
     return (
       <div className="empty" style={{ marginTop: 40 }}>
-        <div className="glyph">🧭</div>
+        <div className="glyph"><Icon name="compass" size={26} /></div>
         <strong>This area is for {role.toLowerCase()}s</strong>
         <p className="small">You are signed in as {user.role.toLowerCase()}.</p>
         <button className="btn secondary" onClick={() => navigate(ROLE_HOME[user.role] ?? "/")}>

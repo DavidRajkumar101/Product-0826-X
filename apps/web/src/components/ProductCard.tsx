@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { rupees } from "../lib/format";
 import { ProductImage } from "./ProductImage";
+import type { IconName } from "./Icon";
 
 interface ProductCardProps {
   name: string;
@@ -10,7 +11,7 @@ interface ProductCardProps {
   pricePaise: number | null;
   mrpPaise?: number | null;
   imageUrl?: string | null;
-  emoji?: string;
+  icon?: IconName;
   eyebrow?: string;
   to?: string;
   action?: ReactNode;
@@ -24,7 +25,7 @@ export function ProductCard({
   pricePaise,
   mrpPaise,
   imageUrl,
-  emoji = "🛍️",
+  icon = "bag",
   eyebrow,
   to,
   action,
@@ -36,7 +37,7 @@ export function ProductCard({
 
   const media = (
     <>
-      <ProductImage src={imageUrl} alt={name} emoji={emoji} fill />
+      <ProductImage src={imageUrl} alt={name} icon={icon} fill />
       {discount > 0 ? <span className="product-badge new">{discount}% OFF</span> : null}
       {eyebrow ? <span className="product-badge product-badge-right">{eyebrow}</span> : null}
     </>

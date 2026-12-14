@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -36,7 +37,7 @@ export function FavoritesStrip() {
           <Link key={shop.shopId} className="fav-card" to={`/shops/${shop.shopId}`}>
             <span className="fav-avatar" aria-hidden>{shop.name.slice(0, 1)}</span>
             <strong>{shop.name}</strong>
-            <small>{shop.area ?? "nearby"} · ★ {shop.rating.toFixed(1)}</small>
+            <small>{shop.area ?? "nearby"} · <Icon name="star" size={10} className="icon-inline" /> {shop.rating.toFixed(1)}</small>
             <span className={`badge ${shop.isAcceptingOrders ? "open" : "neutral"}`}>
               {shop.isAcceptingOrders ? "open" : "closed"}
             </span>

@@ -42,8 +42,8 @@ export default function Admin() {
       .catch(() => undefined);
   }, [token]);
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as an operator" hint="Sign in with your mobile number to continue." />;
-  if (error) return <Empty glyph="⚠️" title="Dashboard unavailable" hint={error} />;
+  if (!token) return <Empty glyph="lock" title="Sign in as an operator" hint="Sign in with your mobile number to continue." />;
+  if (error) return <Empty glyph="alert" title="Dashboard unavailable" hint={error} />;
   if (!dashboard) return <div className="page"><Skeleton height={160} /></div>;
 
   return (
@@ -115,7 +115,7 @@ export default function Admin() {
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Latest orders</h2>
         {!orders ? <Skeleton height={80} /> : null}
-        {orders && orders.length === 0 ? <Empty glyph="🧾" title="No orders yet" /> : null}
+        {orders && orders.length === 0 ? <Empty glyph="receipt" title="No orders yet" /> : null}
         {orders?.map((order) => (
           <div className="summary-row" key={order.id}>
             <span>

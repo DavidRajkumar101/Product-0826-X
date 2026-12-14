@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { idempotencyKey } from "../lib/api";
 import {
   currentLocationDraft,
@@ -176,9 +177,9 @@ export function LocationComposer({
       {!draft ? (
         <>
           <div className="location-source-actions">
-            <button type="button" className="btn secondary" disabled={busy !== null} onClick={() => void getGps()}>{busy === "gps" ? "Getting GPS…" : "📍 Current GPS"}</button>
-            <button type="button" className={`btn secondary ${mode === "link" ? "selected" : ""}`} disabled={busy !== null} onClick={() => setMode("link")}>🔗 Paste map link</button>
-            {nativeSharingAvailable() ? <button type="button" className="btn secondary" disabled={busy !== null} onClick={() => setMode("native")}>🗺 Import from Google Maps</button> : null}
+            <button type="button" className="btn secondary" disabled={busy !== null} onClick={() => void getGps()}>{busy === "gps" ? "Getting GPS…" : <><Icon name="pin" size={15} className="icon-inline" /> Current GPS</>}</button>
+            <button type="button" className={`btn secondary ${mode === "link" ? "selected" : ""}`} disabled={busy !== null} onClick={() => setMode("link")}><Icon name="link" size={15} className="icon-inline" /> Paste map link</button>
+            {nativeSharingAvailable() ? <button type="button" className="btn secondary" disabled={busy !== null} onClick={() => setMode("native")}><Icon name="map" size={15} className="icon-inline" /> Import from Google Maps</button> : null}
           </div>
           {mode === "link" ? (
             <form className="location-link-form" onSubmit={(event) => { event.preventDefault(); void importLink(link); }}>

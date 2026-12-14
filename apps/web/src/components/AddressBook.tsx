@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { addressPayload, getAddresses, type Address, type AddressDraft } from "../lib/customer";
 import { AddressEditor } from "./AddressEditor";
@@ -114,13 +115,13 @@ export function AddressBook({ token, onChange }: AddressBookProps) {
         </div>
       ) : null}
       {addresses?.length === 0 && editing === null ? (
-        <Empty glyph="⌖" title="No saved addresses yet" hint="Add a precise delivery entrance to make checkout quick and reliable." />
+        <Empty glyph="pin" title="No saved addresses yet" hint="Add a precise delivery entrance to make checkout quick and reliable." />
       ) : null}
 
       <div className="saved-address-list">
         {addresses?.map((address) => (
           <article className={`saved-address-card ${address.isDefault ? "default" : ""}`} key={address.id}>
-            <div className="saved-address-icon" aria-hidden>{address.label.toLowerCase().includes("work") ? "🏢" : "🏠"}</div>
+            <div className="saved-address-icon" aria-hidden>{address.label.toLowerCase().includes("work") ? <Icon name="store" size={18} /> : <Icon name="home" size={18} />}</div>
             <div className="saved-address-copy">
               <div className="row wrap">
                 <h3>{address.label}</h3>

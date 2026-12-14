@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -126,7 +127,7 @@ export default function Merchant() {
 
   const live = requests?.length ?? 0;
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as a merchant" hint="Sign in with your mobile number to continue." />;
+  if (!token) return <Empty glyph="lock" title="Sign in as a merchant" hint="Sign in with your mobile number to continue." />;
 
   return (
     <div className="page">
@@ -182,7 +183,7 @@ export default function Merchant() {
         </button>
       </div>
 
-      {error ? <Empty glyph="⚠️" title="Could not load" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load" hint={error} /> : null}
 
       {tab === "setup" ? (
         <MerchantOnboarding token={token} onShopChanged={() => setShopNonce((value) => value + 1)} />
@@ -190,7 +191,7 @@ export default function Merchant() {
         <>
           {!requests ? <Skeleton height={140} /> : null}
           {requests && requests.length === 0 ? (
-            <Empty glyph="📭" title="No live requests" hint="New customer bids appear here with a two-minute clock." />
+            <Empty glyph="inbox" title="No live requests" hint="New customer bids appear here with a two-minute clock." />
           ) : null}
           {requests?.map((request) => (
             <RequestCard key={request.id} request={request} onDone={() => { loadRequests(); loadOrders(); }} onToast={setToast} />
@@ -200,7 +201,7 @@ export default function Merchant() {
         <>
           {!orders ? <Skeleton height={100} /> : null}
           {orders && orders.length === 0 ? (
-            <Empty glyph="🧾" title="No orders yet" hint="Win a bid or receive a fixed-price order." />
+            <Empty glyph="receipt" title="No orders yet" hint="Win a bid or receive a fixed-price order." />
           ) : null}
           {orders?.map((order) => (
             <OrderRow key={order.id} order={order} onDone={() => { loadOrders(); loadRequests(); }} onToast={setToast} />
@@ -450,7 +451,7 @@ function OrderRow({
         ) : null}
         <div className="spacer" />
       </div>
-      {leg ? <p className="small muted" style={{ marginTop: 4 }}>🛵 {leg}</p> : null}
+      {leg ? <p className="small muted" style={{ marginTop: 4 }}><Icon name="scooter" size={12} className="icon-inline" /> {leg}</p> : null}
       {riderPin ? (
         <div style={{ marginTop: 8 }}>
           <OrderMap
@@ -459,7 +460,7 @@ function OrderRow({
             rider={riderPin}
             route={null}
           />
-          <p className="map-caption"><span>🛡️</span> Live rider position · visible to order participants</p>
+          <p className="map-caption"><span className="icon-inline"><Icon name="shield" size={12} /></span> Live rider position · visible to order participants</p>
         </div>
       ) : null}
       {["DELIVERED", "COMPLETED"].includes(order.status) ? <FeedbackLauncher orderId={order.id} /> : null}

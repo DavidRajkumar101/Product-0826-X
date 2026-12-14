@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName, rupees } from "../lib/format";
@@ -136,14 +137,14 @@ export default function Search() {
         <div className="suggest-box" role="listbox">
           {suggestions.shops.map((shop) => (
             <button key={`shop-${shop.id}`} className="suggest-row" onClick={() => navigate(`/shops/${shop.id}`)}>
-              <span aria-hidden>🏪</span>
-              <span className="suggest-main"><strong>{shop.name}</strong><small>{shop.area ?? "nearby"} · ★ {Number(shop.rating).toFixed(1)}</small></span>
+              <span aria-hidden className="icon-inline"><Icon name="store" size={18} /></span>
+              <span className="suggest-main"><strong>{shop.name}</strong><small>{shop.area ?? "nearby"} · <Icon name="star" size={10} className="icon-inline" /> {Number(shop.rating).toFixed(1)}</small></span>
               <span className="badge neutral">Shop</span>
             </button>
           ))}
           {suggestions.products.map((product) => (
             <button key={`product-${product.id}`} className="suggest-row" onClick={() => runSearch(product.name)}>
-              <span aria-hidden>📦</span>
+              <span aria-hidden className="icon-inline"><Icon name="orders" size={18} /></span>
               <span className="suggest-main"><strong>{productName(product.name, product.brand)}</strong><small>{product.pack_size ?? product.unit}</small></span>
               <span className="badge neutral">Product</span>
             </button>
@@ -158,12 +159,12 @@ export default function Search() {
               <div className="section-head"><div><span className="section-eyebrow">RECENT</span><h2>Recent searches</h2></div></div>
               <div className="chips">
                 {recents.map((term) => (
-                  <button key={term} className="chip" onClick={() => { setQuery(term); runSearch(term); }}>🕘 {term}</button>
+                  <button key={term} className="chip" onClick={() => { setQuery(term); runSearch(term); }}><Icon name="clock" size={12} className="icon-inline" /> {term}</button>
                 ))}
               </div>
             </section>
           ) : null}
-          <Empty glyph="⌕" title="Search the whole market" hint="Type a product or shop name — suggestions appear as you type." />
+          <Empty glyph="search" title="Search the whole market" hint="Type a product or shop name — suggestions appear as you type." />
         </>
       ) : null}
 
@@ -179,8 +180,8 @@ export default function Search() {
           </div>
           <p className="small muted">{results ? `${results.length} result${results.length === 1 ? "" : "s"} for “${submitted}”` : `Searching “${submitted}”…`}</p>
           {loading ? <div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={220} key={item} />)}</div> : null}
-          {error ? <Empty glyph="⚠️" title="Search failed" hint={error} /> : null}
-          {results && results.length === 0 ? <Empty glyph="🔎" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
+          {error ? <Empty glyph="alert" title="Search failed" hint={error} /> : null}
+          {results && results.length === 0 ? <Empty glyph="search" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
           {results ? (
             <div className="shop-product-grid">
               {results.map((product) => (

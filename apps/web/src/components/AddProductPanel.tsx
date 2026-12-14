@@ -140,7 +140,7 @@ export function AddProductPanel({ onDone, onToast }: { onDone: () => void; onToa
             <input className="input" placeholder="milk, eggs, atta…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search products" />
           </Field>
           {!results ? null : results.length === 0 ? (
-            <Empty glyph="🔎" title="No catalogue match" hint="Try another name, or use “New product”." />
+            <Empty glyph="search" title="No catalogue match" hint="Try another name, or use “New product”." />
           ) : (
             <div className="stack">
               {results.map((product) => (

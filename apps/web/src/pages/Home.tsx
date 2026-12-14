@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Icon, type IconName } from "../components/Icon";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -168,7 +169,7 @@ export default function Home() {
     <div className="page home-page">
       <motion.div className="welcome-strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <div>
-          <span className="welcome-overline">{greeting}, Chennai <span aria-hidden>✦</span></span>
+          <span className="welcome-overline">{greeting}, Chennai <span aria-hidden className="icon-inline"><Icon name="sparkles" size={11} /></span></span>
           <p>{daypartMessage}</p>
         </div>
         <span className={`neighbourhood-status ${openShops ? "online" : ""}`}>
@@ -226,7 +227,7 @@ export default function Home() {
               {[0, 1, 2, 3].map((item) => <Skeleton height={250} key={item} />)}
             </div>
           ) : products.length === 0 ? (
-            <Empty glyph="🔎" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
+            <Empty glyph="search" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
           ) : (
             <div className="search-product-grid">
               {products.map((product, index) => {
@@ -239,7 +240,7 @@ export default function Home() {
                     pack={`${product.pack_size ?? product.unit} · ${product.shop_count} shop${product.shop_count === 1 ? "" : "s"}`}
                     pricePaise={product.best_price_paise}
                     imageUrl={product.image_url}
-                    emoji={glyphFor(product.name, product.brand)}
+                    icon={glyphFor(product.name, product.brand)}
                     to={bidUrl}
                     index={index}
                     action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
@@ -267,7 +268,7 @@ export default function Home() {
                   whileTap={{ scale: 0.97 }}
                   onClick={() => setActiveCategory(category.id)}
                 >
-                  <span className="category-glyph" aria-hidden>{categoryGlyph(category.name)}</span>
+                  <span className="category-glyph" aria-hidden><Icon name={categoryGlyph(category.name)} size={22} /></span>
                   <span>{category.name}</span>
                   <span className="category-arrow" aria-hidden>↗</span>
                 </motion.button>
@@ -278,9 +279,9 @@ export default function Home() {
           <ProductRail />
 
           <section className="trust-strip" aria-label="Why shop with nego">
-            <div><span>🏘️</span><p><strong>Truly local</strong><small>Independent shops near you</small></p></div>
-            <div><span>🛡️</span><p><strong>Secure handoff</strong><small>Rotating delivery codes</small></p></div>
-            <div><span>⚖️</span><p><strong>Fair by design</strong><small>Transparent landed totals</small></p></div>
+            <div><span><Icon name="globe" size={18} /></span><p><strong>Truly local</strong><small>Independent shops near you</small></p></div>
+            <div><span><Icon name="shield" size={18} /></span><p><strong>Secure handoff</strong><small>Rotating delivery codes</small></p></div>
+            <div><span><Icon name="scale" size={18} /></span><p><strong>Fair by design</strong><small>Transparent landed totals</small></p></div>
           </section>
         </>
       )}
@@ -295,12 +296,12 @@ export default function Home() {
           </div>
           <p>within 1 km of {location.label}</p>
         </div>
-        {shopError ? <Empty glyph="⚠️" title="Could not load shops" hint={shopError} /> : null}
+        {shopError ? <Empty glyph="alert" title="Could not load shops" hint={shopError} /> : null}
         {!shopError && shops === null ? (
           <div className="shop-grid">{[0, 1, 2].map((item) => <Skeleton height={170} key={item} />)}</div>
         ) : null}
         {!shopError && shops?.length === 0 ? (
-          <Empty glyph="🛵" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
+          <Empty glyph="scooter" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
         ) : null}
         {shops && shops.length > 0 ? (
           <div className="shop-grid">
@@ -343,7 +344,7 @@ export default function Home() {
                     <div className="shop-card-title">
                       <h3>{rider.displayName ?? "Rider"}</h3>
                       <div className="shop-meta">
-                        <span className="rating-pill">★ {rider.rating.toFixed(1)}</span>
+                        <span className="rating-pill"><Icon name="star" size={10} className="icon-inline" /> {rider.rating.toFixed(1)}</span>
                         <span>{rider.vehicleType}</span>
                         <span>{rider.distanceBandM === 0 ? "within 500 m" : `~${metres(rider.distanceBandM)} away`}</span>
                       </div>
@@ -364,9 +365,9 @@ export default function Home() {
           <p>Speed when you need it. Price discovery when you want it.</p>
         </div>
         <div className="buy-mode-grid">
-          <div><span>⚡</span><strong>Fixed</strong><p>Add to basket and checkout at listed prices.</p></div>
-          <div className="featured"><span>🤝</span><strong>Bid</strong><p>Name your target and let nearby shops respond.</p></div>
-          <div><span>💬</span><strong>Quote</strong><p>Let the shop inspect your list and price it for you.</p></div>
+          <div><span><Icon name="bolt" size={18} /></span><strong>Fixed</strong><p>Add to basket and checkout at listed prices.</p></div>
+          <div className="featured"><span><Icon name="bids" size={18} /></span><strong>Bid</strong><p>Name your target and let nearby shops respond.</p></div>
+          <div><span><Icon name="chat" size={18} /></span><strong>Quote</strong><p>Let the shop inspect your list and price it for you.</p></div>
         </div>
       </section>
     </div>
@@ -381,7 +382,7 @@ export function ShopCard({ shop }: { shop: ShopSummary }) {
         <div className="shop-card-title">
           <h3>{shop.name}</h3>
           <div className="shop-meta">
-            <span className="rating-pill">★ {shop.rating.toFixed(1)}</span>
+            <span className="rating-pill"><Icon name="star" size={10} className="icon-inline" /> {shop.rating.toFixed(1)}</span>
             <span>{shop.area}</span>
             {shop.distanceM !== undefined ? <span>{metres(shop.distanceM)} away</span> : null}
           </div>
@@ -406,29 +407,29 @@ export function ShopCard({ shop }: { shop: ShopSummary }) {
   );
 }
 
-function categoryGlyph(name: string): string {
+function categoryGlyph(name: string): IconName {
   const value = name.toLowerCase();
-  if (value.includes("fruit") || value.includes("veget")) return "🥬";
-  if (value.includes("dairy") || value.includes("milk") || value.includes("bread") || value.includes("egg")) return "🥛";
-  if (value.includes("staple") || value.includes("rice") || value.includes("atta")) return "🌾";
-  if (value.includes("snack") || value.includes("biscuit")) return "🍪";
-  if (value.includes("drink") || value.includes("beverage") || value.includes("tea")) return "🥤";
-  if (value.includes("home") || value.includes("clean")) return "🧼";
-  if (value.includes("care") || value.includes("beauty")) return "🧴";
-  return "🛍️";
+  if (value.includes("fruit") || value.includes("veget")) return "leaf";
+  if (value.includes("dairy") || value.includes("milk") || value.includes("bread") || value.includes("egg")) return "droplet";
+  if (value.includes("staple") || value.includes("rice") || value.includes("atta")) return "basket";
+  if (value.includes("snack") || value.includes("biscuit")) return "cookie";
+  if (value.includes("drink") || value.includes("beverage") || value.includes("tea")) return "cup";
+  if (value.includes("home") || value.includes("clean")) return "droplet";
+  if (value.includes("care") || value.includes("beauty")) return "droplet";
+  return "bag";
 }
 
-function glyphFor(name: string, brand: string | null): string {
+function glyphFor(name: string, brand: string | null): IconName {
   const haystack = `${name} ${brand ?? ""}`.toLowerCase();
-  if (haystack.includes("milk") || haystack.includes("curd")) return "🥛";
-  if (haystack.includes("egg")) return "🥚";
-  if (haystack.includes("banana") || haystack.includes("apple")) return "🍎";
-  if (haystack.includes("tomato") || haystack.includes("onion") || haystack.includes("potato")) return "🍅";
-  if (haystack.includes("rice") || haystack.includes("atta") || haystack.includes("dal")) return "🌾";
-  if (haystack.includes("oil")) return "🧴";
-  if (haystack.includes("tea") || haystack.includes("coffee")) return "☕";
-  if (haystack.includes("water") || haystack.includes("juice")) return "🥤";
-  if (haystack.includes("soap") || haystack.includes("surf") || haystack.includes("vim")) return "🧼";
-  if (haystack.includes("biscuit") || haystack.includes("chip")) return "🍪";
-  return "🛍️";
+  if (haystack.includes("milk") || haystack.includes("curd")) return "droplet";
+  if (haystack.includes("egg")) return "basket";
+  if (haystack.includes("banana") || haystack.includes("apple")) return "leaf";
+  if (haystack.includes("tomato") || haystack.includes("onion") || haystack.includes("potato")) return "leaf";
+  if (haystack.includes("rice") || haystack.includes("atta") || haystack.includes("dal")) return "basket";
+  if (haystack.includes("oil")) return "droplet";
+  if (haystack.includes("tea") || haystack.includes("coffee")) return "cup";
+  if (haystack.includes("water") || haystack.includes("juice")) return "cup";
+  if (haystack.includes("soap") || haystack.includes("surf") || haystack.includes("vim")) return "droplet";
+  if (haystack.includes("biscuit") || haystack.includes("chip")) return "cookie";
+  return "bag";
 }

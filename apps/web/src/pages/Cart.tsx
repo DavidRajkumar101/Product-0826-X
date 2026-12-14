@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../components/Icon";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { api, idempotencyKey } from "../lib/api";
@@ -127,7 +128,7 @@ export default function CartPage() {
   if (cart.lines.length === 0) {
     return (
       <div className="page empty-cart-page">
-        <div className="empty-cart-visual" aria-hidden><span>🛒</span><i>✦</i><b>＋</b></div>
+        <div className="empty-cart-visual" aria-hidden><span><Icon name="cart" size={38} /></span><i><Icon name="sparkles" size={13} /></i><b><Icon name="plus" size={15} /></b></div>
         <div className="empty-cart-copy">
           <span className="section-eyebrow">YOUR BASKET</span>
           <h1>A little empty. A lot of possibility.</h1>
@@ -150,9 +151,9 @@ export default function CartPage() {
           <p>{cart.count} item{cart.count === 1 ? "" : "s"} from <strong>{cart.shopName}</strong></p>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <span className="secure-pill">🛡️ Stock reserved at checkout</span>
+          <span className="secure-pill"><Icon name="shield" size={13} className="icon-inline" /> Stock reserved at checkout</span>
           {riderAvail !== null ? (
-            <span className="secure-pill">🛵 {riderAvail > 0 ? `${riderAvail} rider${riderAvail === 1 ? "" : "s"} available near ${cart.shopName}` : "No free riders near this shop right now"}</span>
+            <span className="secure-pill"><Icon name="scooter" size={13} className="icon-inline" /> {riderAvail > 0 ? `${riderAvail} rider${riderAvail === 1 ? "" : "s"} available near ${cart.shopName}` : "No free riders near this shop right now"}</span>
           ) : null}
         </div>
       </div>
@@ -165,7 +166,7 @@ export default function CartPage() {
         <div className="checkout-main">
           <section className="panel stack basket-panel">
             <div className="panel-title-row"><h2>Your items</h2><Link className="section-link" to={`/shops/${cart.shopId}`}>Add more <span>＋</span></Link></div>
-            {savings > 0 ? <div className="savings-banner"><span>🎉</span><p>You’re saving <strong>{rupees(savings)}</strong> on this basket</p></div> : null}
+            {savings > 0 ? <div className="savings-banner"><span><Icon name="sparkles" size={16} /></span><p>You’re saving <strong>{rupees(savings)}</strong> on this basket</p></div> : null}
             <AnimatePresence initial={false}>
               {cart.lines.map((line) => (
                 <motion.div
@@ -176,7 +177,7 @@ export default function CartPage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -30, height: 0 }}
                 >
-                  <ProductImage src={line.imageUrl} alt={line.name} emoji="🛍️" size={58} />
+                  <ProductImage src={line.imageUrl} alt={line.name} icon="bag" size={58} />
                   <div className="product-info">
                     <h4>{line.name}</h4>
                     <p>{line.packSize ?? line.unit} · {rupees(line.pricePaise)} each</p>
@@ -196,7 +197,7 @@ export default function CartPage() {
           </section>
 
           <section className="panel stack checkout-details">
-            <div className="panel-title-row"><div><h2>Delivery details</h2><p className="panel-sub">Where should your rider bring this?</p></div><span className="detail-icon">📍</span></div>
+            <div className="panel-title-row"><div><h2>Delivery details</h2><p className="panel-sub">Where should your rider bring this?</p></div><span className="detail-icon"><Icon name="pin" size={16} /></span></div>
             {token && user?.role === "CUSTOMER" ? (
               <CheckoutDelivery token={token} selfPhone={user.phone} onChange={setDelivery} />
             ) : (
@@ -207,10 +208,10 @@ export default function CartPage() {
             <Field label="Payment method">
               <div className="payment-options">
                 <button className={paymentMethod === "COD" ? "selected" : ""} onClick={() => setPaymentMethod("COD")}>
-                  <span>💵</span><strong>Cash</strong><small>Pay on delivery</small>
+                  <span><Icon name="wallet" size={20} /></span><strong>Cash</strong><small>Pay on delivery</small>
                 </button>
                 <button className={paymentMethod === "UPI" ? "selected" : ""} onClick={() => setPaymentMethod("UPI")}>
-                  <span>📱</span><strong>Online</strong><small>UPI, cards & more</small>
+                  <span><Icon name="device" size={20} /></span><strong>Online</strong><small>UPI, cards & more</small>
                 </button>
               </div>
             </Field>
@@ -315,7 +316,7 @@ export default function CartPage() {
             {quote && !placing ? <strong>{rupees(quote.totalPaise)} →</strong> : null}
           </button>
           {!user ? <Link className="btn secondary block" to="/login">Sign in to checkout</Link> : null}
-          <div className="checkout-assurance"><span>🔒</span><p><strong>Simple, secure ordering</strong><small>Prices lock when the shop accepts. Stock is reserved atomically.</small></p></div>
+          <div className="checkout-assurance"><span><Icon name="lock" size={16} /></span><p><strong>Simple, secure ordering</strong><small>Prices lock when the shop accepts. Stock is reserved atomically.</small></p></div>
         </aside>
       </div>
       <Toast message={toast} />

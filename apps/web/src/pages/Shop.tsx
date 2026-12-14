@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Icon, type IconName } from "../components/Icon";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -77,7 +78,7 @@ export default function ShopPage() {
       <button className="back-link" onClick={() => navigate(-1)}><span>←</span> Back to discovery</button>
 
       {shop.loading ? <Skeleton height={230} /> : null}
-      {shop.error ? <Empty glyph="⚠️" title="Shop not found" hint={shop.error} /> : null}
+      {shop.error ? <Empty glyph="alert" title="Shop not found" hint={shop.error} /> : null}
       {shop.data ? (
         <section className="shop-hero">
           <div className="shop-hero-pattern" aria-hidden />
@@ -94,10 +95,10 @@ export default function ShopPage() {
             <FavoriteToggle shopId={shop.data.id} />
           </div>
           <div className="shop-hero-metrics">
-            <div><span className="metric-icon">★</span><strong>{shop.data.rating.toFixed(1)}</strong><small>{shop.data.ratingCount} ratings</small></div>
+            <div><span className="metric-icon"><Icon name="star" size={16} /></span><strong>{shop.data.rating.toFixed(1)}</strong><small>{shop.data.ratingCount} ratings</small></div>
             <div><span className="metric-icon">◷</span><strong>{shop.data.prepTimeMinutes} min</strong><small>preparation</small></div>
-            <div><span className="metric-icon">🛵</span><strong>{rupees(shop.data.deliveryFeePaise)}</strong><small>delivery fee</small></div>
-            {shop.data.minOrderPaise > 0 ? <div><span className="metric-icon">🧺</span><strong>{rupees(shop.data.minOrderPaise)}</strong><small>minimum order</small></div> : null}
+            <div><span className="metric-icon"><Icon name="scooter" size={16} /></span><strong>{rupees(shop.data.deliveryFeePaise)}</strong><small>delivery fee</small></div>
+            {shop.data.minOrderPaise > 0 ? <div><span className="metric-icon"><Icon name="basket" size={16} /></span><strong>{rupees(shop.data.minOrderPaise)}</strong><small>minimum order</small></div> : null}
           </div>
           {shop.data.description ? <p className="shop-description">{shop.data.description}</p> : null}
         </section>
@@ -127,8 +128,8 @@ export default function ShopPage() {
       </div>
 
       {listings.loading ? <div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={260} key={item} />)}</div> : null}
-      {listings.error ? <Empty glyph="⚠️" title="Could not load the shelf" hint={listings.error} /> : null}
-      {listings.data && visible.length === 0 ? <Empty glyph="🔎" title="No matching products" hint="Try another search or browse everything." /> : null}
+      {listings.error ? <Empty glyph="alert" title="Could not load the shelf" hint={listings.error} /> : null}
+      {listings.data && visible.length === 0 ? <Empty glyph="search" title="No matching products" hint="Try another search or browse everything." /> : null}
       {listings.data ? (
         <div className="shop-product-grid">
           {visible.map((listing, index) => {
@@ -175,7 +176,7 @@ export default function ShopPage() {
                 pricePaise={listing.price_paise}
                 mrpPaise={listing.mrp_paise}
                 imageUrl={listing.image_url}
-                emoji={glyph(listing.name)}
+                icon={glyph(listing.name)}
                 eyebrow={listing.stock_qty <= 5 && listing.stock_qty > 0 ? `Only ${listing.stock_qty} left` : undefined}
                 index={index}
                 action={action}
@@ -196,7 +197,7 @@ export default function ShopPage() {
             exit={{ opacity: 0, y: 36, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
           >
-            <div className="floating-cart-icon">🧺<span>{inThisShop.count}</span></div>
+            <div className="floating-cart-icon"><Icon name="basket" size={20} /><span>{inThisShop.count}</span></div>
             <div className="floating-cart-copy">
               <motion.strong key={inThisShop.subtotalPaise} initial={{ scale: 1.08 }} animate={{ scale: 1 }}>
                 {rupees(inThisShop.subtotalPaise)}
@@ -253,7 +254,7 @@ function FavoriteToggle({ shopId }: { shopId: string }) {
       aria-label={favorited ? "Remove from favorites" : "Add to favorites"}
       title={favorited ? "Favorited" : "Add to favorites"}
     >
-      {favorited ? "♥" : "♡"}
+      {favorited ? <Icon name="heart" size={18} /> : <Icon name="heartOutline" size={18} />}
     </button>
   );
 }
@@ -285,9 +286,9 @@ function ShopReviews({ shopId }: { shopId: string }) {
           <div key={review.id} className="review-row">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <strong>{review.reviewer}</strong>
-              <span className="badge accent" title={`Review tied to order ${review.orderCode}`}>✔ verified · {review.orderCode}</span>
+              <span className="badge accent" title={`Review tied to order ${review.orderCode}`}><Icon name="check" size={11} className="icon-inline" /> verified · {review.orderCode}</span>
             </div>
-            <span className="rating-pill">★ {review.rating}/5</span>
+            <span className="rating-pill"><Icon name="star" size={10} className="icon-inline" /> {review.rating}/5</span>
             {review.comment ? <p className="small">{review.comment}</p> : null}
           </div>
         ))}
@@ -296,14 +297,14 @@ function ShopReviews({ shopId }: { shopId: string }) {
   );
 }
 
-function glyph(name: string): string {
+function glyph(name: string): IconName {
   const value = name.toLowerCase();
-  if (value.includes("milk") || value.includes("curd")) return "🥛";
-  if (value.includes("egg")) return "🥚";
-  if (value.includes("banana") || value.includes("apple")) return "🍎";
-  if (value.includes("tomato") || value.includes("onion") || value.includes("potato")) return "🍅";
-  if (value.includes("rice") || value.includes("atta") || value.includes("dal")) return "🌾";
-  if (value.includes("tea") || value.includes("coffee")) return "☕";
-  if (value.includes("soap") || value.includes("surf")) return "🧼";
-  return "🛍️";
+  if (value.includes("milk") || value.includes("curd")) return "droplet";
+  if (value.includes("egg")) return "basket";
+  if (value.includes("banana") || value.includes("apple")) return "leaf";
+  if (value.includes("tomato") || value.includes("onion") || value.includes("potato")) return "leaf";
+  if (value.includes("rice") || value.includes("atta") || value.includes("dal")) return "basket";
+  if (value.includes("tea") || value.includes("coffee")) return "cup";
+  if (value.includes("soap") || value.includes("surf")) return "droplet";
+  return "bag";
 }

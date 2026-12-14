@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rupees } from "../lib/format";
@@ -76,10 +77,10 @@ export function MerchantAnalytics() {
             <div className="wallet-stats">
               <div><strong>{rupees(data.lifetime.gmvPaise)}</strong><small>lifetime GMV · {data.lifetime.orders} orders</small></div>
               <div><strong>{data.lifetime.distinctCustomers}</strong><small>unique customers</small></div>
-              <div><strong>★ {data.lifetime.rating.toFixed(1)}</strong><small>{data.lifetime.ratingCount} ratings</small></div>
+              <div><strong><Icon name="star" size={13} className="icon-inline" /> {data.lifetime.rating.toFixed(1)}</strong><small>{data.lifetime.ratingCount} ratings</small></div>
             </div>
             <div className="stack">
-              {data.daily.length === 0 ? <Empty glyph="📈" title="No orders in the last 14 days" /> : null}
+              {data.daily.length === 0 ? <Empty glyph="chart" title="No orders in the last 14 days" /> : null}
               {data.daily.map((row) => (
                 <div key={row.day} className="summary-row">
                   <span>{row.day} · {row.orders} order{row.orders === 1 ? "" : "s"}{row.avgPrepMinutes !== null ? ` · ${Math.round(row.avgPrepMinutes)} min prep` : ""}</span>
@@ -120,7 +121,7 @@ export function MerchantAnalytics() {
             </button>
           </div>
         ))}
-        {slots && slots.length === 0 ? <Empty glyph="🕒" title="No slots yet" hint="Customers order anytime until you add a slot." /> : null}
+        {slots && slots.length === 0 ? <Empty glyph="clock" title="No slots yet" hint="Customers order anytime until you add a slot." /> : null}
         <div className="row wrap">
           <input className="input" type="time" value={label(start)} onChange={(event) => {
             const [h, m] = event.target.value.split(":").map(Number);

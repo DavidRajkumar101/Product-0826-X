@@ -94,7 +94,7 @@ export function SupportInbox() {
       </div>
 
       {tickets === null ? <Skeleton height={120} /> : null}
-      {tickets && tickets.length === 0 ? <Empty glyph="📭" title="Inbox zero" hint="No support tickets yet." /> : null}
+      {tickets && tickets.length === 0 ? <Empty glyph="inbox" title="Inbox zero" hint="No support tickets yet." /> : null}
 
       <div className="two-col" style={{ alignItems: "start" }}>
         <div className="stack">
@@ -141,7 +141,7 @@ export function SupportInbox() {
               </div>
             </>
           ) : (
-            <Empty glyph="👈" title="Select a ticket" hint="Replies go straight to the user's Help & Support view." />
+            <Empty glyph="back" title="Select a ticket" hint="Replies go straight to the user's Help & Support view." />
           )}
         </div>
       </div>

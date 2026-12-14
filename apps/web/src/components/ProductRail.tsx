@@ -35,7 +35,7 @@ export function ProductRail() {
         </div>
         <Link className="section-link" to="/bids/new">Bid your price <span>→</span></Link>
       </div>
-      {error ? <Empty glyph="⚠️" title="Could not load products" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load products" hint={error} /> : null}
       {!products && !error ? (
         <div className="product-rail">
           {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}

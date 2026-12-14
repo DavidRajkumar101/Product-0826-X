@@ -248,7 +248,7 @@ export function MerchantOnboarding({ token, onShopChanged }: MerchantOnboardingP
   if (!data) {
     return (
       <section className="panel stack">
-        <Empty glyph="🏪" title="Shop setup unavailable" hint={error ?? "We could not load your merchant onboarding."} />
+        <Empty glyph="store" title="Shop setup unavailable" hint={error ?? "We could not load your merchant onboarding."} />
         <button className="btn secondary" onClick={() => void load()}>Try again</button>
       </section>
     );
@@ -389,7 +389,7 @@ export function MerchantOnboarding({ token, onShopChanged }: MerchantOnboardingP
 
       {step === "review" ? (
         <div className="stack">
-          {!selectedShop ? <Empty glyph="🏪" title="No shop draft yet" hint="Complete the Details step to create a shop." /> : (
+          {!selectedShop ? <Empty glyph="store" title="No shop draft yet" hint="Complete the Details step to create a shop." /> : (
             <>
               <div className="kyc-review-summary">
                 <div><span>Owner</span><strong>{data.ownerName || "Not provided"}</strong></div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rupees } from "../lib/format";
@@ -35,7 +36,7 @@ export function RiderInsights() {
       <div className="wallet-stats">
         <div><strong>{rupees(insights.tipsPaise)}</strong><small>tips · {insights.tippedJobs} tipped jobs</small></div>
         <div><strong>{Math.round(insights.funnel.acceptanceRate * 100)}%</strong><small>acceptance · {insights.funnel.accepted}/{insights.funnel.offered}</small></div>
-        <div><strong>{insights.funnel.avgRating === null ? "—" : `★ ${insights.funnel.avgRating.toFixed(1)}`}</strong><small>{insights.funnel.delivered} delivered</small></div>
+        <div><strong>{insights.funnel.avgRating === null ? "—" : <><Icon name="star" size={13} className="icon-inline" /> {insights.funnel.avgRating.toFixed(1)}</>}</strong><small>{insights.funnel.delivered} delivered</small></div>
       </div>
       {insights.hourly.length > 0 ? (
         <>

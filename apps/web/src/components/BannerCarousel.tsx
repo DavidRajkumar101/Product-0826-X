@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { Icon, type IconName } from "./Icon";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 
-const SLIDES = [
+const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; to: string; secondary: string; secondaryTo: string; calloutTitle: string; callout: string; stat: string; statLabel: string; colors: string[]; icon: IconName }> = [
   {
     kicker: "Chennai · your 1 km market",
     title: "Your street. Your price.",
@@ -17,7 +18,7 @@ const SLIDES = [
     stat: "2 min",
     statLabel: "typical response",
     colors: ["#c90b50", "#720b62"],
-    icon: "🤝",
+    icon: "bids",
   },
   {
     kicker: "Fresh picks · transparent prices",
@@ -32,7 +33,7 @@ const SLIDES = [
     stat: "100%",
     statLabel: "price transparency",
     colors: ["#9a4b08", "#713006"],
-    icon: "✨",
+    icon: "sparkles",
   },
   {
     kicker: "Live delivery · secure handoff",
@@ -47,7 +48,7 @@ const SLIDES = [
     stat: "Live",
     statLabel: "map & ETA",
     colors: ["#075e54", "#083b55"],
-    icon: "🛵",
+    icon: "scooter",
   },
 ];
 
@@ -74,7 +75,7 @@ export function BannerCarousel() {
       aria-label="nego highlights"
     >
       <div className="hero-noise" aria-hidden />
-      <div className="hero-orb" aria-hidden>{slide.icon}</div>
+      <div className="hero-slide-icon" aria-hidden><Icon name={slide.icon} size={46} strokeWidth={1.4} /></div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={index}

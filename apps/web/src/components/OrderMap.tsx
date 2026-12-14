@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { iconSvg } from "./Icon";
 
 interface Point {
   lat: number;
@@ -116,18 +117,18 @@ export function OrderMap({ shop, customer, rider, route, distanceM, etaMinutes }
     }
 
     if (shop) {
-      L.marker([Number(shop.lat), Number(shop.lng)], { icon: markerIcon("🏪", "shop", "SHOP"), keyboard: true })
+      L.marker([Number(shop.lat), Number(shop.lng)], { icon: markerIcon(iconSvg("store", 20, "#fff"), "shop", "SHOP"), keyboard: true })
         .bindPopup(popup(shop.name, "Pickup location"))
         .addTo(content);
     }
     if (customer) {
-      L.marker([Number(customer.lat), Number(customer.lng)], { icon: markerIcon("🏠", "customer", "HOME"), keyboard: true })
+      L.marker([Number(customer.lat), Number(customer.lng)], { icon: markerIcon(iconSvg("home", 20, "#fff"), "customer", "HOME"), keyboard: true })
         .bindPopup(popup("Delivery address", "Your drop-off location"))
         .addTo(content);
     }
     if (rider && Number.isFinite(rider.lat) && Number.isFinite(rider.lng)) {
       L.marker([Number(rider.lat), Number(rider.lng)], {
-        icon: markerIcon("🛵", "rider", "RIDER"),
+        icon: markerIcon(iconSvg("scooter", 20, "#fff"), "rider", "RIDER"),
         keyboard: true,
         zIndexOffset: 1000,
       })

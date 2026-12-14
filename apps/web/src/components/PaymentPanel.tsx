@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { motion } from "framer-motion";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -149,7 +150,7 @@ export function PaymentPanel({
     <motion.section className="payment-panel" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <div className="payment-panel-glow" aria-hidden />
       <div className="payment-panel-head">
-        <span className="payment-panel-icon">💳</span>
+        <span className="payment-panel-icon"><Icon name="card" size={22} /></span>
         <div><span className="section-eyebrow">PAYMENT PENDING</span><h2>Complete your payment</h2></div>
         <strong>{rupees(totalPaise)}</strong>
       </div>
@@ -171,7 +172,7 @@ export function PaymentPanel({
       ) : config ? (
         <div className="payment-unavailable">Online payments are not configured yet. Contact support or choose cash on delivery for a new order.</div>
       ) : null}
-      <div className="payment-security"><span>🔒</span><p><strong>Server-verified payment</strong><small>Signature, amount, currency and capture status are checked before confirmation.</small></p></div>
+      <div className="payment-security"><span className="icon-inline"><Icon name="lock" size={14} /></span><p><strong>Server-verified payment</strong><small>Signature, amount, currency and capture status are checked before confirmation.</small></p></div>
     </motion.section>
   );
 }

@@ -9,12 +9,14 @@ import { ProfileEditor } from "../components/ProfileEditor";
 import { AddressBook } from "../components/AddressBook";
 import { WalletPanel } from "../components/WalletPanel";
 import { AppInstallCard } from "../components/AppInstallCard";
+import { Icon, type IconName } from "../components/Icon";
+import { useTheme } from "../lib/theme";
 
 const ROLES = [
-  { key: "CUSTOMER", label: "Customer", hint: "shop & bid", icon: "🛍️" },
-  { key: "MERCHANT", label: "Merchant", hint: "counter & offers", icon: "🏪" },
-  { key: "RIDER", label: "Rider", hint: "pickups & drops", icon: "🛵" },
-  { key: "ADMIN", label: "Admin", hint: "city ops", icon: "📊" },
+  { key: "CUSTOMER", label: "Customer", hint: "shop & bid", icon: "bag" },
+  { key: "MERCHANT", label: "Merchant", hint: "counter & offers", icon: "store" },
+  { key: "RIDER", label: "Rider", hint: "pickups & drops", icon: "scooter" },
+  { key: "ADMIN", label: "Admin", hint: "city ops", icon: "chart" },
 ] as const;
 
 export function Login() {
@@ -50,9 +52,9 @@ export function Login() {
           <h1>Local shopping.<br /><em>Beautifully</em> connected.</h1>
           <p>Discover trusted shops, name your price, follow every delivery and speak directly with your rider—all in one place.</p>
           <div className="auth-story-points">
-            <div><span>🏘️</span><p><strong>Local first</strong><small>Real shops within a kilometre</small></p></div>
-            <div><span>🤝</span><p><strong>Your price</strong><small>Customer-driven price discovery</small></p></div>
-            <div><span>🛡️</span><p><strong>Secure by design</strong><small>Protected orders and handoffs</small></p></div>
+            <div><span><Icon name="globe" size={18} /></span><p><strong>Local first</strong><small>Real shops within a kilometre</small></p></div>
+            <div><span><Icon name="bids" size={18} /></span><p><strong>Your price</strong><small>Customer-driven price discovery</small></p></div>
+            <div><span><Icon name="shield" size={18} /></span><p><strong>Secure by design</strong><small>Protected orders and handoffs</small></p></div>
           </div>
           <div className="auth-quote">“The market around the corner, now at your fingertips.”</div>
         </motion.section>
@@ -95,7 +97,7 @@ export function Login() {
               <div className="demo-grid">
                 {ROLES.map((entry) => (
                   <button key={entry.key} className="demo-btn" disabled={busy} onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}>
-                    <span className="demo-icon">{entry.icon}</span>
+                    <span className="demo-icon"><Icon name={entry.icon} size={20} /></span>
                     <span className="demo-copy"><strong>{entry.label}</strong><span>{entry.hint}</span></span>
                     <span className="demo-arrow">→</span>
                   </button>
@@ -103,7 +105,7 @@ export function Login() {
               </div>
             </>
           ) : null}
-          <p className="auth-privacy">🔒 OTP protected · No password needed</p>
+          <p className="auth-privacy"><Icon name="lock" size={12} className="icon-inline" /> OTP protected · No password needed</p>
           {getApiOverride() ? (
             <button
               type="button"
@@ -126,6 +128,7 @@ export function Login() {
 
 export function Account() {
   const { user, token, logout } = useAuth();
+  const { choice, setChoice } = useTheme();
   const navigate = useNavigate();
   const [apiHost, setApiHost] = useState(getApiOverride());
   const [saved, setSaved] = useState(false);
@@ -134,7 +137,7 @@ export function Account() {
   if (!user) {
     return (
       <div className="page">
-        <Empty glyph="👤" title="Not signed in" hint="Sign in with your mobile number to continue." />
+        <Empty glyph="user" title="Not signed in" hint="Sign in with your mobile number to continue." />
         <button className="btn" style={{ justifySelf: "center" }} onClick={() => navigate("/login")}>
           Sign in
         </button>
@@ -164,6 +167,19 @@ export function Account() {
       )}
 
       <AppInstallCard />
+
+      <section className="panel stack">
+        <h2 style={{ fontSize: 17 }}>Appearance</h2>
+        <p className="small muted">Auto follows your system setting. Pick light or dark to apply it instantly across every surface.</p>
+        <div className="segmented" role="group" aria-label="Appearance">
+          {(["auto", "light", "dark"] as const).map((option) => (
+            <button key={option} className={choice === option ? "active" : ""} onClick={() => setChoice(option)}>
+              <Icon name={option === "dark" ? "moon" : "sun"} size={15} />
+              {option === "auto" ? "Auto" : option === "light" ? "Light" : "Dark"}
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Switch surface</h2>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { AnimatePresence, motion } from "framer-motion";
 import { api, idempotencyKey } from "../lib/api";
 import { apiBase } from "../lib/config";
@@ -251,7 +252,7 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
   return (
     <section className={`order-chat ${open ? "open" : ""}`}>
       <button className="chat-toggle" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-        <span className="chat-toggle-icon">💬<i /></span>
+        <span className="chat-toggle-icon"><Icon name="chat" size={20} /><i /></span>
         <span className="chat-toggle-copy"><strong>Chat with {peerName}</strong><small>Text & voice notes · private to this order</small></span>
         {messages.length > 0 ? <span className="chat-count">{messages.length}</span> : null}
         <motion.span className="chat-chevron" animate={{ rotate: open ? 180 : 0 }}>⌄</motion.span>
@@ -260,11 +261,11 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div className="chat-body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }}>
-            <div className="chat-privacy">🔒 Only you and {peerName} can read these messages.</div>
+            <div className="chat-privacy"><Icon name="lock" size={12} /> Only you and {peerName} can read these messages.</div>
             <div className="message-list" ref={scrollRef} aria-live="polite">
               {loading && !loaded ? <div className="stack"><Skeleton height={48} /><Skeleton height={48} /></div> : null}
               {loaded && messages.length === 0 ? (
-                <div className="chat-empty"><span>👋</span><strong>Start the conversation</strong><p>Share a landmark, delivery instruction or quick voice note.</p></div>
+                <div className="chat-empty"><span><Icon name="wave" size={26} /></span><strong>Start the conversation</strong><p>Share a landmark, delivery instruction or quick voice note.</p></div>
               ) : null}
               {messages.map((message) => {
                 const own = message.senderId === user?.id;
@@ -295,7 +296,7 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
 
             {recorder.status === "preview" && previewUrl ? (
               <div className="voice-preview">
-                <span className="voice-preview-icon">🎙️</span>
+                <span className="voice-preview-icon"><Icon name="mic" size={20} /></span>
                 <div><strong>Your voice note · {recorder.seconds}s</strong><audio controls src={previewUrl}>Voice preview</audio></div>
                 <button className="icon-btn" onClick={recorder.discard} aria-label="Discard voice note">×</button>
                 <button className="btn sm" disabled={sending} onClick={sendVoice}>{sending ? "Sending…" : "Send voice"}</button>
@@ -323,8 +324,8 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
 
             {canWrite && !locationOpen && recorder.status !== "recording" && recorder.status !== "requesting" && recorder.status !== "preview" ? (
               <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void sendText(); }}>
-                <button type="button" className="location-share-button" onClick={() => setLocationOpen(true)} aria-label="Share a location" title="Share a location">📍</button>
-                <button type="button" className="voice-record-button" onClick={() => void recorder.start()} aria-label="Record a voice note" title="Record a voice note">🎙️</button>
+                <button type="button" className="location-share-button" onClick={() => setLocationOpen(true)} aria-label="Share a location" title="Share a location"><Icon name="pin" size={18} /></button>
+                <button type="button" className="voice-record-button" onClick={() => void recorder.start()} aria-label="Record a voice note" title="Record a voice note"><Icon name="mic" size={18} /></button>
                 <input value={text} maxLength={1000} onChange={(event) => setText(event.target.value)} placeholder={`Message ${peerName}…`} aria-label={`Message ${peerName}`} />
                 <button className="chat-send" disabled={!text.trim() || sending} aria-label="Send message">{sending ? <span className="loading-spinner light" /> : "↑"}</button>
               </form>

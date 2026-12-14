@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { Link } from "react-router-dom";
 import { getAddresses, getProfile, validIndianMobile, type Address, type RecipientInput } from "../lib/customer";
 import { Empty, Skeleton } from "./ui";
@@ -117,7 +118,7 @@ export function CheckoutDelivery({ token, selfPhone, onChange }: CheckoutDeliver
       ) : null}
       {!loading && !loadError && addresses?.length === 0 ? (
         <>
-          <Empty glyph="⌖" title="Add a delivery address" hint="Orders need a saved entrance and pin so your rider can find you." />
+          <Empty glyph="pin" title="Add a delivery address" hint="Orders need a saved entrance and pin so your rider can find you." />
           <Link className="btn secondary" to="/account">Manage addresses</Link>
         </>
       ) : null}
@@ -165,7 +166,7 @@ export function CheckoutDelivery({ token, selfPhone, onChange }: CheckoutDeliver
                   <input id={`${groupName}-recipient-phone`} value={recipientPhone} inputMode="tel" autoComplete="tel" required onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+91 98765 43210" />
                 </div>
               </div>
-              <p className="delivery-code-hint"><span aria-hidden>🔐</span><span><strong>You’ll receive the delivery code.</strong> Share it with the recipient so they can give it to the rider.</span></p>
+              <p className="delivery-code-hint"><span aria-hidden className="icon-inline"><Icon name="lock" size={13} /></span><span><strong>You’ll receive the delivery code.</strong> Share it with the recipient so they can give it to the rider.</span></p>
             </div>
           ) : null}
           {validationError ? <p className="small error-text" role="alert">{validationError}</p> : null}

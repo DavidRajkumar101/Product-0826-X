@@ -41,6 +41,34 @@ const PATHS = {
   moon: <path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5Z" />,
   shield: (<><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Z" /><path d="m9 12 2 2 4-4" /></>),
   headset: (<><path d="M4 13a8 8 0 0 1 16 0" /><path d="M4 13h3v5H5.5A1.5 1.5 0 0 1 4 16.5V13ZM20 13h-3v5h1.5A1.5 1.5 0 0 0 20 16.5V13Z" /><path d="M17 18v.5a3 3 0 0 1-3 3h-2" /></>),
+  card: (<><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 10h19M6 15h4" /></>),
+  clock: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
+  bolt: <path d="M13 2 4.5 13.5H11l-1 8.5L18.5 10H12l1-8Z" />,
+  store: (<><path d="M4 9.5 5.6 4h12.8L20 9.5" /><path d="M4 9.5a2.65 2.65 0 0 0 5.3 0 2.65 2.65 0 0 0 5.4 0 2.65 2.65 0 0 0 5.3 0" /><path d="M5.2 12.6V20h13.6v-7.4M9.6 20v-5.2h4.8V20" /></>),
+  alert: (<><path d="M12 4 2.5 20h19L12 4Z" /><path d="M12 10v4.2M12 17.4v.2" /></>),
+  checkCircle: (<><circle cx="12" cy="12" r="8.5" /><path d="m8 12.4 2.7 2.7L16 9.6" /></>),
+  idCard: (<><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><circle cx="8" cy="10.8" r="2" /><path d="M5.4 16.2c.7-1.7 4.5-1.7 5.2 0M14 9.5h5M14 13h5" /></>),
+  doc: (<><path d="M6 3h8l4 4v14H6V3Z" /><path d="M14 3v4h4M9 12.5h6M9 16h6" /></>),
+  inbox: (<><path d="M3 13.5h5l2 3h4l2-3h5" /><path d="M5 5h14l2 8.5V19H3v-5.5L5 5Z" /></>),
+  ticket: (<><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1.5a2.5 2.5 0 0 0 0 5V16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.5a2.5 2.5 0 0 0 0-5V8Z" /><path d="M13.5 6.5v2M13.5 11v2M13.5 15.5v2" /></>),
+  coin: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v9M9.2 9.3c0-1 1.2-1.8 2.8-1.8s2.8.8 2.8 1.8c0 2.5-5.6 1.7-5.6 4.2 0 1 1.2 1.8 2.8 1.8s2.8-.8 2.8-1.8" /></>),
+  sparkles: (<><path d="m12 4 1.7 4.6L18 10l-4.3 1.4L12 16l-1.7-4.6L6 10l4.3-1.4L12 4Z" /><path d="m18.6 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2ZM5.4 15.5l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7.7-1.7Z" /></>),
+  globe: (<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.7 5.2 3.7 8.5s-1.3 6.2-3.7 8.5c-2.4-2.3-3.7-5.2-3.7-8.5s1.3-6.2 3.7-8.5Z" /></>),
+  scale: (<><path d="M12 4v16M8 20h8M5 6h14" /><path d="m7 6-2.6 6a2.9 2.9 0 0 0 5.2 0L7 6Zm10 0-2.6 6a2.9 2.9 0 0 0 5.2 0L17 6Z" /></>),
+  basket: (<><path d="M4 9h16l-1.4 9.8a2 2 0 0 1-2 1.7H7.4a2 2 0 0 1-2-1.7L4 9Z" /><path d="m8 9 4-6 4 6M9.5 13v3.5M14.5 13v3.5" /></>),
+  bag: (<><path d="M6 8h12l1.2 12a1 1 0 0 1-1 1.1H5.8a1 1 0 0 1-1-1.1L6 8Z" /><path d="M9 10.5V6a3 3 0 0 1 6 0v4.5" /></>),
+  leaf: (<><path d="M5 19C5 9.5 11.5 4 20 4c0 9-5 15-13 15" /><path d="M5 19c3-5 7-8.2 11-9.7" /></>),
+  cup: (<><path d="M5 8.5h11v6.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8.5Z" /><path d="M16 10h1.3a2.4 2.4 0 0 1 0 4.8H16M8.5 3.5c0 1-1 1.2-1 2.3M12.5 3.5c0 1-1 1.2-1 2.3" /></>),
+  droplet: <path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z" />,
+  cookie: (<><circle cx="12" cy="12" r="8.5" /><path d="M9 9.5h.01M14.5 8.5h.01M10 14.5h.01M15 14h.01M12 11.5h.01" /></>),
+  wave: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V12m0-4.5a1.5 1.5 0 0 1 3 0V13m0-3a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6c-2.5 0-4-1-5.4-2.9L4.6 14c-.8-1-.2-2.4 1.1-2.4.9 0 1.5.5 1.9 1.4L8 14.5" />,
+  compass: (<><circle cx="12" cy="12" r="8.5" /><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" /></>),
+  heart: <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" />,
+  heartOutline: <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" />,
+  device: (<><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></>),
+  link: (<><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.7" /><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.7" /></>),
+  map: (<><path d="m9 4 6 2 5-2v14l-5 2-6-2-5 2V6l5-2Z" /><path d="M9 4v14M15 6v14" /></>),
+  starOutline: <path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8L12 3Z" />,
 } as const;
 
 const FILLED: ReadonlySet<keyof typeof PATHS> = new Set(["star", "play"]);
@@ -75,4 +103,30 @@ export function Icon({
       {PATHS[name] as ReactNode}
     </svg>
   );
+}
+
+/** Raw SVG string (for Leaflet divIcon HTML, which can't render JSX). */
+export function iconSvg(name: IconName, size = 22, color = "currentColor"): string {
+  const filled = FILLED.has(name);
+  const paths = PATHS[name] as ReactNode;
+  // Render the JSX paths to static markup via a tiny serializer: the paths
+  // above are simple <path>/<circle>/<rect> elements, so we rebuild them.
+  const inner = renderPathsToString(paths);
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${filled ? color : "none"}" stroke="${color}" stroke-width="${filled ? 0 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+function renderPathsToString(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(renderPathsToString).join("");
+  if (typeof node === "object" && "props" in (node as { props: unknown })) {
+    const el = node as { type: string; props: Record<string, unknown> };
+    const attrs = Object.entries(el.props)
+      .filter(([k]) => k !== "children")
+      .map(([k, v]) => ` ${k === "className" ? "class" : k}="${String(v)}"`)
+      .join("");
+    const children = renderPathsToString(el.props.children as ReactNode);
+    return `<${el.type}${attrs}>${children}</${el.type}>`;
+  }
+  return "";
 }

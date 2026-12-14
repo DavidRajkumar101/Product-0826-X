@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import { motion } from "framer-motion";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -50,7 +51,7 @@ export function OrdersList() {
   useSocketEvent(token, "order.confirmed", load);
 
   if (ready && !token) {
-    return <Empty glyph="🔐" title="Sign in to see your orders" hint="Your basket and history live with your number." />;
+    return <Empty glyph="lock" title="Sign in to see your orders" hint="Your basket and history live with your number." />;
   }
 
   return (
@@ -63,16 +64,16 @@ export function OrdersList() {
         </div>
         <Link className="btn sm" to="/bids/new">+ New price request</Link>
       </div>
-      {error ? <Empty glyph="⚠️" title="Could not load orders" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load orders" hint={error} /> : null}
       {!orders && !error ? <Skeleton height={96} /> : null}
       {orders && orders.length === 0 ? (
-        <Empty glyph="📦" title="No orders yet" hint="Start with a nearby shop or name your price." />
+        <Empty glyph="orders" title="No orders yet" hint="Start with a nearby shop or name your price." />
       ) : null}
       <div className="orders-list">
         {orders?.map((order, index) => (
           <motion.div key={order.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.05, 0.25) }}>
             <Link className="list-card order-list-card" to={`/orders/${order.id}`}>
-              <div className="order-list-icon" aria-hidden>📦</div>
+              <div className="order-list-icon" aria-hidden><Icon name="orders" size={20} /></div>
               <div className="order-list-main">
                 <div className="list-head">
                   <div>
@@ -254,7 +255,7 @@ export function OrderDetailPage() {
     return 0;
   }, [order]);
 
-  if (error) return <Empty glyph="⚠️" title="Order unavailable" hint={error} />;
+  if (error) return <Empty glyph="alert" title="Order unavailable" hint={error} />;
   if (!order) return <div className="page"><Skeleton height={160} /></div>;
 
   const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
@@ -298,7 +299,7 @@ export function OrderDetailPage() {
 
         {!order.delivery?.rider_id && riderAvail ? (
           <p className="rider-avail-pill">
-            🛵 {riderAvail.available > 0
+            <Icon name="scooter" size={13} className="icon-inline" /> {riderAvail.available > 0
               ? `${riderAvail.available} rider${riderAvail.available === 1 ? "" : "s"} available near this shop`
               : "No free riders right now — your order may take a little longer"}
           </p>
@@ -313,7 +314,7 @@ export function OrderDetailPage() {
           etaMinutes={routeInfo?.available ? routeInfo.etaMinutes : undefined}
         />
         <p className="map-caption">
-          <span>🛡️</span>
+          <span className="icon-inline"><Icon name="shield" size={13} /></span>
           {legLabel
             ? `${legLabel} · live position from rider acceptance`
             : "Live position from rider acceptance · exact address visible only to order participants"}
@@ -368,11 +369,11 @@ export function OrderDetailPage() {
         <section className="panel stack">
           <h2 style={{ fontSize: 17 }}>Your rider</h2>
           <div className="row">
-            <div className="shop-avatar">🛵</div>
+            <div className="shop-avatar"><Icon name="scooter" size={20} /></div>
             <div>
               <strong>{rider.display_name}</strong>
               <p className="small muted">
-                {rider.vehicle_type} · ★ {Number(rider.rating).toFixed(1)}
+                {rider.vehicle_type} · <Icon name="star" size={11} className="icon-inline" /> {Number(rider.rating).toFixed(1)}
               </p>
             </div>
             <div className="spacer" />
@@ -449,7 +450,7 @@ export function OrderDetailPage() {
         ) : null}
         {canReorder ? (
           <button className="btn secondary" disabled={busy} onClick={reorder}>
-            🔁 Reorder again
+            <Icon name="refresh" size={14} className="icon-inline" /> Reorder again
           </button>
         ) : null}
       </div>

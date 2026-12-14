@@ -85,7 +85,7 @@ export default function Help() {
     }
   };
 
-  if (!token) return <div className="page"><Empty glyph="🔐" title="Sign in for Help & Support" hint="Sign in to open and follow support tickets." /></div>;
+  if (!token) return <div className="page"><Empty glyph="lock" title="Sign in for Help & Support" hint="Sign in to open and follow support tickets." /></div>;
 
   return (
     <div className="page">
@@ -106,7 +106,7 @@ export default function Help() {
       <section className="panel stack">
         <h2>Your tickets</h2>
         {tickets === null ? <Skeleton height={80} /> : null}
-        {tickets && tickets.length === 0 ? <Empty glyph="🎫" title="No tickets yet" hint="Anything wrong with an order? Send us a ticket." /> : null}
+        {tickets && tickets.length === 0 ? <Empty glyph="ticket" title="No tickets yet" hint="Anything wrong with an order? Send us a ticket." /> : null}
         {tickets?.map((ticket) => (
           <button key={ticket.id} className={`list-card ticket-row ${selected === ticket.id ? "active" : ""}`} onClick={() => setSelected(ticket.id)}>
             <div className="list-head">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "./Icon";
 import { motion } from "framer-motion";
 
 interface StarRatingProps {
@@ -28,7 +29,7 @@ export function StarRating({ value, onChange, label = "Rating", size = "lg" }: S
             animate={{ scale: hovered === star ? 1.18 : 1 }}
             aria-hidden
           >
-            {star <= shown ? "★" : "☆"}
+            {star <= shown ? <Icon name="star" size={24} /> : <Icon name="starOutline" size={24} />}
           </motion.span>
         );
         return interactive ? (

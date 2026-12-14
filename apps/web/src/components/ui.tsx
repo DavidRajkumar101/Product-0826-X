@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
+import { Icon, type IconName } from "./Icon";
 
 export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -49,7 +50,7 @@ export function StatusBadge({ status, label }: { status: string; label: string }
   return <span className={`badge ${tone === "default" ? "" : tone}`}>{label}</span>;
 }
 
-export function Empty({ glyph, title, hint }: { glyph: string; title: string; hint?: string }) {
+export function Empty({ glyph, title, hint }: { glyph: IconName; title: string; hint?: string }) {
   return (
     <motion.div
       className="empty"
@@ -58,7 +59,7 @@ export function Empty({ glyph, title, hint }: { glyph: string; title: string; hi
       transition={{ duration: 0.2 }}
     >
       <motion.div className="glyph" animate={{ y: [0, -3, 0] }} transition={{ duration: 2, repeat: Infinity }}>
-        {glyph}
+        <Icon name={glyph} size={30} strokeWidth={1.5} />
       </motion.div>
       <strong>{title}</strong>
       {hint ? <p className="small">{hint}</p> : null}

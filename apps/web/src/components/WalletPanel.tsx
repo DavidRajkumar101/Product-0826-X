@@ -70,7 +70,7 @@ export function WalletPanel() {
       {error ? <p className="small error-text">{error}</p> : null}
 
       {wallet === null ? <Skeleton height={60} /> : null}
-      {wallet && wallet.transactions.length === 0 ? <Empty glyph="🪙" title="No wallet activity yet" /> : null}
+      {wallet && wallet.transactions.length === 0 ? <Empty glyph="coin" title="No wallet activity yet" /> : null}
       <div className="stack">
         {wallet?.transactions.slice(0, 8).map((tx) => (
           <div className="summary-row" key={tx.id}>

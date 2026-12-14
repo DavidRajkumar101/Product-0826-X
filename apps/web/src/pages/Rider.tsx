@@ -210,7 +210,7 @@ export default function Rider() {
     }
   }
 
-  if (!token) return <Empty glyph="🔐" title="Sign in as a rider" hint="Sign in with your mobile number to continue." />;
+  if (!token) return <Empty glyph="lock" title="Sign in as a rider" hint="Sign in with your mobile number to continue." />;
   if (kycStatus !== "APPROVED") {
     return (
       <div className="page">
@@ -252,7 +252,7 @@ export default function Rider() {
 
       <RiderInsights />
 
-      {error ? <Empty glyph="⚠️" title="Could not load runs" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load runs" hint={error} /> : null}
 
       {activeJob ? (
         <>
@@ -344,7 +344,7 @@ export default function Rider() {
 
       {!jobs ? <Skeleton height={110} /> : null}
       {jobs && jobs.available.length === 0 ? (
-        <Empty glyph="🛵" title="No runs right now" hint="Stay online — new pickups appear here instantly." />
+        <Empty glyph="scooter" title="No runs right now" hint="Stay online — new pickups appear here instantly." />
       ) : null}
       {jobs?.available.map((job) => (
         <div className="list-card" key={job.id}>

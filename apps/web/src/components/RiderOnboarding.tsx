@@ -171,7 +171,7 @@ export function RiderOnboarding({ token, onStatusChange }: RiderOnboardingProps)
   if (!data) {
     return (
       <section className="panel stack">
-        <Empty glyph="🪪" title="Onboarding unavailable" hint={error ?? "We could not load your rider application."} />
+        <Empty glyph="idCard" title="Onboarding unavailable" hint={error ?? "We could not load your rider application."} />
         <button className="btn secondary" onClick={() => void load()}>Try again</button>
       </section>
     );

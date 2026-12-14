@@ -67,9 +67,9 @@ export function FeedbackModeration() {
       <div className="tabs moderation-tabs">
         {(["PENDING", "APPROVED", "REJECTED", "ALL"] as const).map((status) => <button key={status} className={filter === status ? "active" : ""} onClick={() => setFilter(status)}>{status === "ALL" ? "All" : status.charAt(0) + status.slice(1).toLowerCase()}</button>)}
       </div>
-      {error ? <Empty glyph="⚠️" title="Could not load feedback" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load feedback" hint={error} /> : null}
       {!reviews && !error ? <Skeleton height={100} /> : null}
-      {reviews?.length === 0 ? <Empty glyph="✅" title={`No ${filter.toLowerCase()} feedback`} hint="New participant ratings appear here for review." /> : null}
+      {reviews?.length === 0 ? <Empty glyph="checkCircle" title={`No ${filter.toLowerCase()} feedback`} hint="New participant ratings appear here for review." /> : null}
       <div className="moderation-list">
         {reviews?.map((review) => (
           <article className="moderation-review" key={review.id}>

@@ -85,7 +85,7 @@ export default function Inventory() {
 
       {adding ? <AddProductPanel onDone={() => { setAdding(false); load(); }} onToast={setToast} /> : null}
 
-      {error ? <Empty glyph="⚠️" title="Could not load inventory" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load inventory" hint={error} /> : null}
       {!listings ? <Skeleton height={100} /> : null}
       {listings?.map((listing) => (
         <ListingRow key={listing.id} listing={listing} onSaved={load} onToast={setToast} />
@@ -135,7 +135,7 @@ function ListingRow({
   return (
     <div className="list-card">
       <div className="row wrap">
-        <ProductImage src={listing.image_url} alt={productName(listing.name, listing.brand)} emoji="🛍️" />
+        <ProductImage src={listing.image_url} alt={productName(listing.name, listing.brand)} icon="bag" />
         <div style={{ flex: 1, minWidth: 160 }}>
           <h4>{productName(listing.name, listing.brand)}</h4>
           <p className="small muted">

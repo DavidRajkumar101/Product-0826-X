@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { Icon } from "../components/Icon";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -57,10 +58,10 @@ export function BidsList() {
         </Link>
       </div>
       {loading ? <Skeleton height={90} /> : null}
-      {error ? <Empty glyph="⚠️" title="Could not load requests" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title="Could not load requests" hint={error} /> : null}
       {data && data.length === 0 ? (
         <Empty
-          glyph="🤝"
+          glyph="bids"
           title="No requests yet"
           hint="Post a basket with your target price and nearby shops will respond."
         />
@@ -310,7 +311,7 @@ export function NewBid() {
           <div className="panel stack">
             <h2 style={{ fontSize: 17 }}>Build your basket</h2>
             <div className="search" style={{ boxShadow: "none" }}>
-              <span aria-hidden>🔍</span>
+              <span aria-hidden className="icon-inline"><Icon name="search" size={14} /></span>
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -405,7 +406,7 @@ export function NewBid() {
                   title="Remove"
                   onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
                 >
-                  ✕
+                  <Icon name="x" size={16} />
                 </button>
               </div>
             ))}
@@ -654,8 +655,8 @@ export function BidDetail() {
         ← All requests
       </button>
 
-      {error ? <Empty glyph="⚠️" title="Something went wrong" hint={error} /> : null}
-      {actionError ? <Empty glyph="⚠️" title="Offer could not be selected" hint={actionError} /> : null}
+      {error ? <Empty glyph="alert" title="Something went wrong" hint={error} /> : null}
+      {actionError ? <Empty glyph="alert" title="Offer could not be selected" hint={actionError} /> : null}
       {!detail && !error ? <Skeleton height={120} /> : null}
 
       {detail ? (
@@ -708,7 +709,7 @@ export function BidDetail() {
       >
         {!offers ? <Skeleton height={160} /> : null}
         {offers && offers.length === 0 ? (
-          <Empty glyph="⏳" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
+          <Empty glyph="clock" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
         ) : null}
         <div className="stack">
           {offers?.map((offer, index) => {
@@ -735,7 +736,7 @@ export function BidDetail() {
                       ) : null}
                     </div>
                     <p className="offer-sub">
-                      ★ {offer.shop.rating.toFixed(1)} · {metres(offer.distanceM)} · {offer.etaMinutes} min
+                      <Icon name="star" size={11} className="icon-inline" /> {offer.shop.rating.toFixed(1)} · {metres(offer.distanceM)} · {offer.etaMinutes} min
                       {offer.note ? ` · “${offer.note}”` : ""}
                     </p>
                   </div>

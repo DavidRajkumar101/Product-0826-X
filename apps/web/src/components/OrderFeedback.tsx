@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { motion } from "framer-motion";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -98,20 +99,20 @@ export function OrderFeedback({ orderId }: { orderId: string }) {
     <section className="order-feedback">
       <div className="feedback-heading">
         <div><span className="section-eyebrow">MUTUAL FEEDBACK</span><h2>How did everyone do?</h2><p>Your rating and comments are reviewed by nego admin before publication.</p></div>
-        <span className="feedback-shield">🛡️</span>
+        <span className="feedback-shield"><Icon name="shield" size={24} /></span>
       </div>
-      {notice ? <div className="feedback-notice">✓ {notice}</div> : null}
+      {notice ? <div className="feedback-notice"><Icon name="check" size={12} className="icon-inline" /> {notice}</div> : null}
       <div className="feedback-targets">
         {data.eligibleTargets.map((target) => {
           const review = target.review;
           return (
             <motion.article className="feedback-target" key={target.targetRole} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <div className="feedback-target-head">
-                <span className="feedback-target-icon">{target.targetRole === "SHOP" ? "🏪" : target.targetRole === "RIDER" ? "🛵" : "👤"}</span>
+                <span className="feedback-target-icon">{target.targetRole === "SHOP" ? <Icon name="store" size={18} /> : target.targetRole === "RIDER" ? <Icon name="scooter" size={18} /> : <Icon name="user" size={18} />}</span>
                 <div><strong>{target.displayName}</strong><small>{target.targetRole === "SHOP" ? "Shop" : target.targetRole === "RIDER" ? "Delivery partner" : "Customer"}</small></div>
                 {review ? <span className={`badge ${review.status === "APPROVED" ? "open" : review.status === "REJECTED" ? "danger" : "neutral"}`}>{review.status.toLowerCase()}</span> : null}
               </div>
-              {target.rating !== null && (target.ratingCount ?? 0) > 0 ? <span className="feedback-aggregate">★ {target.rating?.toFixed(1)} · {target.ratingCount} approved rating{target.ratingCount === 1 ? "" : "s"}</span> : null}
+              {target.rating !== null && (target.ratingCount ?? 0) > 0 ? <span className="feedback-aggregate"><Icon name="star" size={11} className="icon-inline" /> {target.rating?.toFixed(1)} · {target.ratingCount} approved rating{target.ratingCount === 1 ? "" : "s"}</span> : null}
               <StarRating value={ratings[target.targetRole] ?? 5} onChange={(value) => setRatings((current) => ({ ...current, [target.targetRole]: value }))} label={`Rate ${target.displayName}`} />
               <textarea
                 value={comments[target.targetRole] ?? ""}
@@ -147,7 +148,7 @@ export function FeedbackLauncher({ orderId }: { orderId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="feedback-launcher">
-      <button className="feedback-launch-button" onClick={() => setOpen((value) => !value)}>★ {open ? "Hide feedback" : "Rate this order"}</button>
+      <button className="feedback-launch-button" onClick={() => setOpen((value) => !value)}><Icon name="star" size={14} className="icon-inline" /> {open ? "Hide feedback" : "Rate this order"}</button>
       {open ? <OrderFeedback orderId={orderId} /> : null}
     </div>
   );

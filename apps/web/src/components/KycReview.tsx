@@ -234,7 +234,7 @@ export function KycReview({ token }: KycReviewProps) {
         <aside className="kyc-queue" aria-label={`${kind === "riders" ? "Rider" : "Shop"} review queue`}>
           <div className="kyc-queue-heading"><strong>Review queue</strong><span>{items?.length ?? 0} application{items?.length === 1 ? "" : "s"}</span></div>
           {queueLoading && !items ? <Skeleton height={180} /> : null}
-          {!queueLoading && items?.length === 0 ? <Empty glyph="✓" title="Queue clear" hint="No applications match this filter." /> : null}
+          {!queueLoading && items?.length === 0 ? <Empty glyph="check" title="Queue clear" hint="No applications match this filter." /> : null}
           <div className="kyc-queue-list">
             {items?.map((entry) => (
               <button type="button" key={entry.id} className={selectedId === entry.id ? "active" : ""} aria-pressed={selectedId === entry.id} onClick={() => select(entry.id)}>
@@ -247,8 +247,8 @@ export function KycReview({ token }: KycReviewProps) {
 
         <div className="kyc-detail">
           {detailLoading && !subject ? <Skeleton height={320} /> : null}
-          {!detailLoading && !subject && selectedId ? <Empty glyph="⚠" title="Application unavailable" hint={error ?? "Choose another queue item or refresh."} /> : null}
-          {!selectedId && !queueLoading ? <Empty glyph="🪪" title="Nothing to review" hint="Applications matching this filter will appear here." /> : null}
+          {!detailLoading && !subject && selectedId ? <Empty glyph="alert" title="Application unavailable" hint={error ?? "Choose another queue item or refresh."} /> : null}
+          {!selectedId && !queueLoading ? <Empty glyph="idCard" title="Nothing to review" hint="Applications matching this filter will appear here." /> : null}
           {subject ? (
             <div className="stack">
               <div className="kyc-detail-heading">
@@ -277,7 +277,7 @@ export function KycReview({ token }: KycReviewProps) {
 
               <section className="kyc-admin-documents" aria-labelledby={`${uid}-documents`}>
                 <div className="kyc-section-intro"><h3 id={`${uid}-documents`}>Private documents</h3><p>Content is fetched as an authenticated, no-store blob and revoked on close, selection change or account switch.</p></div>
-                {subject.documents.length === 0 ? <Empty glyph="📄" title="No document metadata" hint="The applicant may not have completed uploads yet." /> : null}
+                {subject.documents.length === 0 ? <Empty glyph="doc" title="No document metadata" hint="The applicant may not have completed uploads yet." /> : null}
                 {subject.documents.map((document) => (
                   <article className={`kyc-admin-document ${document.status === "REJECTED" ? "needs-attention" : ""}`} key={document.id || document.type}>
                     <div className="kyc-document-heading">

@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { Icon, type IconName } from "./Icon";
 
 interface ProductImageProps {
   src: string | null | undefined;
   alt: string;
-  emoji: string;
+  icon?: IconName;
   size?: number;
   fill?: boolean;
 }
 
 /**
  * Product photo with a fixed box (no layout jump), shimmer while loading,
- * a spring fade-in, and an emoji fallback for missing/broken URLs.
+ * a spring fade-in, and an SVG icon fallback for missing/broken URLs.
  */
-export function ProductImage({ src, alt, emoji, size = 44, fill = false }: ProductImageProps) {
+export function ProductImage({ src, alt, icon = "bag", size = 44, fill = false }: ProductImageProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const dimension = fill ? "100%" : size;
@@ -30,7 +31,7 @@ export function ProductImage({ src, alt, emoji, size = 44, fill = false }: Produ
         style={{ width: dimension, height: dimension }}
         aria-hidden
       >
-        {emoji}
+        <Icon name={icon} size={typeof dimension === "number" ? Math.round(dimension * 0.45) : 24} strokeWidth={1.5} />
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { kycStatusLabel, type KycDocument } from "../lib/kyc";
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
@@ -19,7 +20,7 @@ interface KycDocumentUploadProps {
 export function TestDocumentWarning() {
   return (
     <div className="kyc-test-warning" role="note">
-      <span aria-hidden>⚠</span>
+      <span aria-hidden className="icon-inline"><Icon name="alert" size={14} /></span>
       <div>
         <strong>Test documents only</strong>
         <p>Upload clearly marked fake samples. Do not upload real Aadhaar, identity, address or vehicle documents. No Aadhaar number is collected.</p>
