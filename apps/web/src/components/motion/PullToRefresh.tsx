@@ -2,7 +2,7 @@ import { useRef, useState, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { ReactNode } from "react";
 import { SPRING_QUICK } from "./SpringTransition";
-import { useReducedMotion } from "./SpringTransition";
+import { useReducedMotion } from "./Haptics";
 import { Icon } from "../Icon";
 import { haptic } from "./Haptics";
 

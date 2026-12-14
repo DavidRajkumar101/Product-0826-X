@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
-import { useReducedMotion } from "./SpringTransition";
+import { useReducedMotion } from "./Haptics";
 
 interface PulseProps {
   /** Size of the pulse ring in pixels */

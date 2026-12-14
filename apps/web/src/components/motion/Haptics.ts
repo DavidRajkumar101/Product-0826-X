@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useRef } from "react";
+import { Haptics as CapacitorHaptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
+
+/**
+ * Hook to detect user's reduced motion preference.
+ * Returns true if user prefers reduced motion.
+ */
+export function useReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  return mediaQuery.matches;
+}
 
 /**
  * Haptic feedback patterns for different interaction types.
@@ -14,11 +25,6 @@ export type HapticPattern =
   | "error"      // Error (failed action, validation)
   | "selection"; // Selection change (picker, tab switch)
 
-// Capacitor Haptics impact styles
-type ImpactStyle = "light" | "medium" | "heavy";
-// Capacitor Haptics notification types
-type NotificationType = "success" | "warning" | "error";
-
 const VIBRATE_PATTERNS: Record<HapticPattern, number[]> = {
   light: [10],
   medium: [20],
@@ -29,12 +35,7 @@ const VIBRATE_PATTERNS: Record<HapticPattern, number[]> = {
   selection: [5],             // Barely perceptible
 };
 
-let capacitorHaptics: {
-  impact: (options: { style: ImpactStyle }) => Promise<void>;
-  notification: (options: { type: NotificationType }) => Promise<void>;
-  vibrate: (options: { duration: number }) => Promise<void>;
-} | null = null;
-
+let capacitorHaptics: typeof CapacitorHaptics | null = null;
 let capacitorAvailable = false;
 
 /**
@@ -67,17 +68,25 @@ export async function haptic(pattern: HapticPattern): Promise<void> {
     try {
       switch (pattern) {
         case "light":
+          await capacitorHaptics.impact({ style: ImpactStyle.Light });
+          return;
         case "medium":
+          await capacitorHaptics.impact({ style: ImpactStyle.Medium });
+          return;
         case "heavy":
-          await capacitorHaptics.impact({ style: pattern });
+          await capacitorHaptics.impact({ style: ImpactStyle.Heavy });
           return;
         case "success":
+          await capacitorHaptics.notification({ type: NotificationType.Success });
+          return;
         case "warning":
+          await capacitorHaptics.notification({ type: NotificationType.Warning });
+          return;
         case "error":
-          await capacitorHaptics.notification({ type: pattern });
+          await capacitorHaptics.notification({ type: NotificationType.Error });
           return;
         case "selection":
-          await capacitorHaptics.impact({ style: "light" });
+          await capacitorHaptics.impact({ style: ImpactStyle.Light });
           return;
       }
     } catch {

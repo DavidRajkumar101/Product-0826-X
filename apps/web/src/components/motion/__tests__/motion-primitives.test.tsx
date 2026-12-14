@@ -33,7 +33,9 @@ Object.defineProperty(window, "matchMedia", {
 });
 
 // Test component for hooks
-function TestHookComponent({ onMount }: { onMount: () => void }) {
+import type { HapticPattern } from "../Haptics";
+
+function TestHookComponent({ onMount }: { onMount: (trigger: (pattern: HapticPattern) => void) => void }) {
   const { trigger } = useHaptics();
   React.useEffect(() => {
     onMount(trigger);

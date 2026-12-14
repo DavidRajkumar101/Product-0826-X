@@ -8,11 +8,11 @@ export {
   SPRING,
   SPRING_QUICK,
   SPRING_GENTLE,
-  useReducedMotion,
   SpringTransition,
   QuickSpringTransition,
   GentleSpringTransition,
 } from "./SpringTransition";
+export { useReducedMotion } from "./Haptics";
 
 // Staggered lists
 export {
@@ -55,7 +55,6 @@ export {
 
 // Haptics
 export {
-  HapticPattern,
   initHaptics,
   haptic,
   useHaptics,
@@ -65,3 +64,4 @@ export {
   Haptics,
   isHapticsSupported,
 } from "./Haptics";
+export type { HapticPattern } from "./Haptics";

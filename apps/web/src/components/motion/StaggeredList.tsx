@@ -1,6 +1,7 @@
-import { motion, HTMLMotionProps } from "framer-motion";
-import type { ReactNode, ReactElement } from "react";
-import { SPRING, useReducedMotion } from "./SpringTransition";
+import { motion } from "framer-motion";
+import type { ReactNode, ReactElement, HTMLAttributes } from "react";
+import { SPRING } from "./SpringTransition";
+import { useReducedMotion } from "./Haptics";
 
 interface StaggeredListProps {
   children: ReactNode;
@@ -8,10 +9,8 @@ interface StaggeredListProps {
   staggerMs?: number;
   /** Spring configuration to use */
   spring?: typeof SPRING;
-  /** Container tag */
-  as?: keyof HTMLMotionProps;
-  /** Additional props passed to container */
-  containerProps?: HTMLMotionProps<"div">;
+  /** Container HTML attributes */
+  containerProps?: HTMLAttributes<HTMLDivElement>;
 }
 
 /**
@@ -29,18 +28,17 @@ export function StaggeredList({
   children,
   staggerMs = 40,
   spring = SPRING,
-  as: Container = "div",
   containerProps,
 }: StaggeredListProps) {
   const prefersReduced = useReducedMotion();
   const childArray = Array.isArray(children) ? children : [children];
   
   if (prefersReduced) {
-    return <Container {...containerProps}>{children}</Container>;
+    return <div {...containerProps}>{children}</div>;
   }
   
   return (
-    <Container {...containerProps}>
+    <div {...containerProps}>
       {childArray.map((child, index) => {
         if (!isValidElement(child)) return child;
         
@@ -58,7 +56,7 @@ export function StaggeredList({
           </motion.div>
         );
       })}
-    </Container>
+    </div>
   );
 }
 
@@ -74,15 +72,16 @@ export function StaggeredStack({
   staggerMs = 40,
   spring = SPRING,
   gap = 12,
+  style,
   ...props
-}: StaggeredListProps & { gap?: number }) {
+}: StaggeredListProps & { gap?: number; style?: React.CSSProperties }) {
   return (
     <StaggeredList
       children={children}
       staggerMs={staggerMs}
       spring={spring}
       containerProps={{
-        style: { display: "flex", flexDirection: "column", gap, ...props.style },
+        style: { display: "flex", flexDirection: "column", gap, ...style },
         ...props,
       }}
     />
@@ -98,8 +97,9 @@ export function StaggeredGrid({
   spring = SPRING,
   columns = 2,
   gap = 12,
+  style,
   ...props
-}: StaggeredListProps & { columns?: number; gap?: number }) {
+}: StaggeredListProps & { columns?: number; gap?: number; style?: React.CSSProperties }) {
   return (
     <StaggeredList
       children={children}
@@ -110,7 +110,7 @@ export function StaggeredGrid({
           display: "grid",
           gridTemplateColumns: `repeat(${columns}, 1fr)`,
           gap,
-          ...props.style,
+          ...style,
         },
         ...props,
       }}

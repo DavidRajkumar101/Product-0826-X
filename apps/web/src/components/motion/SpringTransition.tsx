@@ -11,16 +11,6 @@ export const SPRING_QUICK = { type: "spring", stiffness: 420, damping: 28 } as c
 export const SPRING_GENTLE = { type: "spring", stiffness: 280, damping: 30 } as const;
 
 /**
- * Hook to detect user's reduced motion preference.
- * Returns true if user prefers reduced motion.
- */
-export function useReducedMotion(): boolean {
-  if (typeof window === "undefined") return false;
-  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  return mediaQuery.matches;
-}
-
-/**
  * SpringTransition - A wrapper that applies spring transitions to children
  * while respecting reduced motion preferences.
  * 

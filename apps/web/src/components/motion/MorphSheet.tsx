@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { ReactNode, RefObject } from "react";
 import { SPRING } from "./SpringTransition";
-import { useReducedMotion } from "./SpringTransition";
+import { useReducedMotion } from "./Haptics";
 
 interface MorphSheetProps {
   /** Whether the sheet is open */
@@ -55,7 +55,6 @@ export function MorphSheet({
   const prefersReduced = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement>(null);
   const [fabRect, setFabRect] = useState<DOMRect | null>(null);
-  const [dragY, setDragY] = useState(0);
   const [currentSnap, setCurrentSnap] = useState(1);
   
   // Measure FAB position when opening
@@ -73,46 +72,22 @@ export function MorphSheet({
     return Math.min(maxHeight, viewportHeight * snap);
   };
   
-  const handleDrag = (event: React.TouchEvent | React.MouseEvent) => {
+  const handleDragEnd = (_event: any, info: { offset: { y: number } }) => {
     if (prefersReduced) return;
     
-    const clientY = "touches" in event ? event.touches[0].clientY : event.clientY;
-    const startY = clientY - dragY;
+    const viewportHeight = window.innerHeight;
+    const dragPercent = Math.abs(info.offset.y) / viewportHeight;
+    const closestSnap = snapPoints.reduce((prev, curr) => 
+      Math.abs(curr - dragPercent) < Math.abs(prev - dragPercent) ? curr : prev
+    );
     
-    const moveHandler = (e: TouchEvent | MouseEvent) => {
-      const y = ("touches" in e ? e.touches[0].clientY : e.clientY) - startY;
-      setDragY(Math.max(0, y));
-    };
-    
-    const upHandler = () => {
-      document.removeEventListener("touchmove", moveHandler);
-      document.removeEventListener("mousemove", moveHandler);
-      document.removeEventListener("touchend", upHandler);
-      document.removeEventListener("mouseup", upHandler);
-      
-      // Snap to nearest point
-      const viewportHeight = window.innerHeight;
-      const dragPercent = dragY / viewportHeight;
-      const closestSnap = snapPoints.reduce((prev, curr) => 
-        Math.abs(curr - dragPercent) < Math.abs(prev - dragPercent) ? curr : prev
-      );
-      
-      if (closestSnap < 0.3) {
-        onClose();
-      } else {
-        setCurrentSnap(closestSnap);
-        onSnapChange?.(closestSnap);
-      }
-      setDragY(0);
-    };
-    
-    document.addEventListener("touchmove", moveHandler, { passive: true });
-    document.addEventListener("mousemove", moveHandler);
-    document.addEventListener("touchend", upHandler);
-    document.addEventListener("mouseup", upHandler);
+    if (closestSnap < 0.3) {
+      onClose();
+    } else {
+      setCurrentSnap(closestSnap);
+      onSnapChange?.(closestSnap);
+    }
   };
-  
-  if (!isOpen && prefersReduced) return null;
   
   const sheetHeight = getSheetHeight(currentSnap);
   const startY = fabRect ? fabRect.top + fabRect.height / 2 : window.innerHeight;
@@ -155,16 +130,16 @@ export function MorphSheet({
             background,
             boxShadow: "var(--shadow-lg)",
             overflow: "hidden",
-            touchAction: "none",
+            touchAction: "pan-y",
           }}
           initial={prefersReduced ? undefined : sheetStyle}
-          animate={prefersReduced ? targetStyle : { ...targetStyle, y: dragY }}
+          animate={prefersReduced ? targetStyle : targetStyle}
           exit={prefersReduced ? undefined : { ...sheetStyle, opacity: 0 }}
           transition={prefersReduced ? { duration: 150 } : SPRING}
-          onDrag={handleDrag}
           drag="y"
-          dragConstraints={{ top: sheetHeight * 0.1, bottom: sheetHeight }}
+          dragConstraints={{ top: 0, bottom: sheetHeight }}
           dragElastic={0.2}
+          onDragEnd={handleDragEnd}
         >
           {/* Backdrop */}
           <motion.div
@@ -183,7 +158,7 @@ export function MorphSheet({
           
           {/* Drag handle */}
           {showHandle && (
-            <motion.div
+            <div
               style={{
                 width: 40,
                 height: 4,
@@ -191,13 +166,11 @@ export function MorphSheet({
                 background: "var(--line)",
                 margin: "12px auto 8px",
                 cursor: "grab",
+                touchAction: "none",
               }}
-              onMouseDown={handleDrag}
-              onTouchStart={handleDrag}
             />
           )}
           
-          {/* Content */}
           <div style={{ padding: "0 16px 24px", overflowY: "auto", maxHeight: sheetHeight - 60 }}>
             {children}
           </div>
@@ -229,46 +202,24 @@ export function SimpleSheet({
 }: SimpleSheetProps) {
   const prefersReduced = useReducedMotion();
   const [currentSnap, setCurrentSnap] = useState(1);
-  const [dragY, setDragY] = useState(0);
   
   const getSheetHeight = (snap: number) => window.innerHeight * snap * 0.9;
   const sheetHeight = getSheetHeight(currentSnap);
   
-  const handleDrag = (event: React.TouchEvent | React.MouseEvent) => {
+  const handleDragEnd = (_event: any, info: { offset: { y: number } }) => {
     if (prefersReduced) return;
     
-    const clientY = "touches" in event ? event.touches[0].clientY : event.clientY;
-    const startY = clientY - dragY;
+    const viewportHeight = window.innerHeight;
+    const dragPercent = Math.abs(info.offset.y) / viewportHeight;
+    const closestSnap = snapPoints.reduce((prev, curr) => 
+      Math.abs(curr - dragPercent) < Math.abs(prev - dragPercent) ? curr : prev
+    );
     
-    const moveHandler = (e: TouchEvent | MouseEvent) => {
-      const y = ("touches" in e ? e.touches[0].clientY : e.clientY) - startY;
-      setDragY(Math.max(0, y));
-    };
-    
-    const upHandler = () => {
-      document.removeEventListener("touchmove", moveHandler);
-      document.removeEventListener("mousemove", moveHandler);
-      document.removeEventListener("touchend", upHandler);
-      document.removeEventListener("mouseup", upHandler);
-      
-      const viewportHeight = window.innerHeight;
-      const dragPercent = dragY / viewportHeight;
-      const closestSnap = snapPoints.reduce((prev, curr) => 
-        Math.abs(curr - dragPercent) < Math.abs(prev - dragPercent) ? curr : prev
-      );
-      
-      if (closestSnap < 0.3) {
-        onClose();
-      } else {
-        setCurrentSnap(closestSnap);
-      }
-      setDragY(0);
-    };
-    
-    document.addEventListener("touchmove", moveHandler, { passive: true });
-    document.addEventListener("mousemove", moveHandler);
-    document.addEventListener("touchend", upHandler);
-    document.addEventListener("mouseup", upHandler);
+    if (closestSnap < 0.3) {
+      onClose();
+    } else {
+      setCurrentSnap(closestSnap);
+    }
   };
   
   return (
@@ -285,17 +236,17 @@ export function SimpleSheet({
             borderRadius: "20px 20px 0 0",
             boxShadow: "var(--shadow-lg)",
             overflow: "hidden",
-            touchAction: "none",
+            touchAction: "pan-y",
             height: sheetHeight,
           }}
           initial={{ y: sheetHeight }}
-          animate={{ y: dragY }}
+          animate={{ y: 0 }}
           exit={{ y: sheetHeight }}
           transition={SPRING}
-          onDrag={handleDrag}
           drag="y"
           dragConstraints={{ top: 0, bottom: sheetHeight }}
           dragElastic={0.2}
+          onDragEnd={handleDragEnd}
         >
           <motion.div
             initial={{ opacity: 0 }}
@@ -311,7 +262,7 @@ export function SimpleSheet({
           />
           
           {showHandle && (
-            <motion.div
+            <div
               style={{
                 width: 40,
                 height: 4,
@@ -319,9 +270,8 @@ export function SimpleSheet({
                 background: "var(--line)",
                 margin: "12px auto 8px",
                 cursor: "grab",
+                touchAction: "none",
               }}
-              onMouseDown={handleDrag}
-              onTouchStart={handleDrag}
             />
           )}
           
