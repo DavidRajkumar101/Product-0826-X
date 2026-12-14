@@ -378,9 +378,20 @@ export function ShopCard({ shop }: { shop: ShopSummary }) {
   return (
     <Link className="shop-card" to={`/shops/${shop.id}`}>
       <div className="shop-card-top">
-        <div className="shop-avatar"><span>{shop.name.slice(0, 1)}</span></div>
+        <motion.div
+          className="shop-avatar"
+          layoutId={`shop-avatar-${shop.id}`}
+          initial={false}
+        >
+          <span>{shop.name.slice(0, 1)}</span>
+        </motion.div>
         <div className="shop-card-title">
-          <h3>{shop.name}</h3>
+          <motion.h3
+            layoutId={`shop-name-${shop.id}`}
+            initial={false}
+          >
+            {shop.name}
+          </motion.h3>
           <div className="shop-meta">
             <span className="rating-pill"><Icon name="star" size={10} className="icon-inline" /> {shop.rating.toFixed(1)}</span>
             <span>{shop.area}</span>

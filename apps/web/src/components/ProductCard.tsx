@@ -16,6 +16,7 @@ interface ProductCardProps {
   to?: string;
   action?: ReactNode;
   index?: number;
+  productId?: string;
 }
 
 /** Image-led product tile used by discovery rails and shop shelves. */
@@ -30,6 +31,7 @@ export function ProductCard({
   to,
   action,
   index = 0,
+  productId,
 }: ProductCardProps) {
   const discount = mrpPaise && pricePaise && mrpPaise > pricePaise
     ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100)
@@ -37,7 +39,9 @@ export function ProductCard({
 
   const media = (
     <>
-      <ProductImage src={imageUrl} alt={name} icon={icon} fill />
+      <motion.div layoutId={`product-image-${productId}`} initial={false}>
+        <ProductImage src={imageUrl} alt={name} icon={icon} fill />
+      </motion.div>
       {discount > 0 ? <span className="product-badge new">{discount}% OFF</span> : null}
       {eyebrow ? <span className="product-badge product-badge-right">{eyebrow}</span> : null}
     </>
@@ -54,7 +58,7 @@ export function ProductCard({
       {to ? <Link className="product-media" to={to} aria-label={name}>{media}</Link> : <div className="product-media">{media}</div>}
       <div className="product-card-copy">
         <p className="product-pack">{pack}</p>
-        <h4>{name}</h4>
+        <motion.h4 layoutId={`product-name-${productId}`} initial={false}>{name}</motion.h4>
       </div>
       <div className="product-card-bottom">
         <div className="price-tag">

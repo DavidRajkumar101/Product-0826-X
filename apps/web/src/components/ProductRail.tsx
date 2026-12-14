@@ -55,6 +55,7 @@ export function ProductRail() {
               eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
               to={bidUrl}
               index={index}
+              productId={product.id}
               action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
             />
           );

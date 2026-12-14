@@ -71,13 +71,15 @@ export function OrdersList() {
       ) : null}
       <div className="orders-list">
         {orders?.map((order, index) => (
-          <motion.div key={order.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.05, 0.25) }}>
+          <motion.div key={order.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.05, 0.25) }}>
             <Link className="list-card order-list-card" to={`/orders/${order.id}`}>
-              <div className="order-list-icon" aria-hidden><Icon name="orders" size={20} /></div>
+              <motion.div className="order-list-icon" aria-hidden layoutId={`order-avatar-${order.id}`} initial={false}>
+                <Icon name="orders" size={20} />
+              </motion.div>
               <div className="order-list-main">
                 <div className="list-head">
                   <div>
-                    <h4>{order.shopName ?? "Neighbourhood order"}</h4>
+                    <motion.h4 layoutId={`order-shop-${order.id}`} initial={false}>{order.shopName ?? "Neighbourhood order"}</motion.h4>
                     <p>{order.code} · {timeAgo(order.placedAt)} · {order.mode}</p>
                   </div>
                   <div className="order-list-price">
@@ -289,7 +291,7 @@ export function OrderDetailPage() {
       <section className="panel stack">
         <div className="row wrap">
           <div style={{ flex: 1 }}>
-            <h2>{order.shop?.name ?? "Order"}</h2>
+            <motion.h2 layoutId={`order-shop-${order.id}`} initial={false}>{order.shop?.name ?? "Order"}</motion.h2>
             <p className="small muted">
               {order.shop?.area} · placed {clockTime(order.placedAt)}
             </p>
@@ -369,7 +371,9 @@ export function OrderDetailPage() {
         <section className="panel stack">
           <h2 style={{ fontSize: 17 }}>Your rider</h2>
           <div className="row">
-            <div className="shop-avatar"><Icon name="scooter" size={20} /></div>
+            <motion.div className="shop-avatar" layoutId={`rider-avatar-${order.id}`} initial={false}>
+              <Icon name="scooter" size={20} />
+            </motion.div>
             <div>
               <strong>{rider.display_name}</strong>
               <p className="small muted">

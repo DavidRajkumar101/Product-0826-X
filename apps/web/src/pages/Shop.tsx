@@ -83,13 +83,24 @@ export default function ShopPage() {
         <section className="shop-hero">
           <div className="shop-hero-pattern" aria-hidden />
           <div className="shop-hero-main">
-            <div className="shop-hero-avatar">{shop.data.name.slice(0, 1)}</div>
+            <motion.div
+              className="shop-hero-avatar"
+              layoutId={`shop-avatar-${shop.data.id}`}
+              initial={false}
+            >
+              {shop.data.name.slice(0, 1)}
+            </motion.div>
             <div className="shop-hero-copy">
               <span className={`badge ${shop.data.isAcceptingOrders ? "open" : "neutral"}`}>
                 {shop.data.isAcceptingOrders ? <span className="live-dot" /> : null}
                 {shop.data.isAcceptingOrders ? "Open & accepting orders" : "Currently closed"}
               </span>
-              <h1>{shop.data.name}</h1>
+              <motion.h1
+                layoutId={`shop-name-${shop.data.id}`}
+                initial={false}
+              >
+                {shop.data.name}
+              </motion.h1>
               <p>{shop.data.address.line} · {shop.data.address.area}, {shop.data.address.city}</p>
             </div>
             <FavoriteToggle shopId={shop.data.id} />
@@ -179,6 +190,7 @@ export default function ShopPage() {
                 icon={glyph(listing.name)}
                 eyebrow={listing.stock_qty <= 5 && listing.stock_qty > 0 ? `Only ${listing.stock_qty} left` : undefined}
                 index={index}
+                productId={listing.id}
                 action={action}
               />
             );
