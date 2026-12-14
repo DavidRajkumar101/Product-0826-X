@@ -22,5 +22,18 @@
     "db:backup": "powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/windows/backup-db.ps1",
     "test:api": "npm test -w @nego/api",
     "dev:api": "npm run build -w @nego/domain && npm run build -w @nego/api && npm run start -w @nego/api"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.3.0",
+    "vite": "^5.4.21",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@capacitor/haptics": "^9.0.0"
   }
 }

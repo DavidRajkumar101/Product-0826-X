@@ -59,6 +59,14 @@ which had to be revised.
 | 2026-12-12 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/nvidia/nemotron-3.5-bolt-e4b | pending |
 | 2026-12-12 | nvidia/nvidia/nemotron-3.5-bolt-e4b | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-12; all model-agnostic, no harness rules removed |
 | 2026-12-12 | openrouter/openrouter/free | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-13; all model-agnostic, no harness rules changed |
+| 2026-12-14 | opencode/muse-ember-1.1-free | nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b | pending |
+| 2026-12-14 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-14 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b | pending |
+| 2026-12-14 | nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-14 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/nvidia/nemotron-3-ultra-550b-a55b | pending |
+| 2026-12-14 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-14 | nvidia/nvidia/nemotron-3-ultra-550b-a55b | nvidia/mistralai/mistral-large-4-1t-a52b | kept P-01–P-12; all model-agnostic, no harness edits required |
+| 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/mistralai/mistral-large-4-1t-a52b (continue) | consult pass: keep all P-01–P-12 (model-agnostic); no harness changes; wave-7 build blocker (TS2322 at CartSheetContent.tsx:253 col 29 = token prop, not selfPhone) diagnosed and fixed on first read this session |
 
 ---
 
