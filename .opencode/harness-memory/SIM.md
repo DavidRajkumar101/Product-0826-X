@@ -429,3 +429,10 @@ Rules:
 - **Predicted:** All Framer delays use seconds, narrow authenticated topbars fit without shrinking controls, every measured text token meets 4.5:1, and `npm run test:web` runs the complete suite normally with a valid dependency tree.
 - **Observed:** New timing/contrast tests failed before the fixes (3.48:1 dark-muted contrast and all four delay assertions), then `npm run test:web` passed 45/45 through the declared toolchain. Signed-in local and public audits at 320/390/412/768 px show zero clipped non-scroller elements, 44×44 px topbar icons and 44 px location control. Web build and `npm ls` dependency validation passed. Final `VERIFY OK`, domain 31/31 and API 29/29 passed. Public Lighthouse found undersized carousel dots; their visual 9 px indicators now have 44 px hit areas, and both themes have no color-contrast or target-size failures (accessibility 0.97). Final deploy `7fe05599-2ae4-403c-9f6a-cc5d860d8e48` and verified APK release are complete.
 - **Decision:** kept
+
+##### A11 — 2026-12-16 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added the user-approved Wave 9 fresh-editorial design: photo-led categories, an offer-driven breakfast hero, shared-data curated rails, deterministic nearby-shop art, warmer light surfaces and polished empty states. No backend/checkout changes; a fresh builder-check reviews the design before the implementation plan.
+- **Rationale:** Wave 8 established reliability and responsive layout. The next user-visible improvement is merchandising/content hierarchy rather than more animation, and the design explicitly prevents duplicate catalog requests, nonexistent shop-cover dependencies and personalized-history scope creep.
+- **Predicted:** A more attractive, curated home with no extra API requests, broken art, mobile overflow or regression to Wave 8 timing/location behavior.
+- **Observed:** Independent builder-check reported "nothing important left". Test-first implementation plan saved at `docs/superpowers/plans/2026-12-16-wave9-editorial-storefront.md`; no product code changed yet.
+- **Decision:** kept
