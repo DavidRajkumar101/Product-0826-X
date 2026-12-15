@@ -43,7 +43,7 @@ export function SkeletonFade({
             key="skeleton"
             initial={false}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration, ease: "easeOut" } }}
+            exit={{ opacity: 0, transition: { duration: duration / 1000, ease: "easeOut" } }}
             style={{ position: "relative" }}
           >
             {skeleton}
@@ -54,8 +54,8 @@ export function SkeletonFade({
             key="content"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration, ease: "easeOut" } }}
-            transition={{ duration, ease: "easeOut" }}
+            exit={{ opacity: 0, transition: { duration: duration / 1000, ease: "easeOut" } }}
+            transition={{ duration: duration / 1000, ease: "easeOut" }}
             style={{ position: "relative" }}
           >
             {content}
@@ -83,7 +83,7 @@ export function SkeletonFadeIn({ children, isLoaded, duration = 200 }: SkeletonF
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration, ease: "easeOut" }}
+      transition={{ duration: duration / 1000, ease: "easeOut" }}
     >
       {children}
     </motion.div>
@@ -108,7 +108,7 @@ export function SkeletonFadeOut({ children, isUnloading, onComplete, duration = 
           key="content"
           initial={false}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration, ease: "easeOut" } }}
+          exit={{ opacity: 0, transition: { duration: duration / 1000, ease: "easeOut" } }}
         >
           {children}
         </motion.div>

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName } from "../lib/format";
 import { ProductCard } from "./ProductCard";
-import { Empty, Skeleton } from "./ui";
+import { Empty, ProductCardSkeleton } from "./ui";
 import { StaggeredList, SkeletonFade } from "./motion";
 
 interface ProductHit {
@@ -40,7 +40,7 @@ export function ProductRail() {
         isLoaded={Boolean(products || error)}
         skeleton={
           <div className="product-rail">
-            {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><Skeleton height={230} /></div>)}
+            {[0, 1, 2, 3].map((item) => <div className="rail-skeleton" key={item}><ProductCardSkeleton /></div>)}
           </div>
         }
         content={

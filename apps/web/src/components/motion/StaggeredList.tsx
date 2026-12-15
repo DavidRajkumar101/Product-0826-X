@@ -49,7 +49,7 @@ export function StaggeredList({
             animate={{ opacity: 1, y: 0 }}
             transition={{
               ...spring,
-              delay: index * staggerMs,
+              delay: (index * staggerMs) / 1000,
             } as const}
           >
             {child}

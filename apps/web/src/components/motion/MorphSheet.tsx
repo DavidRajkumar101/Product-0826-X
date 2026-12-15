@@ -135,7 +135,7 @@ export function MorphSheet({
           initial={prefersReduced ? undefined : sheetStyle}
           animate={prefersReduced ? targetStyle : targetStyle}
           exit={prefersReduced ? undefined : { ...sheetStyle, opacity: 0 }}
-          transition={prefersReduced ? { duration: 150 } : SPRING}
+          transition={prefersReduced ? { duration: 0.15 } : SPRING}
           drag="y"
           dragConstraints={{ top: 0, bottom: sheetHeight }}
           dragElastic={0.2}
@@ -146,7 +146,7 @@ export function MorphSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 0.4 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 200 }}
+            transition={{ duration: 0.2 }}
             style={{
               position: "fixed",
               inset: 0,

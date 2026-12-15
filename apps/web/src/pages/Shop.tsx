@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { productName, rupees } from "../lib/format";
-import { useAsync, Empty, Skeleton } from "../components/ui";
+import { useAsync, Empty, Skeleton, ProductCardSkeleton } from "../components/ui";
 import { ProductCard } from "../components/ProductCard";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
@@ -148,7 +148,7 @@ export default function ShopPage() {
 
       <SkeletonFade
         isLoaded={!listings.loading}
-        skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={260} key={item} />)}</div>}
+        skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <ProductCardSkeleton key={item} />)}</div>}
         content={
           <>
       {listings.error ? <Empty glyph="alert" title="Could not load the shelf" hint={listings.error} /> : null}

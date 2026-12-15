@@ -72,6 +72,34 @@ export function Skeleton({ height = 72 }: { height?: number }) {
   return <div className="skeleton" style={{ height }} />;
 }
 
+/** Wave 8: shaped placeholders that mirror the real card layouts. */
+export function ProductCardSkeleton() {
+  return (
+    <div className="skeleton-card" aria-hidden>
+      <div className="skeleton skeleton-card-media" />
+      <div className="skeleton skeleton-line" style={{ width: "42%" }} />
+      <div className="skeleton skeleton-line" style={{ width: "78%" }} />
+      <div className="skeleton skeleton-line skeleton-line-sm" style={{ width: "56%" }} />
+    </div>
+  );
+}
+
+export function ShopCardSkeleton() {
+  return (
+    <div className="skeleton-card" aria-hidden>
+      <div className="skeleton-card-row">
+        <div className="skeleton skeleton-avatar" />
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="skeleton skeleton-line" style={{ width: "62%" }} />
+          <div className="skeleton skeleton-line skeleton-line-sm" style={{ width: "84%" }} />
+        </div>
+      </div>
+      <div className="skeleton skeleton-line" style={{ width: "92%" }} />
+      <div className="skeleton skeleton-line skeleton-line-sm" style={{ width: "48%" }} />
+    </div>
+  );
+}
+
 export function Toast({ message, tone }: { message: string | null; tone?: "success" | "error" }) {
   useEffect(() => {
     if (!message) return;

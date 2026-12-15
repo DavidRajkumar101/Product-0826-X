@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
-import { Empty, Skeleton } from "../components/ui";
+import { Empty, ProductCardSkeleton, ShopCardSkeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
@@ -234,7 +234,7 @@ export default function Home() {
             isLoaded={products !== null}
             skeleton={
               <div className="search-product-grid">
-                {[0, 1, 2, 3].map((item) => <Skeleton height={250} key={item} />)}
+                {[0, 1, 2, 3].map((item) => <ProductCardSkeleton key={item} />)}
               </div>
             }
             content={
@@ -312,7 +312,7 @@ export default function Home() {
         </div>
         <SkeletonFade
           isLoaded={shops !== null || shopError !== null}
-          skeleton={<div className="shop-grid">{[0, 1, 2].map((item) => <Skeleton height={170} key={item} />)}</div>}
+          skeleton={<div className="shop-grid">{[0, 1, 2].map((item) => <ShopCardSkeleton key={item} />)}</div>}
           content={
             <>
               {shopError ? <Empty glyph="alert" title="Could not load shops" hint={shopError} /> : null}

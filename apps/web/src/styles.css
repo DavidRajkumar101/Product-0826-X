@@ -2668,3 +2668,101 @@ body { background: var(--bg); }
 @media (prefers-reduced-motion: reduce) {
   .hero-collage { transition: none !important; }
 }
+
+/* ---------- Wave 8: art-directed category tones ---------- */
+.category-tile.tone-1 { --tile-color: #eab308; }
+.category-tile {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tile-color, var(--brand)) 17%, var(--surface)), var(--surface) 72%);
+  border-color: color-mix(in srgb, var(--tile-color, var(--brand)) 24%, var(--line));
+  color: var(--text, var(--ink-2));
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.category-tile::before { opacity: 0.22; width: 120px; height: 120px; filter: blur(8px); }
+.category-tile:hover {
+  color: var(--text, var(--ink-2));
+  border-color: color-mix(in srgb, var(--tile-color, var(--brand)) 48%, var(--line));
+  box-shadow: 0 10px 26px -14px color-mix(in srgb, var(--tile-color, var(--brand)) 55%, transparent);
+}
+.category-glyph {
+  top: 12px; left: 12px; width: 44px; height: 44px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--tile-color, var(--brand)) 24%, transparent);
+  color: color-mix(in srgb, var(--tile-color, var(--brand)) 62%, var(--text, #ffffff));
+  filter: none;
+}
+.category-arrow { color: color-mix(in srgb, var(--tile-color, var(--brand)) 55%, var(--text, #ffffff)); }
+
+/* ---------- Wave 8: elevated cards ---------- */
+.product-card, .shop-card {
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.16), 0 10px 26px -14px rgb(0 0 0 / 0.38);
+}
+[data-theme="light"] .product-card, [data-theme="light"] .shop-card {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 10px 24px -14px rgb(0 0 0 / 0.16);
+}
+.product-card { overflow: hidden; }
+.product-card .product-image-wrap { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .product-card:hover .product-image-wrap { transform: scale(1.05); }
+}
+.shop-avatar { background: linear-gradient(140deg, var(--brand), var(--brand-deep)); color: #fff; }
+
+/* ---------- Wave 8: trust strip + buy modes ---------- */
+.trust-strip > div > span:first-child {
+  width: 40px; height: 40px; border-radius: 12px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand);
+}
+.buy-mode-grid > div {
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 10px 26px -16px rgb(0 0 0 / 0.3);
+}
+.buy-mode-grid > div > span:first-child {
+  width: 38px; height: 38px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand);
+}
+
+/* ---------- Wave 8: Account — advanced connection + danger buttons ---------- */
+.advanced-connection > summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 9px;
+  font-size: 15px; font-weight: 650; min-height: 44px; color: var(--text, var(--ink-2));
+}
+.advanced-connection > summary::-webkit-details-marker { display: none; }
+.advanced-connection-caret { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
+.advanced-connection[open] .advanced-connection-caret { transform: rotate(180deg); }
+.advanced-connection .connection-row { flex-wrap: wrap; }
+.advanced-connection .connection-row .field { min-width: 0; }
+.advanced-connection .connection-save {
+  white-space: nowrap; flex: 0 0 auto; border-radius: 999px; min-height: 44px;
+}
+.btn.danger {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 36%, transparent);
+}
+.btn.danger:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+
+/* Wave 8: give the shared-layout media wrapper a definite height so
+ * .product-image-wrap.fill (height:100%) no longer collapses to 0. */
+.product-media > div { height: 100%; }
+
+/* ---------- Wave 8: shaped skeletons ---------- */
+.skeleton-card {
+  border: 1px solid var(--line); border-radius: 18px; padding: 12px;
+  display: flex; flex-direction: column; gap: 10px; background: var(--surface);
+}
+.skeleton-card-media { height: 140px; border-radius: 12px; }
+.skeleton-line { height: 12px; border-radius: 6px; }
+.skeleton-line-sm { height: 9px; }
+.skeleton-avatar { width: 46px; height: 46px; border-radius: 14px; flex: 0 0 auto; }
+.skeleton-card-row { display: flex; gap: 12px; align-items: center; }
+
+/* ---------- Wave 8: section headers ---------- */
+.section-head { align-items: flex-end; gap: 14px; }
+.section-head > div { min-width: 0; }
+.section-head h2 { white-space: nowrap; }
+.section-head > p {
+  max-width: 52%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; text-align: right; flex: 0 1 auto; min-width: 0;
+}

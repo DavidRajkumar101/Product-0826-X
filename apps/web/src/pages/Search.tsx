@@ -3,7 +3,7 @@ import { Icon } from "../components/Icon";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { productName, rupees } from "../lib/format";
-import { Empty, Skeleton } from "../components/ui";
+import { Empty, ProductCardSkeleton } from "../components/ui";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
 interface SuggestionProduct {
@@ -209,7 +209,7 @@ export default function Search() {
           <p className="small muted">{results ? `${results.length} result${results.length === 1 ? "" : "s"} for “${submitted}”` : `Searching “${submitted}”…`}</p>
           <SkeletonFade
             isLoaded={!loading}
-            skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <Skeleton height={220} key={item} />)}</div>}
+            skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <ProductCardSkeleton key={item} />)}</div>}
             content={
               <>
           {error ? <Empty glyph="alert" title="Search failed" hint={error} /> : null}

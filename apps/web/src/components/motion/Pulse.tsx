@@ -93,7 +93,7 @@ export function Pulse({
           key={i}
           style={ringStyle(i)}
           animate={{ scale: [1, maxScale], opacity: [0.6, 0] }}
-          transition={{ duration, repeat: Infinity, ease: "easeOut" }}
+          transition={{ duration: duration / 1000, repeat: Infinity, ease: "easeOut" }}
         />
       ))}
       {children && (
@@ -125,7 +125,7 @@ export function PulseDot({ size = 8, color = "var(--brand)", duration = 1500, cl
       className={className}
       style={{ width: size, height: size, borderRadius: "50%", background: color }}
       animate={{ scale: [1, 1.3, 1], opacity: [1, 0.5, 1] }}
-      transition={{ duration, repeat: Infinity, ease: "easeInOut" }}
+      transition={{ duration: duration / 1000, repeat: Infinity, ease: "easeInOut" }}
       aria-hidden="true"
     />
   );

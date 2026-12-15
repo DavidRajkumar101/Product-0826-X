@@ -225,14 +225,18 @@ export function Account() {
         </div>
       </section>
 
-      <section className="panel stack">
-        <h2 style={{ fontSize: 17 }}>Connection</h2>
+      <details className="panel stack advanced-connection" open={isDevBuild}>
+        <summary>
+          <Icon name="globe" size={16} />
+          <span>Advanced · Connection</span>
+          <span className="advanced-connection-caret" aria-hidden>▾</span>
+        </summary>
         <p className="small muted">
           This build currently connects to <strong>{apiOrigin() || "this site's API proxy"}</strong>.
           Public builds need no network setup. For local development only, an optional override can use
           <code> http://10.0.2.2:3000 </code> on an emulator or your computer&apos;s LAN address on a phone.
         </p>
-        <div className="row">
+        <div className="row connection-row">
           <input
             className="field"
             style={{ flex: 1, border: "1px solid var(--line)", borderRadius: 11, padding: 11 }}
@@ -242,7 +246,7 @@ export function Account() {
             onChange={(event) => setApiHost(event.target.value)}
           />
           <button
-            className="btn"
+            className="btn connection-save"
             onClick={() => {
               setApiOverride(apiHost);
               setSaved(true);
@@ -253,7 +257,7 @@ export function Account() {
           </button>
         </div>
         {saved ? <p className="hint">Saved — reloading to apply.</p> : null}
-      </section>
+      </details>
 
       <section className="panel stack">
         <h2 style={{ fontSize: 17 }}>Session</h2>
