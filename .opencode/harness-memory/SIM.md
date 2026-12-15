@@ -67,6 +67,7 @@ which had to be revised.
 | 2026-12-14 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-14 | nvidia/nvidia/nemotron-3-ultra-550b-a55b | nvidia/mistralai/mistral-large-4-1t-a52b | kept P-01–P-12; all model-agnostic, no harness edits required |
 | 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/mistralai/mistral-large-4-1t-a52b (continue) | consult pass: keep all P-01–P-12 (model-agnostic); no harness changes; wave-7 build blocker (TS2322 at CartSheetContent.tsx:253 col 29 = token prop, not selfPhone) diagnosed and fixed on first read this session |
+| 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-12; all model-agnostic (code/env conventions), no harness edits required |
 
 ---
 
