@@ -2,13 +2,13 @@
 .order-chat.open { border-color: var(--brand-border); }
 .chat-toggle { width: 100%; display: flex; align-items: center; gap: 12px; padding: 16px 18px; text-align: left; }
 .chat-toggle:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.chat-toggle-icon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); font-size: 20px; }
+.chat-toggle-icon { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--brand-soft); color: var(--brand-text); font-size: 20px; }
 .chat-toggle-icon i { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); border: 2px solid var(--surface); }
 .chat-toggle-copy { flex: 1; display: grid; gap: 2px; }
 .chat-toggle-copy strong { font-size: 13.5px; }
 .chat-toggle-copy small { color: var(--muted); font-size: 10.5px; }
 .chat-count { min-width: 23px; height: 23px; display: grid; place-items: center; padding: 0 6px; border-radius: 12px; background: var(--brand); font-size: 10px; font-weight: 800; }
-.chat-chevron { color: var(--brand); font-size: 22px; }
+.chat-chevron { color: var(--brand-text); font-size: 22px; }
 .chat-body { overflow: hidden; border-top: 1px solid var(--line); }
 .chat-privacy { padding: 9px 16px; background: var(--ok-soft); color: var(--ok); text-align: center; font-size: 9.5px; }
 .message-list { height: 310px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; scroll-behavior: smooth; }

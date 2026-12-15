@@ -34,7 +34,7 @@
 .moderation-review { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .moderation-review-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .moderation-review-head strong { font-size: 12px; }
-.moderation-review-head strong span { color: var(--brand); }
+.moderation-review-head strong span { color: var(--brand-text); }
 .moderation-review-head p { color: var(--muted); font-size: 9.5px; margin-top: 3px; }
 .moderation-comment { color: var(--ink-2); font-size: 11.5px; line-height: 1.55; }
 .moderation-comment.empty-comment { color: var(--muted); font-style: italic; }

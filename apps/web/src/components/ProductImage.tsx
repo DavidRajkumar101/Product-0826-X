@@ -49,6 +49,8 @@ export function ProductImage({ src, alt, icon = "bag", size = 44, fill = false }
     );
   }
 
+  // Eager loading keeps the watchdog honest: a lazy offscreen image has not
+  // started a request yet and must never be marked failed just for being offscreen.
   return (
     <span
       className={`product-image-wrap ${fill ? "fill" : ""}`}
@@ -61,7 +63,7 @@ export function ProductImage({ src, alt, icon = "bag", size = 44, fill = false }
         style={{ width: "100%", height: "100%", borderRadius: "inherit" }}
         src={src}
         alt={alt}
-        loading="lazy"
+        loading="eager"
         initial={false}
         animate={{ opacity: loaded ? 1 : 0, scale: loaded ? 1 : 0.96 }}
         transition={{ type: "spring", stiffness: 340, damping: 26 }}
