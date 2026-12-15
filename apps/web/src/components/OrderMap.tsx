@@ -285,7 +285,7 @@ export function OrderMap({ shop, customer, rider, route, distanceM, etaMinutes, 
                 key={i}
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: i * 50, type: "spring", stiffness: 420, damping: 28 }}
+                transition={{ delay: i * 0.05, type: "spring", stiffness: 420, damping: 28 }}
               >
                 {digit}
               </motion.kbd>

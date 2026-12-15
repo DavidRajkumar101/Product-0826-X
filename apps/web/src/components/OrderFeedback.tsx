@@ -108,7 +108,7 @@ export function OrderFeedback({ orderId }: { orderId: string }) {
           {data.eligibleTargets.map((target, index) => {
             const review = target.review;
             return (
-              <motion.article className="feedback-target" key={target.targetRole} layout initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }} whileHover={{ y: -2 }}>
+              <motion.article className="feedback-target" key={target.targetRole} layout initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, type: "spring", stiffness: 340, damping: 26 }} whileHover={{ y: -2 }}>
                 <div className="feedback-target-head">
                   <span className="feedback-target-icon">{target.targetRole === "SHOP" ? <Icon name="store" size={18} /> : target.targetRole === "RIDER" ? <Icon name="scooter" size={18} /> : <Icon name="user" size={18} />}</span>
                   <div><strong>{target.displayName}</strong><small>{target.targetRole === "SHOP" ? "Shop" : target.targetRole === "RIDER" ? "Delivery partner" : "Customer"}</small></div>
@@ -161,7 +161,7 @@ export function OrderFeedback({ orderId }: { orderId: string }) {
                 layout
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }}
+                transition={{ delay: index * 0.04, type: "spring", stiffness: 340, damping: 26 }}
               >
                 <div><strong>{review.reviewerDisplayName}</strong><span>about {review.targetRole.toLowerCase()} · {timeAgo(review.createdAt)}</span></div>
                 <StarRating value={review.rating} size="sm" label="Approved rating" />

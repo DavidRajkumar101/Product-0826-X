@@ -1313,7 +1313,7 @@ input, select, textarea { font: inherit; color: inherit; }
   --surface-rare: #3a3a3c;
   --ink: #ffffff;
   --ink-2: #aeaeb2;
-  --muted: #8e8e93;
+  --muted: #a3a3a8;
   --line: rgba(255, 255, 255, 0.14);
   --line-soft: rgba(255, 255, 255, 0.08);
   /* Solid controls need ≥4.5:1 against white; text on dark surfaces uses the brighter token. */
@@ -2790,4 +2790,14 @@ body { background: var(--bg); }
 
 @media (max-width: 640px) {
   .shop-grid, .hero-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Wave 8: narrow topbars keep 44 px controls without shrinking ---------- */
+.topbar .icon-btn { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
+.location-chip { min-height: 44px; }
+@media (max-width: 480px) {
+  .topbar { gap: 8px; }
+  .topbar .brand > div:last-child { display: none; }
+  .topbar .brand-mark { flex: 0 0 40px; width: 40px; height: 40px; }
+  .topbar .location-chip { max-width: min(34vw, 160px); padding-inline: 10px; }
 }

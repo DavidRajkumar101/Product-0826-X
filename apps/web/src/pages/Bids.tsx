@@ -755,7 +755,7 @@ export function BidDetail() {
                 layout
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 40, type: "spring", stiffness: 340, damping: 26 }}
+                transition={{ delay: index * 0.04, type: "spring", stiffness: 340, damping: 26 }}
                 whileHover={{ y: -2, boxShadow: "var(--shadow)" }}
               >
                 <div className="offer-head">

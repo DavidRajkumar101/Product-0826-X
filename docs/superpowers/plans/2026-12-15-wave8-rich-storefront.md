@@ -112,7 +112,7 @@
 - [ ] **Step 1: Reproduce the deployed failure numerically.** Record `.page`, `.premium-hero`, `.product-rail`, `.shop-grid`, `.category-grid` and non-scroller offscreen-element measurements on the live site. Do not use `document.scrollWidth` alone because `body { overflow-x:hidden }` masks the failure.
 - [ ] **Step 2: Preserve and verify the pending min-content fix locally.** `.page { grid-template-columns:minmax(0,1fr) }` and `.page > * { min-width:0 }`; keep `.product-media > div { height:100% }`. Build and run the browser audit on a fresh preview server.
 - [ ] **Step 3: Fix remaining clipped content at its owner.** Check all seven customer/auth routes at 320, 390, 412 and 768 px, dark and light themes, with reduced motion. A wide child inside `.chips`/`.product-rail` is acceptable only when that scroller's own box fits the viewport.
-- [ ] **Step 4: Regression-check the older failure classes.** Confirm no millisecond Framer durations remain, images do not stay as eternal skeletons, the token guard remains before checkout rendering, and no identical old/new edit loops or stale preview builds are used as evidence.
+- [ ] **Step 4: Regression-check the older failure classes.** Confirm no millisecond Framer durations/delays remain (including delivery-code digits, offers and feedback), topbar controls stay ≥44 px, dark muted text meets 4.5:1 on `--surface-rare`, images do not stay as eternal skeletons, the token guard remains before checkout rendering, and no identical old/new edit loops or stale preview builds are used as evidence.
 - [ ] **Step 5: Commit** `fix(mobile): contain page min-content width across customer layouts`.
 
 ### Task 6: Automatic current location on app launch
@@ -133,8 +133,8 @@
 
 ### Task 7: Verify, deploy, release, docs
 
-- [ ] **Step 1:** `npm test -w @nego/domain`, `npm run test:api`, `npm run verify` — all green.
-- [ ] **Step 2:** Production web build with `VITE_API_BASE=https://michigan-jerry-lace-beatles.trycloudflare.com`; `npx wrangler deploy --config wrangler.jsonc`.
+- [ ] **Step 1:** `npm test -w @nego/domain`, `npm run test:api`, `npm run test:web`, `npm run verify` — all green.
+- [ ] **Step 2:** Production web build with `VITE_API_BASE=https://rolling-literacy-advancement-untitled.trycloudflare.com`; `npx wrangler deploy --config wrangler.jsonc`.
 - [ ] **Step 3:** Live checks: every `/products/<slug>.jpg` used returns 200 on `nego-web.nego-market.workers.dev`; browser pass shows real photos in hero + Fresh picks + Search, both themes. Repeat the numeric route/layout audit at 320, 390, 412 and 768 px and require zero non-scroller clipped elements.
 - [ ] **Step 4:** `npx cap sync android`; `.\gradlew assembleDebug`; record size + SHA-256.
 - [ ] **Step 5:** Push branch; publish release `v1.0.0-wave8-rich-storefront` via `nego-publish-wave8.cjs` (copy of wave-7 publisher); verify asset digest.
