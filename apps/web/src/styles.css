@@ -2801,3 +2801,15 @@ body { background: var(--bg); }
   .topbar .brand-mark { flex: 0 0 40px; width: 40px; height: 40px; }
   .topbar .location-chip { max-width: min(34vw, 160px); padding-inline: 10px; }
 }
+
+/* ---------- Wave 8: 44 px carousel hit areas, compact visual dots ---------- */
+.hero-dot {
+  position: relative; display: inline-grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; background: transparent; box-shadow: none;
+}
+.hero-dot::before {
+  content: ""; display: block; width: 9px; height: 9px; border-radius: 999px;
+  background: rgb(255 255 255 / 0.45); transition: width 0.2s ease, background 0.2s ease;
+}
+.hero-dot.active { width: 44px; background: transparent; box-shadow: none; }
+.hero-dot.active::before { width: 24px; background: #fff; }
