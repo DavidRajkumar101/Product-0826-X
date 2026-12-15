@@ -14,7 +14,9 @@
 
 - No new npm dependencies; no new API endpoints; migration 019 is data-only.
 - Wave 6 tokens stable — additive CSS only, no renames/removals.
-- `prefers-reduced-motion` respected; ≥44 px targets; ≥4.5:1 contrast both themes; 390 px layout.
+- `prefers-reduced-motion` respected; ≥44 px targets; ≥4.5:1 contrast both themes; 320, 390, 412 and 768 px layouts.
+- Diagnose mobile fit from rendered layout measurements; never hide a wider-than-viewport component behind `body { overflow-x: hidden }` and call it fixed.
+- Preserve the prior session's committed work and pending overflow/media fixes; do not post screenshots in the chat.
 - No "Chennai vs India" copy change. Money stays integer paise; no route/behavior changes beyond image loading.
 - Commit pattern: `git add <files>; git commit -m "..."` (PowerShell: no `&&`; `curl.exe` not `curl`).
 
@@ -96,11 +98,44 @@
 - [ ] **Step 4: Build + screenshot** loading state (throttle via fresh reload) + Nearby shops header.
 - [ ] **Step 5: Commit** `feat(ui): shaped product/shop skeletons, truncated section-header meta`.
 
-### Task 5: Verify, deploy, release, docs
+### Task 5: Deployed mobile fit + regression hardening
+
+**Files:**
+- Modify: `apps/web/src/styles.css` (page/grid min-width ownership; preserve pending media fix)
+- Test: `apps/web/src/**/*.test.tsx` or a focused browser-layout regression script, as appropriate to the rendered failure
+- Modify: `docs/superpowers/specs/2026-12-15-wave8-rich-storefront-design.md`
+
+**Interfaces:**
+- Consumes: Tasks 1–4 and the pending `.page`/media changes recovered from the previous session.
+- Produces: pages whose visible non-scroller elements fit 320/390/412/768 px viewports; intentional horizontal rails remain locally scrollable without widening the page.
+
+- [ ] **Step 1: Reproduce the deployed failure numerically.** Record `.page`, `.premium-hero`, `.product-rail`, `.shop-grid`, `.category-grid` and non-scroller offscreen-element measurements on the live site. Do not use `document.scrollWidth` alone because `body { overflow-x:hidden }` masks the failure.
+- [ ] **Step 2: Preserve and verify the pending min-content fix locally.** `.page { grid-template-columns:minmax(0,1fr) }` and `.page > * { min-width:0 }`; keep `.product-media > div { height:100% }`. Build and run the browser audit on a fresh preview server.
+- [ ] **Step 3: Fix remaining clipped content at its owner.** Check all seven customer/auth routes at 320, 390, 412 and 768 px, dark and light themes, with reduced motion. A wide child inside `.chips`/`.product-rail` is acceptable only when that scroller's own box fits the viewport.
+- [ ] **Step 4: Regression-check the older failure classes.** Confirm no millisecond Framer durations remain, images do not stay as eternal skeletons, the token guard remains before checkout rendering, and no identical old/new edit loops or stale preview builds are used as evidence.
+- [ ] **Step 5: Commit** `fix(mobile): contain page min-content width across customer layouts`.
+
+### Task 6: Automatic current location on app launch
+
+**Files:**
+- Modify: `apps/web/src/lib/location.tsx`
+- Test: `apps/web/src/lib/__tests__/location.test.tsx`
+
+**Interfaces:**
+- Consumes: existing `devicePosition()`, `reverseGeocode()`, `locationErrorMessage()`, persistence and `useMyLocation()` behavior.
+- Produces: one automatic `useMyLocation()` request per `LocationProvider` mount; no duplicate request under React Strict Mode or locating-state rerenders. Public `LocationState` remains unchanged.
+
+- [ ] **Step 1: Write failing launch-location tests.** Cover browser success + reverse-geocoded label, denied permission with the existing actionable error, native Android permission request, and exactly one request under `<StrictMode>`.
+- [ ] **Step 2: Run the tests and confirm the launch assertion fails** because the provider currently requests only after a manual call. Use a Vitest version compatible with the repo's Vite 5 (the pre-existing root Vitest 5/Vite 5 combination fails before test collection).
+- [ ] **Step 3: Implement the minimal provider change.** Add a mount effect; make the in-flight guard ref-backed so `useMyLocation` is stable and a Strict Mode second setup cannot duplicate the request. Do not alter timeout, coordinate-validation, reverse-geocode fallback, persistence or error copy.
+- [ ] **Step 4: Rerun focused tests and web build.** Also verify manual retry after completion and no duplicate call while a request is in flight.
+- [ ] **Step 5: Commit** `feat(location): detect current location once on app launch`.
+
+### Task 7: Verify, deploy, release, docs
 
 - [ ] **Step 1:** `npm test -w @nego/domain`, `npm run test:api`, `npm run verify` — all green.
 - [ ] **Step 2:** Production web build with `VITE_API_BASE=https://michigan-jerry-lace-beatles.trycloudflare.com`; `npx wrangler deploy --config wrangler.jsonc`.
-- [ ] **Step 3:** Live checks: every `/products/<slug>.jpg` used returns 200 on `nego-web.nego-market.workers.dev`; browser pass shows real photos in hero + Fresh picks + Search, both themes.
+- [ ] **Step 3:** Live checks: every `/products/<slug>.jpg` used returns 200 on `nego-web.nego-market.workers.dev`; browser pass shows real photos in hero + Fresh picks + Search, both themes. Repeat the numeric route/layout audit at 320, 390, 412 and 768 px and require zero non-scroller clipped elements.
 - [ ] **Step 4:** `npx cap sync android`; `.\gradlew assembleDebug`; record size + SHA-256.
 - [ ] **Step 5:** Push branch; publish release `v1.0.0-wave8-rich-storefront` via `nego-publish-wave8.cjs` (copy of wave-7 publisher); verify asset digest.
 - [ ] **Step 6:** Update `docs/WAVES.md` + `docs/HANDOFF.md`; append SIM attempt under P-12 (wave-8 spec+plan, observed outcome); final commit + push.

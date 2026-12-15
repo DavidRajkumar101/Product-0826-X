@@ -68,6 +68,13 @@ which had to be revised.
 | 2026-12-14 | nvidia/nvidia/nemotron-3-ultra-550b-a55b | nvidia/mistralai/mistral-large-4-1t-a52b | kept P-01–P-12; all model-agnostic, no harness edits required |
 | 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/mistralai/mistral-large-4-1t-a52b (continue) | consult pass: keep all P-01–P-12 (model-agnostic); no harness changes; wave-7 build blocker (TS2322 at CartSheetContent.tsx:253 col 29 = token prop, not selfPhone) diagnosed and fixed on first read this session |
 | 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | kept P-01–P-12; all model-agnostic (code/env conventions), no harness edits required |
+| 2026-12-15 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-15 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-15 | nvidia/moonshotai/kimi-k3.1-pro | nvidia/mistralai/mistral-large-4-1t-a52b | pending |
+| 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-15 | openrouter/nvidia/nemotron-3.5-super-vl:free | openrouter/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-15 | openrouter/moonshotai/kimi-k3.1-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
 
 ---
 
@@ -400,4 +407,18 @@ Rules:
 - **Rationale:** Waves are individually verifiable; branch-per-wave keeps each reviewable; the WAVES.md log is the review contract.
 - **Predicted:** Faster delivery; risk of doc/code drift — mitigated by updating WAVES.md in the same commit as each wave's evidence.
 - **Observed:** in progress (Wave 2 building on `release/wave-2-trust`).
+- **Decision:** kept
+
+##### A08 — 2026-12-15 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Resumed the approved Wave 8 rich-storefront spec/plan from session `ses_da90c4799ffeWVS8yZeG6CxaDW` without rewriting its commits or pending fixes. Added a user-requested deployed-mobile-fit gate: numeric layout audits at 320/390/412/768 px across customer routes, explicit detection of content clipped by `overflow-x:hidden`, and local → deployed regression checks. Screenshots stay out of the chat.
+- **Rationale:** The earlier session stopped after motion and layout edits with repeated provider content-screening errors. The live 320 px audit showed a 292 px `.page` containing a 772 px grid track and wide hero/cards, while `body { overflow-x:hidden }` made `document.scrollWidth` falsely appear correct. Verification must measure rendered children, not rely on document overflow alone.
+- **Predicted:** Min-content constraints are fixed at their owners, prior image/motion fixes remain intact, and mobile fit is proven locally and on the deployed site without repeating blind edit loops or posting large image payloads.
+- **Observed:** Live baseline reproduced the 772 px grid track inside a 292 px page at 320 px. Local numeric audits then caught and fixed a second 2,340 px nested SkeletonFade/product-rail overflow and a final shop-card min-content overflow. Final local route audits report zero non-scroller clipped elements at 320/390/412/768 px in dark and light themes; all 14 home images load. Dark and light Lighthouse color-contrast checks pass (accessibility 0.97). Full `VERIFY OK`, domain 31/31, API 29/29, web-focused 27/27 and typechecks/builds passed. Deployment and independent review remain pending.
+- **Decision:** kept
+
+##### A09 — 2026-12-15 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Extended the Wave 8 plan with launch-time current-location detection. Reuse the existing GPS permission, native timeout, coordinate-validation, reverse-geocode and persistence flow; add focused browser/native/Strict Mode tests and a ref-backed in-flight guard rather than a new location service.
+- **Rationale:** The user explicitly wants the app to pick their location automatically on launch. A naive effect depending on a callback that changes with `locating` would request repeatedly; Strict Mode can also double-run mount effects.
+- **Predicted:** Exactly one automatic request per provider mount, manual retry unchanged, denied/unavailable GPS remains visible and retryable, and no regression to the existing native timeout/address fallback behavior.
+- **Observed:** Three launch assertions failed before implementation (no GPS call); after the stable ref guard + mount effect, focused browser/native/Strict Mode/manual-retry tests pass 4/4 and the combined web suite passes 27/27. A production-browser launch with mocked reverse geocoding made exactly one GPS call and one address lookup, persisted the resolved address, and showed no error. Web build passed. Actual handset GPS remains a device-validation risk; root Vitest 5/Vite 5 startup mismatch was independently reproduced and bypassed only for the focused runner, not misreported as a product failure.
 - **Decision:** kept

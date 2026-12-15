@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 export interface Coords {
@@ -144,9 +144,13 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const locationRequest = useRef(0);
+  const locatingRef = useRef(false);
 
   const useMyLocation = useCallback(() => {
-    if (locating) return;
+    // A ref keeps this callback stable across locating-state renders. That makes
+    // launch detection run once even when React Strict Mode replays the effect.
+    if (locatingRef.current) return;
+    locatingRef.current = true;
     const requestId = ++locationRequest.current;
     setLocating(true);
     setLocationError(null);
@@ -178,10 +182,17 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (requestId === locationRequest.current) setLocationError(locationErrorMessage(error));
       } finally {
-        if (requestId === locationRequest.current) setLocating(false);
+        if (requestId === locationRequest.current) {
+          locatingRef.current = false;
+          setLocating(false);
+        }
       }
     })();
-  }, [locating]);
+  }, []);
+
+  useEffect(() => {
+    useMyLocation();
+  }, [useMyLocation]);
 
   const setLabel = useCallback((label: string) => {
     setLocation((current) => {
