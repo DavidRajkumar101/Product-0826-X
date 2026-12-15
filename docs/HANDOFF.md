@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-14
-**Status:** **Waves 1–7 fully shipped** — Wave 7 "world's best design" (trust polish, delight motion, role-aware notifications, intelligence UX) deployed to `https://nego-web.nego-market.workers.dev` and released as APK `v1.0.0-wave7-worlds-best` on branch `release/wave-7-worlds-best`. Backend runs locally behind IIS through a Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, physical handset, and revoked leaked `nvapi-` key remain open blockers in `docs/OPEN_ITEMS.md`.
+**Last updated:** 2026-12-15
+**Status:** **Waves 1–8 fully shipped** — Wave 8 rich storefront, mobile fit and launch GPS is deployed to `https://nego-web.nego-market.workers.dev` (version `7fe05599-2ae4-403c-9f6a-cc5d860d8e48`) and released as APK `v1.0.0-wave8-rich-storefront` on branch `release/wave-8-rich-storefront`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers in `docs/OPEN_ITEMS.md`.
 
 ---
 
@@ -10,8 +10,8 @@
 | Surface | URL | Notes |
 |---|---|---|
 | Public storefront (Cloudflare Workers Static Assets) | **https://nego-web.nego-market.workers.dev** | Deployed and verified in browser: shops load and customer OTP login works |
-| Public API (Cloudflare quick tunnel) | **https://michigan-jerry-lace-beatles.trycloudflare.com** | Proxies to local Node API on `localhost:3000`; temporary quick-tunnel URL |
-| API health | https://michigan-jerry-lace-beatles.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
+| Public API (Cloudflare quick tunnel) | **https://rolling-literacy-advancement-untitled.trycloudflare.com** | Restored 2026-12-15; proxies through IIS to local Node API on `localhost:3000`; temporary quick-tunnel URL |
+| API health | https://rolling-literacy-advancement-untitled.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
 | IIS local hosting | `http://localhost:8080` | Static SPA served by IIS with SPA fallback |
 | Local Vite dev server | `http://localhost:5173` | Dev server with `/api` and `/socket.io` proxy to `:3000` |
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
@@ -100,7 +100,7 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 - Admin: GMV/open bids/riders online/platform margin, live config, recent orders.
 - Realtime namespace **`/rt`**, authenticated by the same JWT. IIS WebSockets is enabled; the public order page negotiates `wss` with HTTP 101 and no browser console errors.
 - Restored/backgrounded mobile sessions share one refresh per login generation after a 401, persist rotated tokens across tabs, and retry only within the same user/login. Logout/account switches cannot resurrect or replay an old request; discarded rotated tokens are revoked best-effort. Bids/Orders clear stale load errors after recovery, while offer-action errors remain separate.
-- Current-location requests use fresh high-accuracy GPS on web and native Android, a JavaScript-side native timeout with stale-result protection, readable OpenStreetMap/Nominatim addresses, exact-coordinate fallback, actionable permission errors, and overflow-safe long-address display. Reverse geocoding needs no OSM OAuth client/secret; none is stored.
+- App launch now requests the current location once through the existing flow; a ref-backed in-flight guard prevents Strict Mode/rerender duplicates while manual retry remains available. Web and native Android use high-accuracy GPS, a JavaScript-side native timeout with stale-result protection, readable OpenStreetMap/Nominatim addresses, exact-coordinate fallback, actionable permission errors, and overflow-safe long-address display. Reverse geocoding needs no OSM OAuth client/secret; none is stored.
 - A logged-out **Reset server override** action on the login screen clears stale API addresses and restores the built-in backend.
 - API responses set `cache-control: no-store` and Express ETag disabled to avoid browser 304/empty-body issues.
 
@@ -114,7 +114,7 @@ Storefront was re-themed to a Zepto-inspired **dark + magenta** palette:
 - lazy-loaded route bundles, reduced-motion support and responsive mobile layouts;
 - five-tab customer nav: Home, Cart (with count badge), Bids, Orders, You;
 - verified in browser: dark body, magenta brand mark, cart badge;
-- real product photos for 29 of 31 seeded products (Unsplash CDN), with emoji fallback for missing URLs;
+- 29 self-hosted seeded product photos served same-origin from Workers and bundled in Android, with an 8 s watchdog and icon fallback for missing/broken URLs;
 - `framer-motion` animations on the hero, category chips, product/shop/offer cards, add-to-cart stepper, quantity bump, and bottom cart bar;
 - animated banner carousel and horizontal `ProductRail` on Home, plus animated route transitions and a condensing sticky header;
 - merchant **Inventory** tab to edit price, stock, availability, and open/close the shop (`pages/Inventory.tsx`);
@@ -135,9 +135,9 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (6,961,867 bytes; SHA-256 `176862217A217B63619F1368BBF3EB0C6EE86A67A2562A64E35FE993CAE00ED6`). Latest build embeds the current public API and Wave 7 bundle `index-CHdrpnii.js`; merged manifest keeps the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
-- Release APK (GitHub): **`v1.0.0-wave7-worlds-best`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave7-worlds-best (asset `nego-android.apk`, 6,961,867 B, SHA-256 verified via API). Previous: `v1.0.0-wave6-apple-ui` (6,026,560 B).
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (release `v0.4.0-precise-locations`, asset name `nego-android.apk`; APK binary is not committed to Git). GitHub latest-release metadata reports `uploaded`, 5,971,804 bytes and the matching digest `sha256:95ce609e8ea19d71dbf5d699078505be14f60ea1549182bed9d8bc102b646ed6`.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,191,358 bytes; SHA-256 `5547AAF06A9F7957A896EF99A5F3E551F7858B41504854C67BF696913E2D907E`). Latest build embeds the restored public API and Wave 8 bundle `index-B3li48CM.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Release APK (GitHub): **`v1.0.0-wave8-rich-storefront`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave8-rich-storefront (asset `nego-android.apk`, 7,191,358 B, uploaded state and SHA-256 digest verified via API). Previous: `v1.0.0-wave7-worlds-best` (6,961,867 B).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is Wave 8; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -161,11 +161,11 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    C:\tools\cloudflared\cloudflared.exe tunnel --url http://localhost:3000 --no-autoupdate
    ```
 
-   Current public tunnel URL: `https://michigan-jerry-lace-beatles.trycloudflare.com`.
+   Current public tunnel URL: `https://rolling-literacy-advancement-untitled.trycloudflare.com`.
 3. Built frontend with that API origin:
 
    ```powershell
-   $env:VITE_API_BASE = "https://michigan-jerry-lace-beatles.trycloudflare.com"
+   $env:VITE_API_BASE = "https://rolling-literacy-advancement-untitled.trycloudflare.com"
    npm run build -w @nego/web
    ```
 
@@ -187,6 +187,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    **`https://nego-web.nego-market.workers.dev`**.
    Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
    Latest Release 3 precise-chat-location deployment: Cloudflare Version ID `f84af395-8964-4a8a-b36a-158157c42415` (serves bundle `index-CnpFcRGi.js`; verified the live `index.html` references that asset).
+   Latest Wave 8 rich-storefront/mobile/launch-GPS deployment: Cloudflare Version ID `7fe05599-2ae4-403c-9f6a-cc5d860d8e48` (serves bundle `index-B3li48CM.js`; verified the live `index.html` references that asset).
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
