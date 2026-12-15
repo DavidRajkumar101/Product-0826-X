@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Icon, type IconName } from "./Icon";
+import type { IconName } from "./Icon";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 
-const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; to: string; secondary: string; secondaryTo: string; calloutTitle: string; callout: string; stat: string; statLabel: string; colors: string[]; icon: IconName }> = [
+const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; to: string; secondary: string; secondaryTo: string; calloutTitle: string; callout: string; stat: string; statLabel: string; colors: string[]; icon: IconName; photos: Array<{ src: string; chip: string; alt: string }> }> = [
   {
     kicker: "Chennai · your 1 km market",
     title: "Your street. Your price.",
@@ -17,8 +17,12 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
     callout: "Post your basket and target price. Nearby shops respond in about two minutes—you choose the best landed total.",
     stat: "2 min",
     statLabel: "typical response",
-    colors: ["#c90b50", "#720b62"],
+    colors: ["#c90b50", "#5a0b4e"],
     icon: "bids",
+    photos: [
+      { src: "/products/tomato-nattu.jpg", chip: "Nattu tomato · fresh today", alt: "Fresh nattu tomatoes" },
+      { src: "/products/amul-taaza-toned-milk.jpg", chip: "Amul Taaza ₹26", alt: "Amul Taaza toned milk" },
+    ],
   },
   {
     kicker: "Fresh picks · transparent prices",
@@ -32,8 +36,12 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
     callout: "Compare items, delivery, platform fee and tax before you buy. The best price is the whole price.",
     stat: "100%",
     statLabel: "price transparency",
-    colors: ["#9a4b08", "#713006"],
+    colors: ["#9a4b08", "#5c2a06"],
     icon: "sparkles",
+    photos: [
+      { src: "/products/aashirvaad-whole-wheat-atta.jpg", chip: "Aashirvaad atta ₹247", alt: "Aashirvaad whole wheat atta" },
+      { src: "/products/farm-eggs.jpg", chip: "Farm eggs · protein pick", alt: "Farm eggs" },
+    ],
   },
   {
     kicker: "Live delivery · secure handoff",
@@ -49,6 +57,10 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
     statLabel: "map & ETA",
     colors: ["#075e54", "#083b55"],
     icon: "scooter",
+    photos: [
+      { src: "/products/banana-robusta.jpg", chip: "Robusta · breakfast ready", alt: "Robusta bananas" },
+      { src: "/products/tata-tea-gold.jpg", chip: "Tata Tea Gold · chai time", alt: "Tata Tea Gold" },
+    ],
   },
 ];
 
@@ -75,7 +87,6 @@ export function BannerCarousel() {
       aria-label="nego highlights"
     >
       <div className="hero-noise" aria-hidden />
-      <div className="hero-slide-icon" aria-hidden><Icon name={slide.icon} size={46} strokeWidth={1.4} /></div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={index}
@@ -94,13 +105,23 @@ export function BannerCarousel() {
               <Link className="hero-secondary" to={slide.secondaryTo}>{slide.secondary}</Link>
             </div>
           </div>
-          <div className="hero-callout">
-            <span className="hero-callout-label">WHY NEGO</span>
-            <h3>{slide.calloutTitle}</h3>
-            <p>{slide.callout}</p>
-            <div className="hero-stat">
-              <strong>{slide.stat}</strong>
-              <span>{slide.statLabel}</span>
+          <div className="hero-side">
+            <div className="hero-collage" aria-hidden>
+              {slide.photos.map((photo, photoIndex) => (
+                <figure className={`hero-photo hero-photo-${photoIndex + 1}`} key={photo.src}>
+                  <img src={photo.src} alt={photo.alt} loading="eager" />
+                  <figcaption className="hero-photo-chip">{photo.chip}</figcaption>
+                </figure>
+              ))}
+            </div>
+            <div className="hero-callout">
+              <span className="hero-callout-label">WHY NEGO</span>
+              <h3>{slide.calloutTitle}</h3>
+              <p>{slide.callout}</p>
+              <div className="hero-stat">
+                <strong>{slide.stat}</strong>
+                <span>{slide.statLabel}</span>
+              </div>
             </div>
           </div>
         </motion.div>
