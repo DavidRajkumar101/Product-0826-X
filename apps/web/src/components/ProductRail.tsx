@@ -24,6 +24,8 @@ export interface ProductRailProps {
   products: ProductHit[] | null;
   error?: string | null;
   filter?: (product: ProductHit) => boolean;
+  /** Curated rails are omitted on shared catalog failure instead of showing a second error/skeleton. */
+  hideOnError?: boolean;
 }
 
 export function ProductRail({
@@ -35,7 +37,9 @@ export function ProductRail({
   products,
   error,
   filter,
+  hideOnError = false,
 }: ProductRailProps) {
+  if (error && hideOnError) return null;
   const visibleProducts = products?.filter((product) => filter?.(product) ?? true) ?? null;
   if (visibleProducts && visibleProducts.length === 0) return null;
 
@@ -74,6 +78,7 @@ export function ProductRail({
                       to={bidUrl}
                       index={index}
                       productId={product.id}
+                      layoutScope={`${id}:`}
                       action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
                     />
                   );

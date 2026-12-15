@@ -17,6 +17,8 @@ interface ProductCardProps {
   action?: ReactNode;
   index?: number;
   productId?: string;
+  /** Prefix shared-layout IDs when the same product appears in multiple rails. */
+  layoutScope?: string;
 }
 
 /** Image-led product tile used by discovery rails and shop shelves. */
@@ -32,6 +34,7 @@ export function ProductCard({
   action,
   index = 0,
   productId,
+  layoutScope = "",
 }: ProductCardProps) {
   const discount = mrpPaise && pricePaise && mrpPaise > pricePaise
     ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100)
@@ -39,7 +42,7 @@ export function ProductCard({
 
   const media = (
     <>
-      <motion.div layoutId={`product-image-${productId}`} initial={false}>
+      <motion.div layoutId={`${layoutScope}product-image-${productId}`} initial={false}>
         <ProductImage src={imageUrl} alt={name} icon={icon} fill />
       </motion.div>
       {discount > 0 ? <span className="product-badge new">{discount}% OFF</span> : null}
@@ -58,7 +61,7 @@ export function ProductCard({
       {to ? <Link className="product-media" to={to} aria-label={name}>{media}</Link> : <div className="product-media">{media}</div>}
       <div className="product-card-copy">
         <p className="product-pack">{pack}</p>
-        <motion.h4 layoutId={`product-name-${productId}`} initial={false}>{name}</motion.h4>
+        <motion.h4 layoutId={`${layoutScope}product-name-${productId}`} initial={false}>{name}</motion.h4>
       </div>
       <div className="product-card-bottom">
         <div className="price-tag">

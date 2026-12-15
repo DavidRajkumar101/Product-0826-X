@@ -52,7 +52,8 @@
 
 **Interfaces:**
 - Export `ProductHit` and `ProductRailProps` from `ProductRail.tsx`.
-- Props: `id`, `eyebrow`, `title`, `actionLabel`, `actionTo`, `products: ProductHit[] | null`, `error?: string | null`, `filter?: (product: ProductHit) => boolean`.
+- Props: `id`, `eyebrow`, `title`, `actionLabel`, `actionTo`, `products: ProductHit[] | null`, `error?: string | null`, `filter?: (product: ProductHit) => boolean`, `hideOnError?: boolean`.
+- `ProductRail` passes `layoutScope={`${id}:`}` into `ProductCard` so duplicate products in concurrent rails never share Framer `layoutId` values. Shared errors are passed to every rail; `hideOnError` omits curated rails while Fresh shows the only error.
 - Home owns `railProducts`/`railError`, loaded once with `/catalog/products?limit=24` on mount and `refreshKey`.
 
 - [ ] **Step 1: Move catalog fetching into Home** with cancellation and the existing `refreshKey`; keep search-product state separate.

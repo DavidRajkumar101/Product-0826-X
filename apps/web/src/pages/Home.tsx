@@ -313,7 +313,9 @@ export default function Home() {
             actionLabel="Build a breakfast basket"
             actionTo="/bids/new"
             products={railProducts}
+            error={railError}
             filter={isBreakfast}
+            hideOnError
           />
           <ProductRail
             id="under-50"
@@ -322,7 +324,9 @@ export default function Home() {
             actionLabel="Bid on value picks"
             actionTo="/bids/new"
             products={railProducts}
+            error={railError}
             filter={isUnder50}
+            hideOnError
           />
 
           <section className="trust-strip" aria-label="Why shop with nego">
