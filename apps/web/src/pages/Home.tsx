@@ -10,7 +10,7 @@ import { Empty, ProductCardSkeleton, ShopCardSkeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail, type ProductHit } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
-import { isBreakfast, isUnder50 } from "../lib/curated-content";
+import { categoryArt, isBreakfast, isUnder50, shopTone } from "../lib/curated-content";
 import { AppInstallCard } from "../components/AppInstallCard";
 import { FavoritesStrip } from "../components/FavoritesStrip";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
@@ -276,19 +276,24 @@ export default function Home() {
               </div>
             </div>
             <div className="category-grid">
-              {flatCategories.slice(0, 8).map((category, index) => (
-                <motion.button
-                  key={category.id}
-                  className={`category-tile tone-${index % 6}`}
-                  whileHover={{ y: -3 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => setActiveCategory(category.id)}
-                >
-                  <span className="category-glyph" aria-hidden><Icon name={categoryGlyph(category.name)} size={22} /></span>
-                  <span>{category.name}</span>
-                  <span className="category-arrow" aria-hidden>↗</span>
-                </motion.button>
-              ))}
+              {flatCategories.slice(0, 8).map((category, index) => {
+                const art = categoryArt(category.name);
+                return (
+                  <motion.button
+                    key={category.id}
+                    className={`category-tile tone-${index % 6}`}
+                    whileHover={{ y: -3 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => setActiveCategory(category.id)}
+                  >
+                    {art ? <img className="category-photo" src={art} alt="" aria-hidden loading="eager" /> : null}
+                    {art ? <span className="category-scrim" aria-hidden /> : null}
+                    {!art ? <span className="category-glyph" aria-hidden><Icon name={categoryGlyph(category.name)} size={22} /></span> : null}
+                    <span className="category-label">{category.name}</span>
+                    <span className="category-arrow" aria-hidden>↗</span>
+                  </motion.button>
+                );
+              })}
             </div>
           </section>
 
@@ -425,6 +430,9 @@ export default function Home() {
 export function ShopCard({ shop }: { shop: ShopSummary }) {
   return (
     <Link className="shop-card" to={`/shops/${shop.id}`}>
+      <div className={`shop-card-accent shop-tone-${shopTone(shop.id)}`} aria-hidden>
+        <span>{shop.name.slice(0, 1)}</span>
+      </div>
       <div className="shop-card-top">
         <motion.div
           className="shop-avatar"
