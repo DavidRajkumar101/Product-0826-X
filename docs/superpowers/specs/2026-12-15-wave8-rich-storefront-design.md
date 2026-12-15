@@ -72,6 +72,16 @@ nearby-shops header. Separately, seeded product photos are hotlinked to
 - Buy-mode cards + trust strip adopt the same ring/elevation language; trust icons
   sit in tinted circles.
 
+### 4b. Account page fixes (from user screenshot 2026-12-15)
+
+- "Save & reload" currently renders as a broken pink circle with 3-line wrapped text →
+  normal pill button laid out below/beside the input, single-line label, ≥44 px.
+- Sign-out button uses an off-brand saturated red → token-driven `btn danger` styling
+  consistent with the rest of the app.
+- Connection card is developer-facing and confuses end users → collapsed behind an
+  "Advanced · Connection" disclosure row (expanded by default only in dev builds);
+  content and override behavior unchanged.
+
 ### 5. Skeletons & section headers
 
 - Shaped skeletons: product-card skeleton (media block + two text lines) and shop-card

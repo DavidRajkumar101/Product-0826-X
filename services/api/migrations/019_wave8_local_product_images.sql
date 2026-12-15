@@ -1,0 +1,31 @@
+-- Wave 8: self-host seeded product photos (served by the web app from /products/).
+-- Data-only: rewrites Unsplash hotlinks to same-origin static asset paths.
+UPDATE products SET image_url = '/products/tomato-nattu.jpg' WHERE name = 'Tomato (Nattu)' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/onion.jpg' WHERE name = 'Onion' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/potato.jpg' WHERE name = 'Potato' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/banana-robusta.jpg' WHERE name = 'Banana Robusta' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/apple-shimla.jpg' WHERE name = 'Apple Shimla' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/coriander-leaves.jpg' WHERE name = 'Coriander Leaves' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/amul-taaza-toned-milk.jpg' WHERE name = 'Amul Taaza Toned Milk' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/farm-eggs.jpg' WHERE name = 'Farm Eggs' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/curd.jpg' WHERE name = 'Curd' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/paneer.jpg' WHERE name = 'Paneer' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/amul-butter.jpg' WHERE name = 'Amul Butter' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/milk-bread.jpg' WHERE name = 'Milk Bread' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/sona-masoori-rice.jpg' WHERE name = 'Sona Masoori Rice' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/aashirvaad-whole-wheat-atta.jpg' WHERE name = 'Aashirvaad Whole Wheat Atta' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/toor-dal.jpg' WHERE name = 'Toor Dal' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/sunflower-oil.jpg' WHERE name = 'Sunflower Oil' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/parle-g-gold-biscuits.jpg' WHERE name = 'Parle-G Gold Biscuits' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/lay-s-classic-salted.jpg' WHERE name = 'Lay''s Classic Salted' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/haldiram-aloo-bhujia.jpg' WHERE name = 'Haldiram Aloo Bhujia' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/britannia-dark-fantasy.jpg' WHERE name = 'Britannia Dark Fantasy' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/tata-tea-gold.jpg' WHERE name = 'Tata Tea Gold' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/nescafe-classic.jpg' WHERE name = 'Nescafe Classic' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/real-orange-juice.jpg' WHERE name = 'Real Orange Juice' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/bisleri-water.jpg' WHERE name = 'Bisleri Water' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/surf-excel-easy-wash.jpg' WHERE name = 'Surf Excel Easy Wash' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/vim-dishwash-bar.jpg' WHERE name = 'Vim Dishwash Bar' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/colgate-strong-teeth.jpg' WHERE name = 'Colgate Strong Teeth' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/dettol-original-soap.jpg' WHERE name = 'Dettol Original Soap' AND image_url LIKE 'https://images.unsplash.com/%';
+UPDATE products SET image_url = '/products/harpic-power-plus.jpg' WHERE name = 'Harpic Power Plus' AND image_url LIKE 'https://images.unsplash.com/%';

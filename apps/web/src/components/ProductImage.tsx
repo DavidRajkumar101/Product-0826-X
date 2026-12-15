@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Icon, type IconName } from "./Icon";
 
@@ -17,11 +17,24 @@ interface ProductImageProps {
 export function ProductImage({ src, alt, icon = "bag", size = 44, fill = false }: ProductImageProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const dimension = fill ? "100%" : size;
 
   useEffect(() => {
     setLoaded(false);
     setFailed(false);
+    // Cached same-origin images may already be complete before React attaches
+    // handlers — show them immediately instead of flashing the shimmer.
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+    // Wave 8 watchdog: a hung request (e.g. blocked CDN) must degrade to the
+    // icon fallback instead of shimmering forever.
+    const watchdog = window.setTimeout(() => {
+      const current = imgRef.current;
+      if (current?.complete && current.naturalWidth > 0) setLoaded(true);
+      else setFailed(true);
+    }, 8000);
+    return () => window.clearTimeout(watchdog);
   }, [src]);
 
   if (!src || failed) {
@@ -43,6 +56,7 @@ export function ProductImage({ src, alt, icon = "bag", size = 44, fill = false }
     >
       {!loaded ? <span className="product-thumb product-image-skeleton skeleton" aria-hidden /> : null}
       <motion.img
+        ref={imgRef}
         className="product-thumb product-image"
         style={{ width: "100%", height: "100%", borderRadius: "inherit" }}
         src={src}
