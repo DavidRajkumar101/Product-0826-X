@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
 import { productName } from "../lib/format";
 import { ProductCard } from "./ProductCard";
 import { Empty, ProductCardSkeleton } from "./ui";
 import { StaggeredList, SkeletonFade } from "./motion";
 
-interface ProductHit {
+export interface ProductHit {
   id: string;
   name: string;
   brand: string | null;
@@ -17,24 +15,38 @@ interface ProductHit {
   image_url: string | null;
 }
 
-export function ProductRail() {
-  const [products, setProducts] = useState<ProductHit[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export interface ProductRailProps {
+  id: string;
+  eyebrow: string;
+  title: string;
+  actionLabel: string;
+  actionTo: string;
+  products: ProductHit[] | null;
+  error?: string | null;
+  filter?: (product: ProductHit) => boolean;
+}
 
-  useEffect(() => {
-    api<{ items: ProductHit[] }>("/catalog/products?limit=12")
-      .then((response) => setProducts(response.items))
-      .catch((cause: Error) => setError(cause.message));
-  }, []);
+export function ProductRail({
+  id,
+  eyebrow,
+  title,
+  actionLabel,
+  actionTo,
+  products,
+  error,
+  filter,
+}: ProductRailProps) {
+  const visibleProducts = products?.filter((product) => filter?.(product) ?? true) ?? null;
+  if (visibleProducts && visibleProducts.length === 0) return null;
 
   return (
-    <section className="section" id="fresh-picks">
+    <section className="section" id={id}>
       <div className="section-head">
         <div>
-          <span className="section-eyebrow">CURATED NEAR YOU</span>
-          <h2>Fresh picks</h2>
+          <span className="section-eyebrow">{eyebrow}</span>
+          <h2>{title}</h2>
         </div>
-        <Link className="section-link" to="/bids/new">Bid your price <span>→</span></Link>
+        <Link className="section-link" to={actionTo}>{actionLabel} <span>→</span></Link>
       </div>
       <SkeletonFade
         isLoaded={Boolean(products || error)}
@@ -46,26 +58,28 @@ export function ProductRail() {
         content={
           <>
             {error ? <Empty glyph="alert" title="Could not load products" hint={error} /> : null}
-            <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
-              {products?.map((product, index) => {
-                const name = productName(product.name, product.brand);
-                const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
-                return (
-                  <ProductCard
-                    key={product.id}
-                    name={name}
-                    pack={product.pack_size ?? product.unit}
-                    pricePaise={product.best_price_paise}
-                    imageUrl={product.image_url}
-                    eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
-                    to={bidUrl}
-                    index={index}
-                    productId={product.id}
-                    action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
-                  />
-                );
-              })}
-            </StaggeredList>
+            {visibleProducts && visibleProducts.length > 0 ? (
+              <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
+                {visibleProducts.map((product, index) => {
+                  const name = productName(product.name, product.brand);
+                  const bidUrl = `/bids/new?productId=${product.id}&name=${encodeURIComponent(product.name)}`;
+                  return (
+                    <ProductCard
+                      key={product.id}
+                      name={name}
+                      pack={product.pack_size ?? product.unit}
+                      pricePaise={product.best_price_paise}
+                      imageUrl={product.image_url}
+                      eyebrow={product.shop_count ? `${product.shop_count} shops` : undefined}
+                      to={bidUrl}
+                      index={index}
+                      productId={product.id}
+                      action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
+                    />
+                  );
+                })}
+              </StaggeredList>
+            ) : null}
           </>
         }
       />

@@ -8,8 +8,9 @@ import { useLocation } from "../lib/location";
 import { metres, productName, rupees } from "../lib/format";
 import { Empty, ProductCardSkeleton, ShopCardSkeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
-import { ProductRail } from "../components/ProductRail";
+import { ProductRail, type ProductHit } from "../components/ProductRail";
 import { ProductCard } from "../components/ProductCard";
+import { isBreakfast, isUnder50 } from "../lib/curated-content";
 import { AppInstallCard } from "../components/AppInstallCard";
 import { FavoritesStrip } from "../components/FavoritesStrip";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
@@ -45,17 +46,6 @@ interface NearbyRider {
   distanceBandM: number;
 }
 
-interface ProductHit {
-  id: string;
-  name: string;
-  brand: string | null;
-  unit: string;
-  pack_size: string | null;
-  best_price_paise: number | null;
-  shop_count: number;
-  image_url: string | null;
-}
-
 export default function Home() {
   const { location } = useLocation();
   const { token } = useAuth();
@@ -66,6 +56,8 @@ export default function Home() {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState<ProductHit[] | null>(null);
+  const [railProducts, setRailProducts] = useState<ProductHit[] | null>(null);
+  const [railError, setRailError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [refreshKey, setRefreshKey] = useState(0);
@@ -96,6 +88,16 @@ export default function Home() {
 
   useEffect(() => {
     api<Category[]>("/catalog/categories").then(setCategories).catch(() => setCategories([]));
+  }, [refreshKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setRailProducts(null);
+    setRailError(null);
+    api<{ items: ProductHit[] }>("/catalog/products?limit=24")
+      .then((response) => { if (!cancelled) setRailProducts(response.items); })
+      .catch((error: Error) => { if (!cancelled) setRailError(error.message); });
+    return () => { cancelled = true; };
   }, [refreshKey]);
 
   useEffect(() => {
@@ -290,7 +292,33 @@ export default function Home() {
             </div>
           </section>
 
-          <ProductRail />
+          <ProductRail
+            id="fresh-picks"
+            eyebrow="CURATED NEAR YOU"
+            title="Fresh picks"
+            actionLabel="Bid your price"
+            actionTo="/bids/new"
+            products={railProducts}
+            error={railError}
+          />
+          <ProductRail
+            id="breakfast"
+            eyebrow="START THE DAY"
+            title="Breakfast essentials"
+            actionLabel="Build a breakfast basket"
+            actionTo="/bids/new"
+            products={railProducts}
+            filter={isBreakfast}
+          />
+          <ProductRail
+            id="under-50"
+            eyebrow="EVERYDAY VALUE"
+            title="Under ₹50"
+            actionLabel="Bid on value picks"
+            actionTo="/bids/new"
+            products={railProducts}
+            filter={isUnder50}
+          />
 
           <section className="trust-strip" aria-label="Why shop with nego">
             <div><span><Icon name="globe" size={18} /></span><p><strong>Truly local</strong><small>Independent shops near you</small></p></div>
