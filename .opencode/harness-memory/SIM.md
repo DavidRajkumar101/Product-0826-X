@@ -75,6 +75,7 @@ which had to be revised.
 | 2026-12-15 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-15 | openrouter/nvidia/nemotron-3.5-super-vl:free | openrouter/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-15 | openrouter/moonshotai/kimi-k3.1-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-16 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
 
 ---
 
@@ -435,4 +436,11 @@ Rules:
 - **Rationale:** Wave 8 established reliability and responsive layout. The next user-visible improvement is merchandising/content hierarchy rather than more animation, and the design explicitly prevents duplicate catalog requests, nonexistent shop-cover dependencies and personalized-history scope creep.
 - **Predicted:** A more attractive, curated home with no extra API requests, broken art, mobile overflow or regression to Wave 8 timing/location behavior.
 - **Observed:** Independent builder-check reported "nothing important left". Test-first plan implemented through four tasks: 22 curated-helper tests; one catalog response shared by all rails; photo categories + ₹64 hero; deterministic shop art + warm light + empty states. Independent review found duplicate Framer layout IDs and catalog-failure skeletons; rail-scoped IDs + shared-error hiding were added, with component tests (70/70) and forced-500 local/public checks proving Fresh shows one error while curated rails disappear with zero product skeletons. Local and public audits show exactly one catalog request, correct filters, zero clipping at 320/390/412/768 px, 50/50 images and 44 px controls. Full `VERIFY OK`, domain 31/31, API 29/29 and typechecks passed. Cloudflare `4474bffc-0b68-49b4-852c-f11bda7e45d0` and release `v1.0.0-wave9-editorial-storefront` are live with verified APK digest 8247800CA2DFD838021AC2ABA4C3984CD9938A0C897307B3E5DC5072B169FE09. Physical handset GPS remains documented.
+- **Decision:** kept
+
+##### A12 — 2026-12-16 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added the approved Wave 10 English-first internationalization design: a dependency-free `I18nProvider` with English/Hindi/Tamil dictionaries, persistent native-script selector, English fallback, locale-aware money/dates, and customer-flow translations. Existing wallet-hide and all Wave 8/9 behavior remain included.
+- **Rationale:** The user wants multiple Indian languages with English primary. A typed dictionary is proportional to three languages and avoids a new dependency; explicit high-frequency translations protect payment/delivery trust copy better than runtime machine translation.
+- **Predicted:** Instant language switching without reload, no paise/status/backend behavior changes, no missing fallback or Indic overflow, and no reappearance of wallet controls.
+- **Observed:** Builder-check raised four gaps, resolved in the design: implementer-authored conservative drafts for later native review; selector on Login as well as Account; shared checkout/product children included; localization limited to customer surfaces with global helpers unchanged. Implementation plan saved at `docs/superpowers/plans/2026-12-16-wave10-i18n.md`; no product code changed yet.
 - **Decision:** kept
