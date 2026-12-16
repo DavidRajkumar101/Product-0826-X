@@ -34,16 +34,9 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
   const [riderAvail, setRiderAvail] = useState<number | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [tipPaise, setTipPaise] = useState(0);
-  const [wallet, setWallet] = useState<{ balancePaise: number } | null>(null);
-  const [useWallet, setUseWallet] = useState(false);
   const [slots, setSlots] = useState<{ id: string; start: string; end: string; remaining: number }[] | null>(null);
   const [slotId, setSlotId] = useState<string | null>(null);
   const [scheduledFor, setScheduledFor] = useState("");
-
-  useEffect(() => {
-    if (!token) { setWallet(null); return; }
-    api<{ balancePaise: number }>("/wallet", { token }).then(setWallet).catch(() => setWallet(null));
-  }, [token]);
 
   useEffect(() => {
     if (!cart.shopId) { setSlots(null); return; }
@@ -102,7 +95,6 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
         paymentMethod,
         tipPaise,
         couponCode: couponCode.trim() || undefined,
-        useWallet,
         slotId,
         scheduledFor: scheduledFor || undefined,
       };
@@ -227,15 +219,6 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
               </div>
             </Field>
 
-            {wallet && wallet.balancePaise > 0 && (
-              <Field label="Wallet">
-                <label className="wallet-toggle">
-                  <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  <span>Use wallet balance ({rupees(wallet.balancePaise)})</span>
-                </label>
-              </Field>
-            )}
-
             {couponCode.trim() ? (
               <div className="summary-row coupon-applied">
                 <span>Coupon: {couponCode}</span>
@@ -252,7 +235,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
 
             <div className="summary-row total">
               <span>Total</span>
-              <strong>{rupees((quote?.totalPaise ?? subtotalPaise) + tipPaise + (useWallet && wallet ? Math.min(wallet.balancePaise, (quote?.totalPaise ?? subtotalPaise) + tipPaise) : 0))}</strong>
+              <strong>{rupees((quote?.totalPaise ?? subtotalPaise) + tipPaise)}</strong>
             </div>
           </motion.div>
 
@@ -310,7 +293,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
                 <span className="loading-spinner light" /> Placing order…
               </>
             ) : (
-              `Place order · ${rupees((quote?.totalPaise ?? subtotalPaise) + tipPaise + (useWallet && wallet ? Math.min(wallet.balancePaise, (quote?.totalPaise ?? subtotalPaise) + tipPaise) : 0))}`
+              `Place order · ${rupees((quote?.totalPaise ?? subtotalPaise) + tipPaise)}`
             )}
           </motion.button>
         </>
