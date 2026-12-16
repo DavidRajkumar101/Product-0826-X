@@ -3,20 +3,40 @@ import type { IconName } from "./Icon";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import { useI18n } from "../lib/i18n";
 
-const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; to: string; secondary: string; secondaryTo: string; calloutTitle: string; callout: string; stat: string; statLabel: string; colors: string[]; icon: IconName; photos: Array<{ src: string; chip: string; alt: string }> }> = [
+interface Slide {
+  id: string;
+  kicker: string;
+  title: string;
+  text: string;
+  cta: string;
+  to: string;
+  secondary: string;
+  secondaryTo: string;
+  calloutTitle: string;
+  callout: string;
+  stat: string;
+  statLabel: string;
+  colors: string[];
+  icon: IconName;
+  photos: Array<{ src: string; chip: string; alt: string }>;
+}
+
+const SLIDES: Slide[] = [
   {
-    kicker: "Chennai · your 1 km market",
-    title: "Your street. Your price.",
-    text: "Shop trusted neighbourhood stores, or name your price and watch local shops compete for your basket.",
-    cta: "Name your price",
+    id: "street-price",
+    kicker: "hero.slide1.kicker",
+    title: "hero.slide1.title",
+    text: "hero.slide1.text",
+    cta: "hero.slide1.cta",
     to: "/bids/new",
-    secondary: "Explore shops",
+    secondary: "hero.slide1.secondary",
     secondaryTo: "#nearby",
-    calloutTitle: "A better deal, together",
-    callout: "Post your basket and target price. Nearby shops respond in about two minutes—you choose the best landed total.",
-    stat: "2 min",
-    statLabel: "typical response",
+    calloutTitle: "hero.slide1.calloutTitle",
+    callout: "hero.slide1.callout",
+    stat: "hero.stat.response",
+    statLabel: "hero.slide1.statLabel",
     colors: ["#c90b50", "#5a0b4e"],
     icon: "bids",
     photos: [
@@ -25,17 +45,18 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
     ],
   },
   {
-    kicker: "Breakfast edit · nearby shops",
-    title: "Breakfast under ₹65",
-    text: "Amul Taaza and six farm eggs for ₹64. Everyday staples, clear prices, no checkout surprises.",
-    cta: "Shop breakfast",
+    id: "breakfast",
+    kicker: "hero.slide2.kicker",
+    title: "hero.slide2.title",
+    text: "hero.slide2.text",
+    cta: "hero.slide2.cta",
     to: "#breakfast",
-    secondary: "Build a basket",
+    secondary: "hero.slide2.secondary",
     secondaryTo: "/bids/new",
-    calloutTitle: "Two staples. One easy morning.",
-    callout: "Real neighbourhood prices with the full landed total up front.",
+    calloutTitle: "hero.slide2.calloutTitle",
+    callout: "hero.slide2.callout",
     stat: "₹64",
-    statLabel: "milk + 6 eggs",
+    statLabel: "hero.slide2.statLabel",
     colors: ["#9a4b08", "#5c2a06"],
     icon: "sparkles",
     photos: [
@@ -44,17 +65,18 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
     ],
   },
   {
-    kicker: "Live delivery · secure handoff",
-    title: "From their shelf to your door.",
-    text: "Follow every milestone and your rider live on the map, with secure pickup and delivery codes.",
-    cta: "Track orders",
+    id: "delivery",
+    kicker: "hero.slide3.kicker",
+    title: "hero.slide3.title",
+    text: "hero.slide3.text",
+    cta: "hero.slide3.cta",
     to: "/orders",
-    secondary: "Browse shops",
+    secondary: "hero.slide3.secondary",
     secondaryTo: "#nearby",
-    calloutTitle: "Always in the know",
-    callout: "Real-time order updates, road distance and ETA keep you informed from acceptance to arrival.",
-    stat: "Live",
-    statLabel: "map & ETA",
+    calloutTitle: "hero.slide3.calloutTitle",
+    callout: "hero.slide3.callout",
+    stat: "hero.stat.live",
+    statLabel: "hero.slide3.statLabel",
     colors: ["#075e54", "#083b55"],
     icon: "scooter",
     photos: [
@@ -67,6 +89,7 @@ const SLIDES: Array<{ kicker: string; title: string; text: string; cta: string; 
 export function BannerCarousel() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (paused) return;
@@ -84,12 +107,12 @@ export function BannerCarousel() {
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-roledescription="carousel"
-      aria-label="nego highlights"
+      aria-label={t("hero.label")}
     >
       <div className="hero-noise" aria-hidden />
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={index}
+          key={slide.id}
           className="hero-grid"
           initial={{ opacity: 0, x: 28 }}
           animate={{ opacity: 1, x: 0 }}
@@ -97,12 +120,12 @@ export function BannerCarousel() {
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
           <div className="hero-copy">
-            <span className="hero-kicker"><span className="live-dot" />{slide.kicker}</span>
-            <h1>{slide.title}</h1>
-            <p>{slide.text}</p>
+            <span className="hero-kicker"><span className="live-dot" />{t(slide.kicker)}</span>
+            <h1>{t(slide.title)}</h1>
+            <p>{t(slide.text)}</p>
             <div className="hero-actions">
-              <Link className="btn accent" to={slide.to}>{slide.cta}<span aria-hidden>→</span></Link>
-              <Link className="hero-secondary" to={slide.secondaryTo}>{slide.secondary}</Link>
+              <Link className="btn accent" to={slide.to}>{t(slide.cta)}<span aria-hidden>→</span></Link>
+              <Link className="hero-secondary" to={slide.secondaryTo}>{t(slide.secondary)}</Link>
             </div>
           </div>
           <div className="hero-side">
@@ -115,24 +138,24 @@ export function BannerCarousel() {
               ))}
             </div>
             <div className="hero-callout">
-              <span className="hero-callout-label">WHY NEGO</span>
-              <h3>{slide.calloutTitle}</h3>
-              <p>{slide.callout}</p>
+              <span className="hero-callout-label">{t("hero.whyNego")}</span>
+              <h3>{t(slide.calloutTitle)}</h3>
+              <p>{t(slide.callout)}</p>
               <div className="hero-stat">
-                <strong>{slide.stat}</strong>
-                <span>{slide.statLabel}</span>
+                <strong>{slide.stat.startsWith("hero.") ? t(slide.stat) : slide.stat}</strong>
+                <span>{t(slide.statLabel)}</span>
               </div>
             </div>
           </div>
         </motion.div>
       </AnimatePresence>
       <div className="hero-footer">
-        <div className="hero-dots" aria-label="Choose banner">
+        <div className="hero-dots" aria-label={t("hero.chooseBanner")}>
           {SLIDES.map((entry, i) => (
             <button
-              key={entry.title}
+              key={entry.id}
               className={`hero-dot ${i === index ? "active" : ""}`}
-              aria-label={`Show banner ${i + 1}`}
+              aria-label={t("hero.showBanner", { number: i + 1 })}
               aria-current={i === index ? "true" : undefined}
               onClick={() => setIndex(i)}
             />

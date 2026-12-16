@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductRail, type ProductHit } from "../ProductRail";
+import { I18nProvider } from "../../lib/i18n";
 
 const captured = vi.hoisted(() => ({ layoutIds: [] as string[] }));
 
@@ -48,10 +49,12 @@ describe("ProductRail integration", () => {
 
   it("namespaces shared-layout IDs when the same product appears in multiple rails", () => {
     render(
-      <MemoryRouter>
-        <ProductRail {...props("fresh-picks")} products={[product]} />
-        <ProductRail {...props("under-50")} products={[product]} />
-      </MemoryRouter>,
+      <I18nProvider>
+        <MemoryRouter>
+          <ProductRail {...props("fresh-picks")} products={[product]} />
+          <ProductRail {...props("under-50")} products={[product]} />
+        </MemoryRouter>
+      </I18nProvider>,
     );
 
     expect(captured.layoutIds).toContain("fresh-picks:product-image-amul-taaza");
@@ -62,16 +65,18 @@ describe("ProductRail integration", () => {
   });
 
   it("shows one terminal error without a perpetual skeleton", () => {
-    render(<MemoryRouter><ProductRail {...props("fresh-picks")} products={null} error="Catalog unavailable" /></MemoryRouter>);
+    render(<I18nProvider><MemoryRouter><ProductRail {...props("fresh-picks")} products={null} error="Catalog unavailable" /></MemoryRouter></I18nProvider>);
     expect(screen.getByText("Could not load products")).toBeInTheDocument();
     expect(document.querySelectorAll(".skeleton-card")).toHaveLength(0);
   });
 
   it("omits curated rails when the shared catalog request failed", () => {
     const { container } = render(
-      <MemoryRouter>
-        <ProductRail {...props("breakfast")} products={null} error="Catalog unavailable" hideOnError />
-      </MemoryRouter>,
+      <I18nProvider>
+        <MemoryRouter>
+          <ProductRail {...props("breakfast")} products={null} error="Catalog unavailable" hideOnError />
+        </MemoryRouter>
+      </I18nProvider>,
     );
     expect(container).toBeEmptyDOMElement();
   });

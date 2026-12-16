@@ -5,7 +5,8 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLocation } from "../lib/location";
-import { metres, productName, rupees } from "../lib/format";
+import { metres, productName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { Empty, ProductCardSkeleton, ShopCardSkeleton } from "../components/ui";
 import { BannerCarousel } from "../components/BannerCarousel";
 import { ProductRail, type ProductHit } from "../components/ProductRail";
@@ -49,6 +50,7 @@ interface NearbyRider {
 export default function Home() {
   const { location } = useLocation();
   const { token } = useAuth();
+  const { t } = useI18n();
   const [shops, setShops] = useState<ShopSummary[] | null>(null);
   const [riders, setRiders] = useState<NearbyRider[] | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
@@ -154,20 +156,20 @@ export default function Home() {
   const showResults = Boolean(query.trim() || activeCategory);
   const openShops = shops?.filter((shop) => shop.isAcceptingOrders).length;
   const hour = now.getHours();
-  const greeting = hour >= 5 && hour < 12
-    ? "Good morning"
+  const greetingKey = hour >= 5 && hour < 12
+    ? "home.greeting.morning"
     : hour >= 12 && hour < 17
-      ? "Good afternoon"
+      ? "home.greeting.afternoon"
       : hour >= 17 && hour < 22
-        ? "Good evening"
-        : "Up late? We’re local";
-  const daypartMessage = hour >= 5 && hour < 12
-    ? "Fresh essentials for a fresh start."
+        ? "home.greeting.evening"
+        : "home.greeting.late";
+  const daypartKey = hour >= 5 && hour < 12
+    ? "home.daypart.morning"
     : hour >= 12 && hour < 17
-      ? "Your neighbourhood, ready when you are."
+      ? "home.daypart.afternoon"
       : hour >= 17 && hour < 22
-        ? "Dinner essentials and daily favourites."
-        : "Everyday essentials from shops nearby.";
+        ? "home.daypart.evening"
+        : "home.daypart.late";
 
   function clearSearch() {
     setQuery("");
@@ -179,12 +181,12 @@ export default function Home() {
     <div className="page home-page">
       <motion.div className="welcome-strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <div>
-          <span className="welcome-overline">{greeting}, Chennai <span aria-hidden className="icon-inline"><Icon name="sparkles" size={11} /></span></span>
-          <p>{daypartMessage}</p>
+          <span className="welcome-overline">{t(greetingKey)}, Chennai <span aria-hidden className="icon-inline"><Icon name="sparkles" size={11} /></span></span>
+          <p>{t(daypartKey)}</p>
         </div>
         <span className={`neighbourhood-status ${openShops ? "online" : ""}`}>
           <span className="live-dot" />
-          {shops === null ? "Finding local shops…" : `${openShops ?? 0} shops open nearby`}
+          {shops === null ? t("home.findingShops") : t("home.shopsOpen", { count: openShops ?? 0 })}
         </span>
       </motion.div>
 
@@ -197,13 +199,13 @@ export default function Home() {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search for atta, milk, tomatoes…"
-          aria-label="Search products"
+          placeholder={t("home.searchPlaceholder")}
+          aria-label={t("home.searchPlaceholder")}
         />
         {query ? (
-          <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">×</button>
+          <button className="search-clear" onClick={() => setQuery("")} aria-label={t("home.clearSearch")}>×</button>
         ) : (
-          <span className="search-hint">{searching ? "searching…" : "within 1 km"}</span>
+          <span className="search-hint">{searching ? t("home.searching") : t("home.within1km")}</span>
         )}
       </div>
 
@@ -227,10 +229,10 @@ export default function Home() {
         <section className="section search-results">
           <div className="section-head">
             <div>
-              <span className="section-eyebrow">DISCOVERY</span>
-              <h2>{query.trim() ? `Results for “${query.trim()}”` : "In this aisle"}</h2>
+              <span className="section-eyebrow">{t("home.discovery")}</span>
+              <h2>{query.trim() ? t("home.resultsFor", { query: query.trim() }) : t("home.inAisle")}</h2>
             </div>
-            <button className="section-link" onClick={clearSearch}>Clear <span>×</span></button>
+            <button className="section-link" onClick={clearSearch}>{t("home.clear")} <span>×</span></button>
           </div>
           <SkeletonFade
             isLoaded={products !== null}
@@ -241,7 +243,7 @@ export default function Home() {
             }
             content={
               products && products.length === 0 ? (
-                <Empty glyph="search" title="Nothing in this aisle yet" hint="Try milk, eggs, atta or tomato—or send shops a price request." />
+                <Empty glyph="search" title={t("home.noResults.title")} hint={t("home.noResults.hint")} />
               ) : (
                 <StaggeredList staggerMs={40} containerProps={{ className: "search-product-grid" }}>
                   {products?.map((product, index) => {
@@ -271,8 +273,8 @@ export default function Home() {
           <section className="section category-section">
             <div className="section-head">
               <div>
-                <span className="section-eyebrow">SHOP BY AISLE</span>
-                <h2>What are you looking for?</h2>
+                <span className="section-eyebrow">{t("home.aisle.eyebrow")}</span>
+                <h2>{t("home.aisle.title")}</h2>
               </div>
             </div>
             <div className="category-grid">
@@ -299,18 +301,18 @@ export default function Home() {
 
           <ProductRail
             id="fresh-picks"
-            eyebrow="CURATED NEAR YOU"
-            title="Fresh picks"
-            actionLabel="Bid your price"
+            eyebrow="rail.fresh.eyebrow"
+            title="rail.fresh.title"
+            actionLabel="rail.fresh.action"
             actionTo="/bids/new"
             products={railProducts}
             error={railError}
           />
           <ProductRail
             id="breakfast"
-            eyebrow="START THE DAY"
-            title="Breakfast essentials"
-            actionLabel="Build a breakfast basket"
+            eyebrow="rail.breakfast.eyebrow"
+            title="rail.breakfast.title"
+            actionLabel="rail.breakfast.action"
             actionTo="/bids/new"
             products={railProducts}
             error={railError}
@@ -319,9 +321,9 @@ export default function Home() {
           />
           <ProductRail
             id="under-50"
-            eyebrow="EVERYDAY VALUE"
-            title="Under ₹50"
-            actionLabel="Bid on value picks"
+            eyebrow="rail.under50.eyebrow"
+            title="rail.under50.title"
+            actionLabel="rail.under50.action"
             actionTo="/bids/new"
             products={railProducts}
             error={railError}
@@ -330,9 +332,9 @@ export default function Home() {
           />
 
           <section className="trust-strip" aria-label="Why shop with nego">
-            <div><span><Icon name="globe" size={18} /></span><p><strong>Truly local</strong><small>Independent shops near you</small></p></div>
-            <div><span><Icon name="shield" size={18} /></span><p><strong>Secure handoff</strong><small>Rotating delivery codes</small></p></div>
-            <div><span><Icon name="scale" size={18} /></span><p><strong>Fair by design</strong><small>Transparent landed totals</small></p></div>
+            <div><span><Icon name="globe" size={18} /></span><p><strong>{t("trust.local.title")}</strong><small>{t("trust.local.text")}</small></p></div>
+            <div><span><Icon name="shield" size={18} /></span><p><strong>{t("trust.secure.title")}</strong><small>{t("trust.secure.text")}</small></p></div>
+            <div><span><Icon name="scale" size={18} /></span><p><strong>{t("trust.fair.title")}</strong><small>{t("trust.fair.text")}</small></p></div>
           </section>
         </>
       )}
@@ -342,19 +344,19 @@ export default function Home() {
       <section className="section" id="nearby">
         <div className="section-head">
           <div>
-            <span className="section-eyebrow">YOUR NEIGHBOURHOOD</span>
-            <h2>Nearby shops</h2>
+            <span className="section-eyebrow">{t("home.nearby.eyebrow")}</span>
+            <h2>{t("home.nearby.title")}</h2>
           </div>
-          <p>within 1 km of {location.label}</p>
+          <p>{t("home.nearby.within", { location: location.label })}</p>
         </div>
         <SkeletonFade
           isLoaded={shops !== null || shopError !== null}
           skeleton={<div className="shop-grid">{[0, 1, 2].map((item) => <ShopCardSkeleton key={item} />)}</div>}
           content={
             <>
-              {shopError ? <Empty glyph="alert" title="Could not load shops" hint={shopError} /> : null}
+              {shopError ? <Empty glyph="alert" title={t("home.shopsError")} hint={shopError} /> : null}
               {!shopError && shops?.length === 0 ? (
-                <Empty glyph="scooter" title="No shops deliver here yet" hint="We are expanding across Chennai. Try T. Nagar." />
+                <Empty glyph="scooter" title={t("home.noShops.title")} hint={t("home.noShops.hint")} />
               ) : null}
               {shops && shops.length > 0 ? (
                 <div className="shop-grid">
@@ -380,10 +382,10 @@ export default function Home() {
         <section className="section" id="nearby-riders">
           <div className="section-head">
             <div>
-              <span className="section-eyebrow">DELIVERY NEAR YOU</span>
-              <h2>Nearby riders</h2>
+              <span className="section-eyebrow">{t("home.riders.eyebrow")}</span>
+              <h2>{t("home.riders.title")}</h2>
             </div>
-            <p>within 2 km of {location.label}</p>
+            <p>{t("home.riders.within", { location: location.label })}</p>
           </div>
           <div className="shop-grid">
             {riders.map((rider, index) => (
@@ -405,7 +407,7 @@ export default function Home() {
                         <span>{rider.distanceBandM === 0 ? "within 500 m" : `~${metres(rider.distanceBandM)} away`}</span>
                       </div>
                     </div>
-                    <span className={`badge ${rider.busy ? "neutral" : "accent"}`}>{rider.busy ? "On a delivery" : "Available"}</span>
+                    <span className={`badge ${rider.busy ? "neutral" : "accent"}`}>{rider.busy ? t("home.rider.onDelivery") : t("home.rider.available")}</span>
                   </div>
                 </div>
               </motion.div>
@@ -416,14 +418,14 @@ export default function Home() {
 
       <section className="buy-modes">
         <div className="buy-modes-intro">
-          <span className="section-eyebrow">BUY YOUR WAY</span>
-          <h2>One market. Three ways to shop.</h2>
-          <p>Speed when you need it. Price discovery when you want it.</p>
+          <span className="section-eyebrow">{t("buyModes.eyebrow")}</span>
+          <h2>{t("buyModes.title")}</h2>
+          <p>{t("buyModes.subtitle")}</p>
         </div>
         <div className="buy-mode-grid">
-          <div><span><Icon name="bolt" size={18} /></span><strong>Fixed</strong><p>Add to basket and checkout at listed prices.</p></div>
-          <div className="featured"><span><Icon name="bids" size={18} /></span><strong>Bid</strong><p>Name your target and let nearby shops respond.</p></div>
-          <div><span><Icon name="chat" size={18} /></span><strong>Quote</strong><p>Let the shop inspect your list and price it for you.</p></div>
+          <div><span><Icon name="bolt" size={18} /></span><strong>{t("buyModes.fixed.title")}</strong><p>{t("buyModes.fixed.text")}</p></div>
+          <div className="featured"><span><Icon name="bids" size={18} /></span><strong>{t("buyModes.bid.title")}</strong><p>{t("buyModes.bid.text")}</p></div>
+          <div><span><Icon name="chat" size={18} /></span><strong>{t("buyModes.quote.title")}</strong><p>{t("buyModes.quote.text")}</p></div>
         </div>
       </section>
     </div>
@@ -432,6 +434,7 @@ export default function Home() {
 }
 
 export function ShopCard({ shop }: { shop: ShopSummary }) {
+  const { t, formatMoney } = useI18n();
   return (
     <Link className="shop-card" to={`/shops/${shop.id}`}>
       <div className={`shop-card-accent shop-tone-${shopTone(shop.id)}`} aria-hidden>
@@ -461,18 +464,18 @@ export function ShopCard({ shop }: { shop: ShopSummary }) {
         <span className="shop-open-indicator" aria-hidden>↗</span>
       </div>
       <div className="shop-delivery-row">
-        <span><b>{shop.prepTimeMinutes} min</b><small>prep time</small></span>
+        <span><b>{shop.prepTimeMinutes} min</b><small>{t("shop.prepTime")}</small></span>
         <i />
-        <span><b>{rupees(shop.deliveryFeePaise)}</b><small>delivery</small></span>
+        <span><b>{formatMoney(shop.deliveryFeePaise)}</b><small>{t("shop.delivery")}</small></span>
         <i />
-        <span><b>{shop.listingCount ?? "Local"}</b><small>{shop.listingCount ? "products" : "favourites"}</small></span>
+        <span><b>{shop.listingCount ?? t("shop.local")}</b><small>{shop.listingCount ? t("shop.products") : t("shop.favourites")}</small></span>
       </div>
       <div className="shop-foot">
         <span className={`badge ${shop.isAcceptingOrders ? "open" : "neutral"}`}>
           {shop.isAcceptingOrders ? <span className="live-dot" /> : null}
-          {shop.isAcceptingOrders ? "Open now" : "Closed"}
+          {shop.isAcceptingOrders ? t("shop.openNow") : t("shop.closed")}
         </span>
-        <span className="shop-browse">Browse shop <b>→</b></span>
+        <span className="shop-browse">{t("shop.browse")} <b>→</b></span>
       </div>
     </Link>
   );

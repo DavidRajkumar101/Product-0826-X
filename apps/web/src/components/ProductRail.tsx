@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { productName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { ProductCard } from "./ProductCard";
 import { Empty, ProductCardSkeleton } from "./ui";
 import { StaggeredList, SkeletonFade } from "./motion";
@@ -39,6 +40,7 @@ export function ProductRail({
   filter,
   hideOnError = false,
 }: ProductRailProps) {
+  const { t } = useI18n();
   if (error && hideOnError) return null;
   const visibleProducts = products?.filter((product) => filter?.(product) ?? true) ?? null;
   if (visibleProducts && visibleProducts.length === 0) return null;
@@ -47,10 +49,10 @@ export function ProductRail({
     <section className="section" id={id}>
       <div className="section-head">
         <div>
-          <span className="section-eyebrow">{eyebrow}</span>
-          <h2>{title}</h2>
+          <span className="section-eyebrow">{t(eyebrow)}</span>
+          <h2>{t(title)}</h2>
         </div>
-        <Link className="section-link" to={actionTo}>{actionLabel} <span>→</span></Link>
+        <Link className="section-link" to={actionTo}>{t(actionLabel)} <span>→</span></Link>
       </div>
       <SkeletonFade
         isLoaded={Boolean(products || error)}
@@ -61,7 +63,7 @@ export function ProductRail({
         }
         content={
           <>
-            {error ? <Empty glyph="alert" title="Could not load products" hint={error} /> : null}
+            {error ? <Empty glyph="alert" title={t("error.products")} hint={error} /> : null}
             {visibleProducts && visibleProducts.length > 0 ? (
               <StaggeredList staggerMs={40} containerProps={{ className: "product-rail" }}>
                 {visibleProducts.map((product, index) => {
@@ -79,7 +81,7 @@ export function ProductRail({
                       index={index}
                       productId={product.id}
                       layoutScope={`${id}:`}
-                      action={<Link className="btn sm secondary" to={bidUrl}>Bid</Link>}
+                      action={<Link className="btn sm secondary" to={bidUrl}>{t("action.bid")}</Link>}
                     />
                   );
                 })}

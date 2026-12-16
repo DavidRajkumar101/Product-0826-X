@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useState } from "react";
+import { useI18n } from "../lib/i18n";
 
 const APK_URL = "https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk";
 const DISMISS_KEY = "nego.android-install.dismissed";
@@ -18,6 +19,7 @@ function dismissed(): boolean {
 }
 
 export function AppInstallCard({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
   const [hidden, setHidden] = useState(dismissed);
   const [busy, setBusy] = useState(false);
@@ -59,26 +61,26 @@ export function AppInstallCard({ compact = false }: { compact?: boolean }) {
     <section className={`app-install-card ${compact ? "compact" : ""}`} aria-labelledby={compact ? "app-install-compact-heading" : "app-install-heading"}>
       <div className="app-install-icon" aria-hidden>↓</div>
       <div className="app-install-copy">
-        <span className="section-eyebrow">TAKE NEGO WITH YOU</span>
-        <h2 id={compact ? "app-install-compact-heading" : "app-install-heading"}>Get the nego app</h2>
-        <p>Faster access, precise GPS and order updates on your Android phone.</p>
+        <span className="section-eyebrow">{t("install.kicker")}</span>
+        <h2 id={compact ? "app-install-compact-heading" : "app-install-heading"}>{t("install.title")}</h2>
+        <p>{t("install.body")}</p>
         <div className="row wrap app-install-actions">
           <a className="btn" href={APK_URL} target="_blank" rel="noreferrer" download="nego-android.apk">
-            Download Android app <span aria-hidden>↓</span>
+            {t("install.download")} <span aria-hidden>↓</span>
           </a>
           {promptEvent ? (
             <button type="button" className="btn secondary" disabled={busy} onClick={() => void installWebApp()}>
-              {busy ? "Opening installer…" : "Install web app"}
+              {busy ? t("install.opening") : t("install.web")}
             </button>
           ) : null}
         </div>
-        <small>Latest Android release · APK download from GitHub Releases</small>
+        <small>{t("install.latest")}</small>
         <details className="install-instructions">
-          <summary>How to install the APK</summary>
+          <summary>{t("install.instructions")}</summary>
           <ol>
-            <li>Download the APK on your Android phone.</li>
-            <li>Open it and allow installation from this source if Android asks.</li>
-            <li>Install nego, then disable that source permission again.</li>
+            <li>{t("install.step1")}</li>
+            <li>{t("install.step2")}</li>
+            <li>{t("install.step3")}</li>
           </ol>
         </details>
       </div>

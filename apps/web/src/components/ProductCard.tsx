@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { rupees } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { ProductImage } from "./ProductImage";
 import type { IconName } from "./Icon";
 
@@ -36,6 +36,7 @@ export function ProductCard({
   productId,
   layoutScope = "",
 }: ProductCardProps) {
+  const { t, formatMoney } = useI18n();
   const discount = mrpPaise && pricePaise && mrpPaise > pricePaise
     ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100)
     : 0;
@@ -65,8 +66,8 @@ export function ProductCard({
       </div>
       <div className="product-card-bottom">
         <div className="price-tag">
-          {pricePaise ? rupees(pricePaise) : "Price on request"}
-          {mrpPaise && pricePaise && mrpPaise > pricePaise ? <s>{rupees(mrpPaise)}</s> : null}
+          {pricePaise ? formatMoney(pricePaise) : t("product.priceOnRequest")}
+          {mrpPaise && pricePaise && mrpPaise > pricePaise ? <s>{formatMoney(mrpPaise)}</s> : null}
         </div>
         {action}
       </div>

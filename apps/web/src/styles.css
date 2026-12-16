@@ -2902,3 +2902,18 @@ body { background: var(--bg); }
   border-color: var(--brand-border); background: var(--brand-soft); color: var(--brand-text);
 }
 .auth-language { display: grid; gap: 8px; margin-bottom: 16px; }
+
+/* Indic labels can be longer than English; wrap rather than clip at narrow widths. */
+.welcome-strip > * { min-width: 0; }
+@media (max-width: 360px) {
+  .welcome-strip { flex-wrap: wrap; }
+  .neighbourhood-status { max-width: 100%; white-space: normal; line-height: 1.35; }
+  .bottom-nav a { min-width: 0; padding-inline: 6px; }
+  .bottom-nav a > span:not(.nav-icon):not(.nav-badge) {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .section-head .section-link {
+    max-width: 100%; min-width: 0; white-space: normal;
+    flex-wrap: wrap; line-height: 1.35; overflow-wrap: anywhere;
+  }
+}
