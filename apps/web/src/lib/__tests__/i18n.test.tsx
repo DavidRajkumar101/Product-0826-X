@@ -1,0 +1,81 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { I18nProvider, LANGUAGES, TRANSLATIONS, useI18n, useLocalizedStatus } from "../i18n";
+import { STATUS_LABELS } from "../format";
+
+function Probe() {
+  const { language, languages, setLanguage, t, formatMoney } = useI18n();
+  const status = useLocalizedStatus();
+  return (
+    <div>
+      <span data-testid="language">{language}</span>
+      <span data-testid="home">{t("nav.home")}</span>
+      <span data-testid="fallback">{t("missing.key")}</span>
+      <span data-testid="money">{formatMoney(2600)}</span>
+      <span data-testid="status">{status("CONFIRMED")}</span>
+      <span data-testid="error">{t("error.network")}</span>
+      {languages.map((entry) => (
+        <button key={entry.code} onClick={() => setLanguage(entry.code)}>{entry.nativeName}</button>
+      ))}
+    </div>
+  );
+}
+
+function renderProvider() {
+  return render(<I18nProvider><Probe /></I18nProvider>);
+}
+
+describe("I18nProvider", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.lang = "";
+  });
+
+  it("defaults to English and formats whole rupees without changing paise arithmetic", () => {
+    renderProvider();
+    expect(screen.getByTestId("language")).toHaveTextContent("en-IN");
+    expect(screen.getByTestId("home")).toHaveTextContent("Home");
+    expect(screen.getByTestId("money")).toHaveTextContent(/^₹\s*26$/);
+    expect(screen.getByTestId("fallback")).toHaveTextContent("missing.key");
+    expect(screen.getByTestId("status")).toHaveTextContent("Confirmed");
+  });
+
+  it("switches to Hindi, persists the choice and updates html lang", () => {
+    renderProvider();
+    fireEvent.click(screen.getByRole("button", { name: "हिन्दी" }));
+    expect(screen.getByTestId("language")).toHaveTextContent("hi-IN");
+    expect(screen.getByTestId("home")).toHaveTextContent("होम");
+    expect(localStorage.getItem("nego.language")).toBe("hi-IN");
+    expect(document.documentElement.lang).toBe("hi-IN");
+  });
+
+  it("switches to Tamil and keeps English fallback for an unknown key", () => {
+    renderProvider();
+    fireEvent.click(screen.getByRole("button", { name: "தமிழ்" }));
+    expect(screen.getByTestId("language")).toHaveTextContent("ta-IN");
+    expect(screen.getByTestId("home")).toHaveTextContent("முகப்பு");
+    expect(screen.getByTestId("fallback")).toHaveTextContent("missing.key");
+  });
+
+  it("ignores an invalid stored language", () => {
+    localStorage.setItem("nego.language", "not-a-locale");
+    renderProvider();
+    expect(screen.getByTestId("language")).toHaveTextContent("en-IN");
+  });
+
+  it("has native names and non-empty values for all three languages", () => {
+    expect(LANGUAGES.map((entry) => entry.nativeName)).toEqual(["English", "हिन्दी", "தமிழ்"]);
+    for (const language of LANGUAGES) {
+      for (const value of Object.values(TRANSLATIONS[language.code])) expect(value.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("maps every existing status in all three languages", () => {
+    for (const status of Object.keys(STATUS_LABELS)) {
+      for (const language of LANGUAGES) {
+        expect(TRANSLATIONS[language.code][`status.${status}`]?.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+});
