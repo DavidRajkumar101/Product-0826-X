@@ -7,6 +7,7 @@ import { isDevBuild } from "../lib/config";
 import { useLocation } from "../lib/location";
 import { rupees } from "../lib/format";
 import { useTheme } from "../lib/theme";
+import { useI18n } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import { CoachmarkProvider } from "./Coachmark";
 import { MorphSheet, haptic } from "./motion";
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { location, locating, locationError, useMyLocation } = useLocation();
   const { count, subtotalPaise } = useCart();
   const { choice, setChoice } = useTheme();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const route = useRouterLocation();
   const [condensed, setCondensed] = useState(false);
@@ -139,30 +141,30 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="bottom-nav">
         {role === "CUSTOMER" ? (
           <>
-            <NavItem to="/" icon="home" label="Home" end />
-            <NavItem to="/search" icon="search" label="Search" />
-            <NavItem to="/cart" icon="cart" label="Cart" badge={count} />
-            <NavItem to="/bids" icon="bids" label="Bids" />
-            <NavItem to="/orders" icon="orders" label="Orders" />
-            <NavItem to="/account" icon="user" label="You" />
+            <NavItem to="/" icon="home" label={t("nav.home")} end />
+            <NavItem to="/search" icon="search" label={t("nav.search")} />
+            <NavItem to="/cart" icon="cart" label={t("nav.cart")} badge={count} />
+            <NavItem to="/bids" icon="bids" label={t("nav.bids")} />
+            <NavItem to="/orders" icon="orders" label={t("nav.orders")} />
+            <NavItem to="/account" icon="user" label={t("nav.account")} />
           </>
         ) : null}
         {role === "MERCHANT" ? (
           <>
             <NavItem to="/merchant" icon="receipt" label="Counter" />
-            <NavItem to="/account" icon="user" label="You" />
+            <NavItem to="/account" icon="user" label={t("nav.account")} />
           </>
         ) : null}
         {role === "RIDER" ? (
           <>
             <NavItem to="/rider" icon="scooter" label="Runs" />
-            <NavItem to="/account" icon="user" label="You" />
+            <NavItem to="/account" icon="user" label={t("nav.account")} />
           </>
         ) : null}
         {role === "ADMIN" ? (
           <>
             <NavItem to="/admin" icon="chart" label="Ops" />
-            <NavItem to="/account" icon="user" label="You" />
+            <NavItem to="/account" icon="user" label={t("nav.account")} />
           </>
         ) : null}
       </nav>
@@ -196,16 +198,17 @@ function NavItem({
 
 export function AuthGate({ children, role }: { children: ReactNode; role?: string }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   if (!user) {
     return (
       <div className="empty" style={{ marginTop: 40 }}>
         <div className="glyph"><Icon name="lock" size={26} /></div>
-        <strong>Sign in to continue</strong>
+        <strong>{t("auth.continue")}</strong>
         {isDevBuild ? <p className="small">Use a demo account to explore the marketplace.</p> : null}
         <button className="btn" onClick={() => navigate("/login")}>
-          Sign in
+          {t("auth.signIn")}
         </button>
       </div>
     );
@@ -214,10 +217,10 @@ export function AuthGate({ children, role }: { children: ReactNode; role?: strin
     return (
       <div className="empty" style={{ marginTop: 40 }}>
         <div className="glyph"><Icon name="compass" size={26} /></div>
-        <strong>This area is for {role.toLowerCase()}s</strong>
-        <p className="small">You are signed in as {user.role.toLowerCase()}.</p>
+        <strong>{t("auth.areaFor", { role: role.toLowerCase() })}</strong>
+        <p className="small">{t("auth.signedInAs", { role: user.role.toLowerCase() })}</p>
         <button className="btn secondary" onClick={() => navigate(ROLE_HOME[user.role] ?? "/")}>
-          Go to my area
+          {t("auth.goToArea")}
         </button>
       </div>
     );

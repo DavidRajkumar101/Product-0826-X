@@ -6,6 +6,7 @@ import { AmbientBackground } from "./components/AmbientBackground";
 import { AuthProvider } from "./lib/auth";
 import { CartProvider } from "./lib/cart";
 import { LocationProvider } from "./lib/location";
+import { I18nProvider } from "./lib/i18n";
 import Home from "./pages/Home";
 
 const ShopPage = lazy(() => import("./pages/Shop"));
@@ -38,14 +39,16 @@ export default function App() {
       <AmbientBackground />
       <AuthProvider>
         <LocationProvider>
-          <CartProvider>
+          <I18nProvider>
+            <CartProvider>
             <Suspense fallback={<RouteLoader fullScreen />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="*" element={<AppShell><RoutedPages /></AppShell>} />
               </Routes>
             </Suspense>
-          </CartProvider>
+            </CartProvider>
+          </I18nProvider>
         </LocationProvider>
       </AuthProvider>
     </BrowserRouter>

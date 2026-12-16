@@ -8,6 +8,8 @@ import { Empty, Toast } from "../components/ui";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { AddressBook } from "../components/AddressBook";
 import { AppInstallCard } from "../components/AppInstallCard";
+import { LanguageSelector } from "../components/LanguageSelector";
+import { useI18n } from "../lib/i18n";
 import { Icon, type IconName } from "../components/Icon";
 import { useTheme } from "../lib/theme";
 import { NotificationPreferencesPanel } from "../components/notifications";
@@ -22,6 +24,7 @@ const ROLES = [
 
 export function Login() {
   const { login, user } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [role, setRole] = useState<(typeof ROLES)[number]["key"]>("CUSTOMER");
   const [phone, setPhone] = useState("");
@@ -66,6 +69,11 @@ export function Login() {
             <span className="section-eyebrow">WELCOME BACK</span>
             <h1>Sign in to nego</h1>
             <p className="lead">Choose your surface and sign in securely with your phone.</p>
+          </div>
+
+          <div className="auth-language">
+            <span className="section-eyebrow">{t("language.title")}</span>
+            <LanguageSelector />
           </div>
 
           {user ? <p className="signed-in-note"><span className="live-dot" /> Signed in as {user.role.toLowerCase()} · {user.phone}</p> : null}
@@ -129,6 +137,7 @@ export function Login() {
 
 export function Account() {
   const { user, token, logout } = useAuth();
+  const { t } = useI18n();
   const { choice, setChoice } = useTheme();
   const navigate = useNavigate();
   const resetCoachmarks = useResetCoachmarks();
@@ -183,6 +192,12 @@ export function Account() {
             {coachmarksReset ? "Coachmarks will replay" : "Replay coachmarks"}
           </button>
         </div>
+      </section>
+
+      <section className="panel stack">
+        <h2 style={{ fontSize: 17 }}>{t("language.title")}</h2>
+        <p className="small muted">{t("language.subtitle")}</p>
+        <LanguageSelector />
       </section>
 
       <section className="panel stack">

@@ -2889,3 +2889,16 @@ body { background: var(--bg); }
   color: var(--brand-text);
   box-shadow: 0 12px 28px -18px var(--brand);
 }
+
+/* ---------- Wave 10: language selection ---------- */
+.language-selector { display: flex; flex-wrap: wrap; gap: 8px; }
+.language-selector button {
+  flex: 1 1 100px; min-height: 44px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--ink-2); font-weight: 600;
+  white-space: normal; line-height: 1.35;
+}
+.language-selector button.active {
+  border-color: var(--brand-border); background: var(--brand-soft); color: var(--brand-text);
+}
+.auth-language { display: grid; gap: 8px; margin-bottom: 16px; }
