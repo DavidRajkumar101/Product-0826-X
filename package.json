@@ -35,6 +35,10 @@
     "vitest": "^2.1.9"
   },
   "dependencies": {
-    "@capacitor/haptics": "^6.0.3"
+    "@astryxdesign/cli": "^0.7.26",
+    "@astryxdesign/core": "^0.7.26",
+    "@astryxdesign/theme-neutral": "^0.7.26",
+    "@capacitor/haptics": "^6.0.3",
+    "@stylexjs/stylex": "^0.19.2"
   }
 }

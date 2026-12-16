@@ -131,6 +131,7 @@ Rules:
 | P-10 | Stubbed OTP/payments for local E2E | no (env: dev) | active |
 | P-11 | Harness memory (this SIM system) | no | active |
 | P-12 | Multi-feature releases need one verification and deployment plan | no | active |
+| P-13 | Astryx setup and generated conventions must be wired before component use | no | active |
 
 > These are the **model-agnostic** conventions harvested from `docs/`. They
 > encode code/environment constraints, not LLM-parse quirks, so a model change
@@ -443,4 +444,22 @@ Rules:
 - **Rationale:** The user wants multiple Indian languages with English primary. A typed dictionary is proportional to three languages and avoids a new dependency; explicit high-frequency translations protect payment/delivery trust copy better than runtime machine translation.
 - **Predicted:** Instant language switching without reload, no paise/status/backend behavior changes, no missing fallback or Indic overflow, and no reappearance of wallet controls.
 - **Observed:** Builder-check raised four gaps, resolved in the design: implementer-authored conservative drafts for later native review; selector on Login as well as Account; shared checkout/product children included; localization limited to customer surfaces with global helpers unchanged. Implementation plan saved at `docs/superpowers/plans/2026-12-16-wave10-i18n.md`; no product code changed yet.
+- **Decision:** kept
+
+---
+
+### P-13 — Astryx setup and generated conventions must be wired before component use
+
+- **Root cause:** Installing Astryx packages alone leaves components unstyled and theme checks incomplete; generated agent docs also need to be read and followed rather than treated as an install-only task.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `AGENTS.md`; `GEMINI.md`; `astryx-themes.js`; `astryx-themes.d.ts`; `apps/web/src/main.tsx`; `package.json`; `package-lock.json`
+
+#### Attempts
+
+##### A01 — 2026-12-16 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Installed `@astryxdesign/core`, `@stylexjs/stylex`, `@astryxdesign/theme-neutral`, and `@astryxdesign/cli`; ran `npx @astryxdesign/cli init` and `npx astryx theme add neutral`; read generated docs; imported reset/core CSS and wired the generated neutral theme at the app root. Added a root theme declaration for TypeScript.
+- **Rationale:** Generated instructions require stylesheets and a theme before Astryx components can render correctly; existing pages are preserved and extended instead of rewritten.
+- **Predicted:** Doctor reports no missing stylesheet/theme failures and the existing app builds with the generated theme module.
+- **Observed:** `astryx doctor` passes 24 checks with zero failures after setup; only the unrelated `astryx` name-on-PATH warning remains (`npx astryx` works). Production web build passed. The generated setup is committed separately from i18n product changes.
 - **Decision:** kept
