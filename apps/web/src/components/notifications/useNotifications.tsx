@@ -129,7 +129,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // Realtime listener: every known gateway event becomes a notification.
   useEffect(() => {
     if (!token || !user) return;
-    const socket = getSocket(token);
+    let cancelled = false;
+    let removeListeners: (() => void) | undefined;
+    void getSocket(token).then((socket) => {
+      if (cancelled) return;
 
     const onEvent = (event: string) => (params: Record<string, unknown>) => {
       const rendered = renderTemplate(event, params ?? {});
@@ -192,9 +195,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
     socket.on("connect", onConnect);
 
-    return () => {
+    removeListeners = () => {
       for (const [event, handler] of listeners) socket.off(event, handler);
       socket.off("connect", onConnect);
+    };
+    }).catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      removeListeners?.();
     };
   }, [token, user, pushToast]);
 

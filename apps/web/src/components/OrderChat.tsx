@@ -137,7 +137,8 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
   useEffect(() => {
     const requestIdentity = chatIdentity;
     if (!token || !requestIdentity) return;
-    const client = getSocket(token);
+    let cancelled = false;
+    let removeListener: (() => void) | undefined;
     const listener = (payload: { orderId: string; message: OrderMessage }) => {
       if (!mountedRef.current || identityRef.current !== requestIdentity) return;
       if (payload.orderId === orderId && payload.message?.orderId === orderId) {
@@ -145,9 +146,14 @@ export function OrderChat({ orderId, peerName = "your rider" }: { orderId: strin
         setLoaded(true);
       }
     };
-    client.on("order.message.created", listener);
+    void getSocket(token).then((client) => {
+      if (cancelled) return;
+      client.on("order.message.created", listener);
+      removeListener = () => client.off("order.message.created", listener);
+    }).catch(() => undefined);
     return () => {
-      client.off("order.message.created", listener);
+      cancelled = true;
+      removeListener?.();
     };
   }, [token, chatIdentity, orderId, appendMessage]);
 

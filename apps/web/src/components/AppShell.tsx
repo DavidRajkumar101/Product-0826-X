@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { NavLink, useLocation as useRouterLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "../lib/auth";
@@ -11,9 +11,13 @@ import { useI18n } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import { CoachmarkProvider } from "./Coachmark";
 import { MorphSheet, haptic } from "./motion";
-import { CartSheetContent } from "./CartSheetContent";
-import { NotificationsProvider, NotificationBell, ToastStack, PermissionGate } from "./notifications";
+const CartSheetContent = lazy(() => import("./CartSheetContent").then((module) => ({ default: module.CartSheetContent })));
 import { Toast } from "./ui";
+
+const NotificationsProvider = lazy(() => import("./NotificationsLayer").then((module) => ({ default: module.NotificationsProvider })));
+const NotificationBell = lazy(() => import("./NotificationsLayer").then((module) => ({ default: module.NotificationBell })));
+const ToastStack = lazy(() => import("./NotificationsLayer").then((module) => ({ default: module.ToastStack })));
+const PermissionGate = lazy(() => import("./NotificationsLayer").then((module) => ({ default: module.PermissionGate })));
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -75,6 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <CoachmarkProvider>
+      <Suspense fallback={null}>
       <NotificationsProvider>
       <div className="app-shell">
         <ToastStack />
@@ -141,7 +146,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClose={() => setCartSheetOpen(false)}
             fabRef={fabRef}
           >
-            <CartSheetContent onClose={() => setCartSheetOpen(false)} />
+            <Suspense fallback={null}>
+              <CartSheetContent onClose={() => setCartSheetOpen(false)} />
+            </Suspense>
           </MorphSheet>
         </>
       ) : null}
@@ -178,6 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
     </div>
       </NotificationsProvider>
+      </Suspense>
   </CoachmarkProvider>
 );
 }

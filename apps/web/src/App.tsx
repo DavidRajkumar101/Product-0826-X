@@ -7,8 +7,7 @@ import { AuthProvider } from "./lib/auth";
 import { CartProvider } from "./lib/cart";
 import { LocationProvider } from "./lib/location";
 import { I18nProvider } from "./lib/i18n";
-import Home from "./pages/Home";
-
+const Home = lazy(() => import("./pages/Home"));
 const ShopPage = lazy(() => import("./pages/Shop"));
 const CartPage = lazy(() => import("./pages/Cart"));
 const Merchant = lazy(() => import("./pages/Merchant"));
