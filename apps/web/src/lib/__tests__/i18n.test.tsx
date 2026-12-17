@@ -82,4 +82,13 @@ describe("I18nProvider", () => {
       }
     }
   });
+
+  it("maps stored payment and issue values used by order details", () => {
+    const keys = ["payment.method.CARD", "payment.status.COD_DUE", "issue.status.ACKNOWLEDGED"];
+    for (const key of keys) {
+      for (const language of LANGUAGES) {
+        expect(TRANSLATIONS[language.code][key]?.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
 });

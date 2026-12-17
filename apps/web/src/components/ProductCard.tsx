@@ -46,7 +46,7 @@ export function ProductCard({
       <motion.div layoutId={`${layoutScope}product-image-${productId}`} initial={false}>
         <ProductImage src={imageUrl} alt={name} icon={icon} fill />
       </motion.div>
-      {discount > 0 ? <span className="product-badge new">{discount}% OFF</span> : null}
+      {discount > 0 ? <span className="product-badge new">{t("product.discount", { percent: discount })}</span> : null}
       {eyebrow ? <span className="product-badge product-badge-right">{eyebrow}</span> : null}
     </>
   );

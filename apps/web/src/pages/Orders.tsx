@@ -276,11 +276,8 @@ export function OrderDetailPage() {
     return 0;
   }, [order]);
 
-  if (error) return <Empty glyph="alert" title={t("orders.unavailable")} hint={error} />;
-  if (!order) return <div className="page"><Skeleton height={160} /></div>;
-
-  const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order.status);
-  const canReorder = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(order.status);
+  const canCancel = ["CONFIRMED", "SHOP_ACCEPTED", "PREPARING"].includes(order?.status ?? "");
+  const canReorder = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(order?.status ?? "");
 
   // Wave 7 (task 3.3): slot suggestions for one-tap reorder.
   const [slotSuggestions, setSlotSuggestions] = useState<Array<{ id: string; start: string; end: string; remaining: number }> | null>(null);
@@ -295,7 +292,10 @@ export function OrderDetailPage() {
     return () => { cancelled = true; };
   }, [token, canReorder, order?.shopId]);
 
-  const lastHour = order ? new Date(order.placedAt).getHours() : null;
+  if (error) return <Empty glyph="alert" title={t("orders.unavailable")} hint={error} />;
+  if (!order) return <div className="page"><Skeleton height={160} /></div>;
+
+  const lastHour = new Date(order.placedAt).getHours();
 
   async function reorder() {
     if (!token) return;

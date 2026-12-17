@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 /**
  * SF-Symbols-like stroke icon set (24×24 grid, 1.8 stroke, round caps).
@@ -120,12 +120,13 @@ function renderPathsToString(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(renderPathsToString).join("");
   if (typeof node === "object" && "props" in (node as { props: unknown })) {
-    const el = node as { type: string; props: Record<string, unknown> };
+    const el = node as { type: unknown; props: Record<string, unknown> };
+    const children = renderPathsToString(el.props.children as ReactNode);
+    if (el.type === Fragment || typeof el.type !== "string") return children;
     const attrs = Object.entries(el.props)
       .filter(([k]) => k !== "children")
       .map(([k, v]) => ` ${k === "className" ? "class" : k}="${String(v)}"`)
       .join("");
-    const children = renderPathsToString(el.props.children as ReactNode);
     return `<${el.type}${attrs}>${children}</${el.type}>`;
   }
   return "";

@@ -2015,7 +2015,7 @@ body { background: var(--bg); }
   flex-direction: column;
   gap: 12px;
 }
-.cart-line {
+.cart-sheet .cart-line {
   display: grid;
   grid-template-columns: 56px 1fr auto auto auto;
   gap: 12px;
@@ -2353,7 +2353,7 @@ body { background: var(--bg); }
   flex-direction: column;
   gap: 12px;
 }
-.cart-line {
+.cart-sheet .cart-line {
   display: grid;
   grid-template-columns: 56px 1fr auto auto auto;
   gap: 12px;
@@ -2904,9 +2904,17 @@ body { background: var(--bg); }
 .auth-language { display: grid; gap: 8px; margin-bottom: 16px; }
 
 /* Indic labels can be longer than English; wrap rather than clip at narrow widths. */
+.basket-panel { grid-template-columns: minmax(0, 1fr); }
+.segmented { flex-wrap: wrap; max-width: 100%; }
+.segmented button { min-height: 44px; white-space: normal; }
 .welcome-strip > * { min-width: 0; }
+@media (max-width: 640px) {
+  .home-page .section-head > p { max-width: 100%; overflow: visible; white-space: normal; text-align: left; }
+}
 @media (max-width: 360px) {
   .welcome-strip { flex-wrap: wrap; }
+  .basket-panel .panel-title-row { flex-wrap: wrap; }
+  .basket-panel .panel-title-row .section-link { min-height: 44px; white-space: normal; }
   .neighbourhood-status { max-width: 100%; white-space: normal; line-height: 1.35; }
   .bottom-nav a { min-width: 0; padding-inline: 6px; }
   .bottom-nav a > span:not(.nav-icon):not(.nav-badge) {
