@@ -453,6 +453,13 @@ Rules:
 - **Observed:** Independent review found missing CARD/COD_DUE/ACKNOWLEDGED mappings and conditional order hooks; live detail testing also exposed React-Fragment SVG serialization and map-label collisions. The expanded matrix found bid grid/form overflow and install-dismiss overlap. All were fixed. Final results: domain 31/31, API 29/29, web 83/83, full `VERIFY OK`, 288 local + 288 public customer-view combinations with zero findings, Lighthouse contrast/target-size 1 in both themes, Astryx zero failures, Cloudflare `1bb69838-c4b2-45ec-8299-374ea88added`, and GitHub `v1.0.0-wave10-i18n` with matching local/remote APK digest. Native-language review and physical-handset GPS remain explicitly open.
 - **Decision:** kept (the broader collision gate caught real narrow-screen defects before release and verified the final public build)
 
+##### A14 — 2026-12-17 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added the user-authorized Wave 11 launch-polish design and native implementation plan: complete customer translations plus a permanent 12-view audit, copyable UUID-derived ticket references, backward-compatible saved-per-shop carts, lazy Home/Socket.IO, and one final deployment/release gate. Stable domain, provider credentials, native-language approval and physical-handset checks remain explicitly external.
+- **Rationale:** The user asked to action every suggested improvement. Independent testable tracks preserve marketplace invariants while allowing broad customer polish without multi-shop checkout, migrations, runtime translation or false production-readiness claims.
+- **Predicted:** Existing baskets and UUID routes migrate compatibly, all customer text remains covered by the 288-view matrix, initial JavaScript falls below 600 kB, and the verified web/APK release contains every code-actionable item.
+- **Observed:** Design and plan saved; implementation has not run yet.
+- **Decision:** kept
+
 ---
 
 ### P-13 — Astryx setup and generated conventions must be wired before component use
