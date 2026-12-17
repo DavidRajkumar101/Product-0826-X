@@ -2890,6 +2890,15 @@ body { background: var(--bg); }
   box-shadow: 0 12px 28px -18px var(--brand);
 }
 
+/* ---------- Wave 11: saved shop baskets ---------- */
+.saved-baskets { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
+.saved-baskets h2 { font-family: var(--display); font-size: 18px; }
+.saved-basket-list { display: grid; gap: 8px; }
+.saved-basket-button { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; min-height: 44px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); color: var(--ink-2); text-align: left; }
+.saved-basket-button > span:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.saved-basket-button small { color: var(--muted); }
+.saved-basket-resume { flex: 0 0 auto; color: var(--brand-text); font-weight: 700; white-space: nowrap; }
+
 /* ---------- Wave 10: language selection ---------- */
 .language-selector { display: flex; flex-wrap: wrap; gap: 8px; }
 .language-selector button {

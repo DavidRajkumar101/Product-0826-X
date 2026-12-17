@@ -13,6 +13,7 @@ import { CoachmarkProvider } from "./Coachmark";
 import { MorphSheet, haptic } from "./motion";
 import { CartSheetContent } from "./CartSheetContent";
 import { NotificationsProvider, NotificationBell, ToastStack, PermissionGate } from "./notifications";
+import { Toast } from "./ui";
 
 const ROLE_HOME: Record<string, string> = {
   CUSTOMER: "/",
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // CoachmarkProvider wraps the entire app shell to enable contextual coachmarks
   const { user } = useAuth();
   const { location, locating, locationError, useMyLocation } = useLocation();
-  const { count, subtotalPaise } = useCart();
+  const { count, subtotalPaise, switchInfo, clearSwitchInfo } = useCart();
   const { choice, setChoice } = useTheme();
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -63,6 +64,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!switchInfo) return;
+    const timer = window.setTimeout(clearSwitchInfo, 5000);
+    return () => window.clearTimeout(timer);
+  }, [switchInfo, clearSwitchInfo]);
+
   const role = user?.role ?? "CUSTOMER";
   const home = ROLE_HOME[role] ?? "/";
 
@@ -71,6 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <NotificationsProvider>
       <div className="app-shell">
         <ToastStack />
+        <Toast message={switchInfo ? t("cart.switchNotice", { from: switchInfo.fromShopName, to: switchInfo.toShopName }) : null} />
         <PermissionGate />
         <header className={`topbar ${condensed ? "condensed" : ""}`}>
           <NavLink to={home} aria-label="nego home">

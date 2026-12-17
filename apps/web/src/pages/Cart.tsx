@@ -10,6 +10,7 @@ import { useI18n } from "../lib/i18n";
 import { Empty, Field, Toast } from "../components/ui";
 import { ProductImage } from "../components/ProductImage";
 import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
+import { SavedBaskets } from "../components/SavedBaskets";
 
 interface Quote {
   itemsTotalPaise: number;
@@ -131,6 +132,7 @@ export default function CartPage() {
           <Link className="btn" to="/">{t("cart.explore")} <span>→</span></Link>
           <Link className="btn secondary" to="/bids/new">{t("cart.namePrice")}</Link>
         </div>
+        <SavedBaskets />
       </div>
     );
   }
@@ -295,6 +297,7 @@ export default function CartPage() {
           <div className="checkout-assurance"><span><Icon name="lock" size={16} /></span><p><strong>{t("cart.assuranceTitle")}</strong><small>{t("cart.assuranceText")}</small></p></div>
         </aside>
       </div>
+      <SavedBaskets />
       <Toast message={toast} />
     </div>
   );

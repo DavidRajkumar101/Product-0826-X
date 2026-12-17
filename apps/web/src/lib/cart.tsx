@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 export interface CartLine {
@@ -13,47 +13,105 @@ export interface CartLine {
   imageUrl?: string | null;
 }
 
-interface CartState {
+export interface StoredCart {
   shopId: string | null;
   shopName: string | null;
   lines: CartLine[];
+}
+
+interface SwitchInfo {
+  fromShopName: string;
+  toShopName: string;
+}
+
+interface CartState extends StoredCart {
+  savedBaskets: StoredCart[];
+  switchInfo: SwitchInfo | null;
   add: (shopId: string, shopName: string, line: Omit<CartLine, "quantity">, delta?: number) => void;
   setQuantity: (shopProductId: string, quantity: number) => void;
+  resumeBasket: (shopId: string) => void;
+  clearSwitchInfo: () => void;
   clear: () => void;
   count: number;
   subtotalPaise: number;
 }
 
-const STORAGE_KEY = "nego.cart";
-const CartContext = createContext<CartState | null>(null);
-
-interface StoredCart {
-  shopId: string | null;
-  shopName: string | null;
-  lines: CartLine[];
+interface CartStore {
+  activeShopId: string | null;
+  baskets: Record<string, StoredCart>;
 }
 
-function read(): StoredCart {
+const STORAGE_KEY = "nego.cart";
+const BASKETS_KEY = "nego.cartsByShop";
+const EMPTY_CART: StoredCart = { shopId: null, shopName: null, lines: [] };
+const CartContext = createContext<CartState | null>(null);
+
+function readActive(): StoredCart {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as StoredCart;
+    if (raw) {
+      const value = JSON.parse(raw) as StoredCart;
+      if (value && Array.isArray(value.lines)) return value;
+    }
   } catch {
-    /* ignore */
+    // Invalid or unavailable storage falls back to an empty active basket.
   }
-  return { shopId: null, shopName: null, lines: [] };
+  return EMPTY_CART;
+}
+
+function readBaskets(): Record<string, StoredCart> {
+  try {
+    const raw = localStorage.getItem(BASKETS_KEY);
+    if (!raw) return {};
+    const value = JSON.parse(raw) as Record<string, StoredCart>;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter(([shopId, basket]) => shopId && basket && Array.isArray(basket.lines)),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function initialStore(): CartStore {
+  const active = readActive();
+  const baskets = readBaskets();
+  if (active.shopId && active.lines.length > 0) baskets[active.shopId] = active;
+  return { activeShopId: active.shopId, baskets };
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<StoredCart>(read);
+  const [store, setStore] = useState<CartStore>(initialStore);
+  const [switchInfo, setSwitchInfo] = useState<SwitchInfo | null>(null);
+  const storeRef = useRef(store);
+
+  const update = useCallback((updater: (current: CartStore) => CartStore) => {
+    const next = updater(storeRef.current);
+    storeRef.current = next;
+    setStore(next);
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
-  }, [cart]);
+    try {
+      localStorage.setItem(BASKETS_KEY, JSON.stringify(store.baskets));
+      const active = store.activeShopId ? store.baskets[store.activeShopId] ?? EMPTY_CART : EMPTY_CART;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(active));
+    } catch {
+      // In-memory baskets still work when storage is unavailable.
+    }
+  }, [store]);
 
   const add = useCallback<CartState["add"]>((shopId, shopName, line, delta = 1) => {
-    setCart((current) => {
-      // A cart belongs to one shop: switching shops starts a new basket.
-      const base = current.shopId === shopId ? current : { shopId, shopName, lines: [] };
+    const current = storeRef.current;
+    const active = current.activeShopId ? current.baskets[current.activeShopId] ?? EMPTY_CART : EMPTY_CART;
+    if (active.shopId !== shopId && active.lines.length > 0) {
+      setSwitchInfo({ fromShopName: active.shopName ?? "Previous shop", toShopName: shopName || "New shop" });
+    } else {
+      setSwitchInfo(null);
+    }
+    update((latest) => {
+      const currentActive = latest.activeShopId ? latest.baskets[latest.activeShopId] ?? EMPTY_CART : EMPTY_CART;
+      const base = currentActive.shopId === shopId ? currentActive : { shopId, shopName, lines: [] as CartLine[] };
       const existing = base.lines.find((entry) => entry.shopProductId === line.shopProductId);
       const lines = existing
         ? base.lines.map((entry) =>
@@ -62,26 +120,61 @@ export function CartProvider({ children }: { children: ReactNode }) {
               : entry,
           )
         : [...base.lines, { ...line, quantity: Math.min(line.stockQty, delta) }];
-      return { shopId, shopName, lines: lines.filter((entry) => entry.quantity > 0) };
+      const nextActive = { shopId, shopName: shopName || base.shopName, lines: lines.filter((entry) => entry.quantity > 0) };
+      return { activeShopId: shopId, baskets: { ...latest.baskets, [shopId]: nextActive } };
     });
-  }, []);
+  }, [update]);
 
   const setQuantity = useCallback<CartState["setQuantity"]>((shopProductId, quantity) => {
-    setCart((current) => ({
-      ...current,
-      lines: current.lines
-        .map((line) => (line.shopProductId === shopProductId ? { ...line, quantity } : line))
-        .filter((line) => line.quantity > 0),
-    }));
-  }, []);
+    update((current) => {
+      if (!current.activeShopId) return current;
+      const active = current.baskets[current.activeShopId];
+      if (!active) return current;
+      const nextActive = {
+        ...active,
+        lines: active.lines
+          .map((line) => (line.shopProductId === shopProductId ? { ...line, quantity } : line))
+          .filter((line) => line.quantity > 0),
+      };
+      return { ...current, baskets: { ...current.baskets, [current.activeShopId]: nextActive } };
+    });
+  }, [update]);
 
-  const clear = useCallback(() => setCart({ shopId: null, shopName: null, lines: [] }), []);
+  const resumeBasket = useCallback((shopId: string) => {
+    setSwitchInfo(null);
+    update((current) => current.baskets[shopId]?.lines.length ? { ...current, activeShopId: shopId } : current);
+  }, [update]);
+
+  const clearSwitchInfo = useCallback(() => setSwitchInfo(null), []);
+
+  const clear = useCallback(() => {
+    setSwitchInfo(null);
+    update((current) => {
+      if (!current.activeShopId) return current;
+      const baskets = { ...current.baskets };
+      delete baskets[current.activeShopId];
+      return { activeShopId: null, baskets };
+    });
+  }, [update]);
 
   const value = useMemo<CartState>(() => {
-    const count = cart.lines.reduce((total, line) => total + line.quantity, 0);
-    const subtotalPaise = cart.lines.reduce((total, line) => total + line.pricePaise * line.quantity, 0);
-    return { ...cart, add, setQuantity, clear, count, subtotalPaise };
-  }, [cart, add, setQuantity, clear]);
+    const active = store.activeShopId ? store.baskets[store.activeShopId] ?? EMPTY_CART : EMPTY_CART;
+    const savedBaskets = Object.values(store.baskets).filter((basket) => basket.lines.length > 0);
+    const count = active.lines.reduce((total, line) => total + line.quantity, 0);
+    const subtotalPaise = active.lines.reduce((total, line) => total + line.pricePaise * line.quantity, 0);
+    return {
+      ...active,
+      savedBaskets,
+      switchInfo,
+      add,
+      setQuantity,
+      resumeBasket,
+      clearSwitchInfo,
+      clear,
+      count,
+      subtotalPaise,
+    };
+  }, [store, switchInfo, add, setQuantity, resumeBasket, clearSwitchInfo, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

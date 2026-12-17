@@ -10,6 +10,7 @@ import { useI18n } from "../lib/i18n";
 import { Empty, Field, Toast } from "./ui";
 import { ProductImage } from "./ProductImage";
 import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "./CheckoutDelivery";
+import { SavedBaskets } from "./SavedBaskets";
 
 interface Quote {
   itemsTotalPaise: number;
@@ -147,6 +148,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
           <Icon name="cart" size={38} strokeWidth={1.5} />
           <strong>{t("cartSheet.emptyTitle")}</strong>
           <p className="small">{t("cartSheet.emptyHint")}</p>
+          <SavedBaskets />
         </motion.div>
       ) : (
         <>
@@ -298,6 +300,7 @@ export function CartSheetContent({ onClose }: { onClose: () => void }) {
               `${t("cart.placeOrder")} · ${formatMoney((quote?.totalPaise ?? subtotalPaise) + tipPaise)}`
             )}
           </motion.button>
+          <SavedBaskets />
         </>
       )}
       <Toast message={toast} tone={toastTone} />
