@@ -65,7 +65,7 @@ export function BidsList() {
   const { data, loading, error } = useAsyncBids(token, refreshKey);
   return (
     <PullToRefresh onRefresh={refresh}>
-    <div className="page">
+    <div className="page bids-page">
       <div className="section-head">
         <h2>Your price requests</h2>
         <Link className="btn sm" to="/bids/new">
@@ -316,7 +316,7 @@ export function NewBid() {
   }
 
   return (
-    <div className="page">
+    <div className="page bids-page">
       <div className="section-head">
         <h2>Name your price</h2>
         <p>Nearby shops reply in about 2 minutes</p>
@@ -675,7 +675,7 @@ export function BidDetail() {
   const best = offers?.[0];
 
   return (
-    <div className="page">
+    <div className="page bids-page">
       <button className="btn ghost sm" style={{ width: "fit-content" }} onClick={() => navigate("/bids")}>
         ← All requests
       </button>

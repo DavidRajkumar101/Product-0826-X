@@ -383,7 +383,7 @@ input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- bid builder ---------- */
 .two-col { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; align-items: start; }
-@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 
 .panel {
   background: var(--surface-soft); border: 1px solid var(--line);
@@ -1047,7 +1047,7 @@ input, select, textarea { font: inherit; color: inherit; }
     font-size: 14px; box-shadow: var(--shadow-lg);
   }
   .cart-fab .cart-fab-cta { font-weight: 700; }
-  .two-col { grid-template-columns: 1fr; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
   .welcome-strip { align-items: flex-start; }
   .welcome-overline { font-size: 16px; }
   .neighbourhood-status { font-size: 10px; padding: 7px 9px; }
@@ -2904,12 +2904,15 @@ body { background: var(--bg); }
 .auth-language { display: grid; gap: 8px; margin-bottom: 16px; }
 
 /* Indic labels can be longer than English; wrap rather than clip at narrow widths. */
-.basket-panel { grid-template-columns: minmax(0, 1fr); }
+.basket-panel, .bids-page .panel.stack, .bids-page .field { grid-template-columns: minmax(0, 1fr); }
+.bids-page .field input, .bids-page .field select, .bids-page .field textarea { width: 100%; min-width: 0; }
 .segmented { flex-wrap: wrap; max-width: 100%; }
 .segmented button { min-height: 44px; white-space: normal; }
+.app-install-copy { padding-right: 44px; }
+.tracking-marker.customer .tracking-marker-label { top: -18px; }
 .welcome-strip > * { min-width: 0; }
 @media (max-width: 640px) {
-  .home-page .section-head > p { max-width: 100%; overflow: visible; white-space: normal; text-align: left; }
+  .home-page .section-head > p, .bids-page .section-head > p { max-width: 100%; overflow: visible; white-space: normal; text-align: left; }
 }
 @media (max-width: 360px) {
   .welcome-strip { flex-wrap: wrap; }
