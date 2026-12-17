@@ -17,6 +17,7 @@ business-module audit fixes on `release/platform-tech-debt` (`3b46233`),
 | 4 | Revoke the leaked `nvapi-` key | Security — the key is exposed and must be treated as compromised | Provider console |
 | 5 | KYC production gates | Rider/merchant KYC in production mode (fail-closed gate already built) | `KYC_MASTER_KEY` + non-default `JWT_SECRET` + HTTPS/backup confirmations |
 | 6 | Physical Android handset | Native GPS + Share-sheet validation on a real device | — |
+| 7 | Native Hindi/Tamil language review | Production sign-off for the implementer-authored Wave 10 customer copy | Native-speaker review; English fallback remains available |
 
 ## Founder decisions (tracked in `docs/GO_LIVE_PLAN.md`)
 

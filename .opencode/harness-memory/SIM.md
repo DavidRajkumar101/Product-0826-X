@@ -446,6 +446,13 @@ Rules:
 - **Observed:** Builder-check raised four gaps, resolved in the design: implementer-authored conservative drafts for later native review; selector on Login as well as Account; shared checkout/product children included; localization limited to customer surfaces with global helpers unchanged. Implementation plan saved at `docs/superpowers/plans/2026-12-16-wave10-i18n.md`; no product code changed yet.
 - **Decision:** kept
 
+##### A13 — 2026-12-17 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Completed the Wave 10 plan and expanded its responsive gate from five localized surfaces to every customer route and real data state after the user explicitly requested no overlapping text in any language. Added settled text-collision checks for 12 customer views in English/Hindi/Tamil at 320/390/412/768 px in both themes, locally and on Workers; preserved native-language review and physical-GPS follow-ups in the release docs.
+- **Rationale:** Tamil often needs more space than English, and page-width checks alone cannot detect two labels occupying the same pixels or untested bid/detail/support states. Repeating the same matrix locally and publicly proves the exact deployed layout rather than relying on translation intent.
+- **Predicted:** Customer UI remains usable in every supported language without collisions, clipping, overflow, raw keys, runtime errors or wallet-network regressions; any discovered issue is fixed before the APK is published.
+- **Observed:** Independent review found missing CARD/COD_DUE/ACKNOWLEDGED mappings and conditional order hooks; live detail testing also exposed React-Fragment SVG serialization and map-label collisions. The expanded matrix found bid grid/form overflow and install-dismiss overlap. All were fixed. Final results: domain 31/31, API 29/29, web 83/83, full `VERIFY OK`, 288 local + 288 public customer-view combinations with zero findings, Lighthouse contrast/target-size 1 in both themes, Astryx zero failures, Cloudflare `1bb69838-c4b2-45ec-8299-374ea88added`, and GitHub `v1.0.0-wave10-i18n` with matching local/remote APK digest. Native-language review and physical-handset GPS remain explicitly open.
+- **Decision:** kept (the broader collision gate caught real narrow-screen defects before release and verified the final public build)
+
 ---
 
 ### P-13 — Astryx setup and generated conventions must be wired before component use
@@ -461,5 +468,5 @@ Rules:
 - **Modification:** Installed `@astryxdesign/core`, `@stylexjs/stylex`, `@astryxdesign/theme-neutral`, and `@astryxdesign/cli`; ran `npx @astryxdesign/cli init` and `npx astryx theme add neutral`; read generated docs; imported reset/core CSS and wired the generated neutral theme at the app root. Added a root theme declaration for TypeScript.
 - **Rationale:** Generated instructions require stylesheets and a theme before Astryx components can render correctly; existing pages are preserved and extended instead of rewritten.
 - **Predicted:** Doctor reports no missing stylesheet/theme failures and the existing app builds with the generated theme module.
-- **Observed:** `astryx doctor` passes 24 checks with zero failures after setup; only the unrelated `astryx` name-on-PATH warning remains (`npx astryx` works). Production web build passed. The generated setup is committed separately from i18n product changes.
+- **Observed:** `astryx doctor` passes 24 checks with zero failures after setup; only the unrelated `astryx` name-on-PATH warning remains (`npx astryx` works). Production web build passed. The generated setup is committed separately from i18n product changes. Final Wave 10 `astryx doctor --built apps/web` reports 26 passes and zero failures, including built theme/stylesheet checks; the existing raw-element/className purity findings and PATH warning remain non-blocking and unchanged in kind.
 - **Decision:** kept

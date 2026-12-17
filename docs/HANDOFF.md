@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-16
-**Status:** **Waves 1–9 fully shipped** — Wave 9 fresh editorial storefront is deployed to `https://nego-web.nego-market.workers.dev` (version `4474bffc-0b68-49b4-852c-f11bda7e45d0`) and released as APK `v1.0.0-wave9-editorial-storefront` on branch `release/wave-9-editorial-storefront`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers in `docs/OPEN_ITEMS.md`.
+**Last updated:** 2026-12-17
+**Status:** **Waves 1–10 fully shipped** — Wave 10 English-first Hindi/Tamil customer UI is deployed to `https://nego-web.nego-market.workers.dev` (version `1bb69838-c4b2-45ec-8299-374ea88added`) and released as APK `v1.0.0-wave10-i18n` on branch `release/wave-10-i18n`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
 
 ---
 
@@ -102,6 +102,8 @@ Money is integer paise everywhere. Commission, tax, payout, and settlement deriv
 - Restored/backgrounded mobile sessions share one refresh per login generation after a 401, persist rotated tokens across tabs, and retry only within the same user/login. Logout/account switches cannot resurrect or replay an old request; discarded rotated tokens are revoked best-effort. Bids/Orders clear stale load errors after recovery, while offer-action errors remain separate.
 - App launch now requests the current location once through the existing flow; a ref-backed in-flight guard prevents Strict Mode/rerender duplicates while manual retry remains available. Web and native Android use high-accuracy GPS, a JavaScript-side native timeout with stale-result protection, readable OpenStreetMap/Nominatim addresses, exact-coordinate fallback, actionable permission errors, and overflow-safe long-address display. Reverse geocoding needs no OSM OAuth client/secret; none is stored.
 - Wave 9 Home uses photo-led categories, a ₹64 breakfast hero and one catalog response shared by Fresh picks, Breakfast and Under ₹50. Rail-scoped Framer IDs prevent duplicate-product animation collisions; catalog failures show one Fresh error while curated rails disappear without eternal skeletons. Nearby shops have deterministic branded accents, light surfaces are warm, and empty states have contained illustration.
+- **Wave 10 languages:** English remains the default/fallback; Login and Account offer English, हिन्दी and தமிழ் with persistence, no reload and `<html lang>` updates. Customer Home, product/rails, Cart, checkout delivery, Orders and shared controls use typed dictionaries plus customer-only money/date/status formatting; product/shop/address names and API values are not translated. Merchant/rider/admin behavior and global format helpers are unchanged. Wallet UI/payment fields stay hidden without deleting backend balances or transaction history. All 12 customer views passed 288 local + 288 public language/width/theme combinations with no unintended text collisions, clipping or page overflow. Hindi/Tamil copy still needs native-language review.
+- Support tickets and messages each have a PostgreSQL UUID primary key; ticket messages reference `ticket_id`. There is no shorter human-readable ticket number, and the current Help UI lists subject/status/time rather than displaying the UUID.
 - A logged-out **Reset server override** action on the login screen clears stale API addresses and restores the built-in backend.
 - API responses set `cache-control: no-store` and Express ETag disabled to avoid browser 304/empty-body issues.
 
@@ -136,9 +138,9 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (7,408,459 bytes; SHA-256 `8247800CA2DFD838021AC2ABA4C3984CD9938A0C897307B3E5DC5072B169FE09`). Latest build embeds the restored public API and Wave 9 bundle `index-ChvFlTtB.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
-- Release APK (GitHub): **`v1.0.0-wave9-editorial-storefront`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave9-editorial-storefront (asset `nego-android.apk`, 7,408,459 B, uploaded state and SHA-256 digest verified via API). Previous: `v1.0.0-wave8-rich-storefront` (7,191,358 B).
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is Wave 9; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (8,381,903 bytes; SHA-256 `C2FC27DE9DF0A25E29769664C2CF6EDD3E298C27607D3F724B1CBD9BCA69F170`). Latest build embeds the restored public API and Wave 10 bundle `index-DaG5FNrP.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Release APK (GitHub): **`v1.0.0-wave10-i18n`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave10-i18n (asset `nego-android.apk`, 8,381,903 B, uploaded state and matching local/remote SHA-256 digest verified via API). Previous: `v1.0.0-wave9-editorial-storefront` (7,408,459 B).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is Wave 10; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -189,7 +191,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
    Latest Release 3 precise-chat-location deployment: Cloudflare Version ID `f84af395-8964-4a8a-b36a-158157c42415` (serves bundle `index-CnpFcRGi.js`; verified the live `index.html` references that asset).
    Latest Wave 8 rich-storefront/mobile/launch-GPS deployment: Cloudflare Version ID `7fe05599-2ae4-403c-9f6a-cc5d860d8e48` (serves bundle `index-B3li48CM.js`; verified the live `index.html` references that asset).
-   Latest Wave 9 editorial-storefront deployment: Cloudflare Version ID `4474bffc-0b68-49b4-852c-f11bda7e45d0` (serves bundle `index-ChvFlTtB.js`; verified the live `index.html` references that asset).
+   Latest Wave 10 multilingual deployment: Cloudflare Version ID `1bb69838-c4b2-45ec-8299-374ea88added` (serves bundle `index-DaG5FNrP.js`; verified the live `index.html` references that asset). Previous Wave 9: `4474bffc-0b68-49b4-852c-f11bda7e45d0`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -197,6 +199,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 
 ## 8. Verification history
 
+- Wave 10 (2026-12-17): domain **31/31**, API **29/29**, web **83/83**, full `npm run verify` **VERIFY OK**, independent review, Astryx built audit with zero failures, and production typecheck/build. Real Tamil COD checkout/detail preserved the payload and rendered `COD_DUE` with no raw keys/page errors. All 12 customer views passed **288 local + 288 public** combinations of English/Hindi/Tamil, 320/390/412/768 px and light/dark themes with zero unintended collisions, clipping, raw keys, page errors, overflow or wallet requests. Lighthouse accessibility **0.98** in both themes with color-contrast/target-size **1**. Cloudflare `1bb69838-c4b2-45ec-8299-374ea88added`; APK 8,381,903 B with matching local/remote digest on `v1.0.0-wave10-i18n`.
 - `npm test -w @nego/domain` — **14 tests passed**.
 - `node services/api/scripts/verify.mjs` — **202 checks passed, `VERIFY OK`**, including all Release 1 checks plus rider/merchant KYC, encrypted marker absence, exact admin decryption, GCM tamper rejection/recovery, rejection/resubmission, post-approval write denial, draft inventory, approval eligibility, private/public shop photos and audit history.
 - Chat unit tests — **6/6 passed**; feedback integration suite — **24 checks passed**; Razorpay checkout/raw-webhook signature checks — **11 passed**.
