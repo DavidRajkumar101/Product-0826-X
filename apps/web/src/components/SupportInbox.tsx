@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton } from "./ui";
+import { TicketReference } from "./TicketReference";
 import { timeAgo } from "../lib/format";
 
 interface InboxTicket {
@@ -107,6 +108,7 @@ export function SupportInbox() {
               <div className="list-head">
                 <div>
                   <h4>{ticket.subject}</h4>
+                  <TicketReference id={ticket.id} showCopy={false} localized={false} />
                   <p className="small muted">
                     {ticket.displayName} · {ticket.role.toLowerCase()} · {timeAgo(ticket.lastMessageAt)}
                   </p>
@@ -123,6 +125,7 @@ export function SupportInbox() {
         <div className="stack">
           {selected ? (
             <>
+              <TicketReference id={selected} localized={false} />
               <div className="chips">
                 {STATUSES.map((status) => (
                   <button key={status} className="chip" onClick={() => setStatus(status)}>{status.toLowerCase().replace("_", " ")}</button>

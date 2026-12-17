@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Skeleton, Toast } from "../components/ui";
+import { TicketReference } from "../components/TicketReference";
 import { timeAgo } from "../lib/format";
 
 interface Ticket {
@@ -112,6 +113,7 @@ export default function Help() {
             <div className="list-head">
               <div>
                 <h4>{ticket.subject}</h4>
+                <TicketReference id={ticket.id} showCopy={false} />
                 <p className="small muted">{timeAgo(ticket.lastMessageAt)}</p>
               </div>
               <span className={`badge ${ticket.status === "OPEN" ? "accent" : "neutral"}`}>{ticket.status.toLowerCase().replace("_", " ")}{ticket.unread ? ` · ${ticket.unread} new` : ""}</span>
@@ -122,7 +124,10 @@ export default function Help() {
 
       {selected ? (
         <section className="panel stack">
-          <h2>Conversation</h2>
+          <div className="ticket-conversation-heading">
+            <h2>Conversation</h2>
+            <TicketReference id={selected} />
+          </div>
           {messages === null ? <Skeleton height={120} /> : null}
           {messages?.map((message) => (
             <div key={message.id} className={`chat-bubble ${message.senderRole === "ADMIN" ? "admin" : "me"}`}>

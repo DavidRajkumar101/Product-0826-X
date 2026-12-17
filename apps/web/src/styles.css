@@ -2890,6 +2890,12 @@ body { background: var(--bg); }
   box-shadow: 0 12px 28px -18px var(--brand);
 }
 
+/* ---------- Wave 11: support references ---------- */
+.ticket-reference { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ticket-reference code { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.ticket-reference-copy { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); color: var(--brand-text); font-size: 11px; font-weight: 600; }
+.ticket-conversation-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+
 /* ---------- Wave 11: saved shop baskets ---------- */
 .saved-baskets { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
 .saved-baskets h2 { font-family: var(--display); font-size: 18px; }
