@@ -6,7 +6,7 @@ import { api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
 import { isDevBuild } from "../lib/config";
-import { rupees } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { Empty, Field, Toast } from "../components/ui";
 import { ProductImage } from "../components/ProductImage";
 import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
@@ -22,6 +22,7 @@ interface Quote {
 export default function CartPage() {
   const cart = useCart();
   const { token, user } = useAuth();
+  const { t, formatMoney } = useI18n();
   const navigate = useNavigate();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -122,13 +123,13 @@ export default function CartPage() {
       <div className="page empty-cart-page">
         <div className="empty-cart-visual" aria-hidden><span><Icon name="cart" size={38} /></span><i><Icon name="sparkles" size={13} /></i><b><Icon name="plus" size={15} /></b></div>
         <div className="empty-cart-copy">
-          <span className="section-eyebrow">YOUR BASKET</span>
-          <h1>A little empty. A lot of possibility.</h1>
-          <p>Discover everyday essentials from neighbourhood shops, or name your price for the whole basket.</p>
+          <span className="section-eyebrow">{t("cart.emptyEyebrow")}</span>
+          <h1>{t("cart.emptyTitle")}</h1>
+          <p>{t("cart.emptyBody")}</p>
         </div>
         <div className="row wrap" style={{ justifyContent: "center" }}>
-          <Link className="btn" to="/">Explore nearby shops <span>→</span></Link>
-          <Link className="btn secondary" to="/bids/new">Name your price</Link>
+          <Link className="btn" to="/">{t("cart.explore")} <span>→</span></Link>
+          <Link className="btn secondary" to="/bids/new">{t("cart.namePrice")}</Link>
         </div>
       </div>
     );
@@ -138,27 +139,27 @@ export default function CartPage() {
     <div className="page cart-page">
       <div className="checkout-heading">
         <div>
-          <span className="section-eyebrow">SECURE CHECKOUT</span>
-          <h1>Review your basket</h1>
-          <p>{cart.count} item{cart.count === 1 ? "" : "s"} from <strong>{cart.shopName}</strong></p>
+          <span className="section-eyebrow">{t("cart.eyebrow")}</span>
+          <h1>{t("cart.review")}</h1>
+          <p>{t("cart.itemsFrom", { count: cart.count ?? 0, shop: cart.shopName ?? "" })}</p>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <span className="secure-pill"><Icon name="shield" size={13} className="icon-inline" /> Stock reserved at checkout</span>
+          <span className="secure-pill"><Icon name="shield" size={13} className="icon-inline" /> {t("cart.stockReserved")}</span>
           {riderAvail !== null ? (
-            <span className="secure-pill"><Icon name="scooter" size={13} className="icon-inline" /> {riderAvail > 0 ? `${riderAvail} rider${riderAvail === 1 ? "" : "s"} available near ${cart.shopName}` : "No free riders near this shop right now"}</span>
+            <span className="secure-pill"><Icon name="scooter" size={13} className="icon-inline" /> {riderAvail > 0 ? t("cart.ridersAvailable", { count: riderAvail, shop: cart.shopName ?? "" }) : t("cart.noRiders")}</span>
           ) : null}
         </div>
       </div>
 
-      <div className="checkout-steps" aria-label="Checkout progress">
-        <span className="active"><b>1</b>Basket</span><i /><span className="active"><b>2</b>Details</span><i /><span><b>3</b>Track</span>
+      <div className="checkout-steps" aria-label={t("cart.checkoutProgress")}>
+        <span className="active"><b>1</b>{t("cart.steps.basket")}</span><i /><span className="active"><b>2</b>{t("cart.steps.details")}</span><i /><span><b>3</b>{t("cart.steps.track")}</span>
       </div>
 
       <div className="two-col checkout-grid">
         <div className="checkout-main">
           <section className="panel stack basket-panel">
-            <div className="panel-title-row"><h2>Your items</h2><Link className="section-link" to={`/shops/${cart.shopId}`}>Add more <span>＋</span></Link></div>
-            {savings > 0 ? <div className="savings-banner"><span><Icon name="sparkles" size={16} /></span><p>You’re saving <strong>{rupees(savings)}</strong> on this basket</p></div> : null}
+            <div className="panel-title-row"><h2>{t("cart.items")}</h2><Link className="section-link" to={`/shops/${cart.shopId}`}>{t("cart.addMore")} <span>＋</span></Link></div>
+            {savings > 0 ? <div className="savings-banner"><span><Icon name="sparkles" size={16} /></span><p>{t("cart.saving", { amount: formatMoney(savings) })}</p></div> : null}
             <AnimatePresence initial={false}>
               {cart.lines.map((line) => (
                 <motion.div
@@ -172,15 +173,15 @@ export default function CartPage() {
                   <ProductImage src={line.imageUrl} alt={line.name} icon="bag" size={58} />
                   <div className="product-info">
                     <h4>{line.name}</h4>
-                    <p>{line.packSize ?? line.unit} · {rupees(line.pricePaise)} each</p>
-                    <button className="remove-line" onClick={() => cart.setQuantity(line.shopProductId, 0)}>Remove</button>
+                    <p>{line.packSize ?? line.unit} · {t("cart.each", { amount: formatMoney(line.pricePaise) })}</p>
+                    <button className="remove-line" onClick={() => cart.setQuantity(line.shopProductId, 0)}>{t("cart.remove")}</button>
                   </div>
                   <div className="cart-line-end">
-                    <div className="price-tag">{rupees(line.pricePaise * line.quantity)}</div>
+                    <div className="price-tag">{formatMoney(line.pricePaise * line.quantity)}</div>
                     <div className="qty">
-                      <button onClick={() => cart.setQuantity(line.shopProductId, line.quantity - 1)} aria-label={`Decrease ${line.name}`}>−</button>
+                      <button onClick={() => cart.setQuantity(line.shopProductId, line.quantity - 1)} aria-label={t("cart.decrease", { name: line.name })}>−</button>
                       <span>{line.quantity}</span>
-                      <button disabled={line.quantity >= line.stockQty} onClick={() => cart.setQuantity(line.shopProductId, line.quantity + 1)} aria-label={`Increase ${line.name}`}>+</button>
+                      <button disabled={line.quantity >= line.stockQty} onClick={() => cart.setQuantity(line.shopProductId, line.quantity + 1)} aria-label={t("cart.increase", { name: line.name })}>+</button>
                     </div>
                   </div>
                 </motion.div>
@@ -189,57 +190,57 @@ export default function CartPage() {
           </section>
 
           <section className="panel stack checkout-details">
-            <div className="panel-title-row"><div><h2>Delivery details</h2><p className="panel-sub">Where should your rider bring this?</p></div><span className="detail-icon"><Icon name="pin" size={16} /></span></div>
+            <div className="panel-title-row"><div><h2>{t("cart.deliveryDetails")}</h2><p className="panel-sub">{t("cart.deliveryPrompt")}</p></div><span className="detail-icon"><Icon name="pin" size={16} /></span></div>
             {token && user?.role === "CUSTOMER" ? (
               <CheckoutDelivery token={token} selfPhone={user.phone} onChange={setDelivery} />
             ) : (
-              <p className="hint">Sign in as a customer to choose a saved address and recipient.</p>
+              <p className="hint">{t("cart.signInAddress")}</p>
             )}
 
             <div className="divider" />
-            <Field label="Payment method">
+            <Field label={t("cart.paymentMethod")}>
               <div className="payment-options">
                 <button className={paymentMethod === "COD" ? "selected" : ""} onClick={() => setPaymentMethod("COD")}>
-                  <span><Icon name="wallet" size={20} /></span><strong>Cash</strong><small>Pay on delivery</small>
+                  <span><Icon name="wallet" size={20} /></span><strong>{t("cart.cash")}</strong><small>{t("cart.payOnDelivery")}</small>
                 </button>
                 <button className={paymentMethod === "UPI" ? "selected" : ""} onClick={() => setPaymentMethod("UPI")}>
-                  <span><Icon name="device" size={20} /></span><strong>Online</strong><small>UPI, cards & more</small>
+                  <span><Icon name="device" size={20} /></span><strong>{t("cart.online")}</strong><small>{t("cart.onlineMethods")}</small>
                 </button>
               </div>
             </Field>
             {paymentMethod === "UPI" ? (
               <p className="hint">
-                Pay securely on the next screen with Razorpay.
-                {isDevBuild ? " A demo gateway is available only in development builds." : ""}
+                {t("cart.razorpayHint")}
+                {isDevBuild ? t("cart.demoGateway") : ""}
               </p>
             ) : null}
 
             <div className="divider" />
-            <Field label="Coupon code">
+            <Field label={t("cart.couponCode")}>
               <div className="row">
                 <input
                   className="input"
                   style={{ flex: 1 }}
-                  placeholder="e.g. WELCOME10"
+                  placeholder={t("cart.couponPlaceholder")}
                   value={couponCode}
                   onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
-                  aria-label="Coupon code"
+                  aria-label={t("cart.couponCode")}
                 />
               </div>
             </Field>
 
-            <Field label="Tip your rider">
+            <Field label={t("cart.tip")}>
               <div className="chips">
                 {[0, 2500, 5000, 10000].map((amount) => (
                   <button key={amount} className={`chip ${tipPaise === amount ? "active" : ""}`} onClick={() => setTipPaise(amount)}>
-                    {amount === 0 ? "No tip" : rupees(amount)}
+                    {amount === 0 ? t("cart.noTip") : formatMoney(amount)}
                   </button>
                 ))}
               </div>
             </Field>
 
             {slots && slots.length > 0 ? (
-              <Field label="Delivery slot">
+              <Field label={t("cart.deliverySlot")}>
                 <div className="chips">
                   {slots.map((slot) => (
                     <button
@@ -248,50 +249,50 @@ export default function CartPage() {
                       disabled={slot.remaining === 0}
                       onClick={() => setSlotId(slot.id)}
                     >
-                      {slot.start}–{slot.end}{slot.remaining === 0 ? " (full)" : ` · ${slot.remaining} left`}
+                      {slot.start}–{slot.end}{slot.remaining === 0 ? ` (${t("cart.full")})` : ` · ${slot.remaining} ${t("cart.left")}`}
                     </button>
                   ))}
                 </div>
               </Field>
             ) : null}
 
-            <Field label="Schedule for later (optional)">
+            <Field label={t("cart.schedule")}>
               <input
                 className="input"
                 type="datetime-local"
                 min={minScheduleLocal}
                 value={scheduledFor}
                 onChange={(event) => setScheduledFor(event.target.value)}
-                aria-label="Schedule delivery time"
+                aria-label={t("cart.schedule")}
               />
-              {scheduledFor ? <p className="hint">Your order is placed now and the rider is offered the job at the scheduled time.</p> : null}
+              {scheduledFor ? <p className="hint">{t("cart.scheduleHint")}</p> : null}
             </Field>
           </section>
         </div>
 
         <aside className="panel stack bill-card">
-          <div className="panel-title-row"><h2>Bill summary</h2><span className="badge neutral">{cart.count} items</span></div>
+          <div className="panel-title-row"><h2>{t("cart.billSummary")}</h2><span className="badge neutral">{t("cart.itemCount", { count: cart.count })}</span></div>
           {quoteError ? <p className="small error-text">{quoteError}</p> : null}
           {quote ? (
             <motion.div className="stack" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <div className="summary-row"><span>Item total</span><span>{rupees(quote.itemsTotalPaise)}</span></div>
-              {savings > 0 ? <div className="summary-row savings-row"><span>Product savings</span><span>− {rupees(savings)}</span></div> : null}
-              <div className="summary-row"><span>Delivery fee</span><span>{quote.deliveryFeePaise === 0 ? <b className="free-label">FREE</b> : rupees(quote.deliveryFeePaise)}</span></div>
-              <div className="summary-row"><span>Platform fee</span><span>{rupees(quote.platformFeePaise)}</span></div>
-              <div className="summary-row"><span>Taxes</span><span>{rupees(quote.taxPaise)}</span></div>
-              {tipPaise > 0 ? <div className="summary-row"><span>Rider tip</span><span>{rupees(tipPaise)}</span></div> : null}
-              <div className="summary-row total"><span>To pay</span><span>{rupees(quote.totalPaise + tipPaise)}</span></div>
+              <div className="summary-row"><span>{t("cart.itemTotal")}</span><span>{formatMoney(quote.itemsTotalPaise)}</span></div>
+              {savings > 0 ? <div className="summary-row savings-row"><span>{t("cart.productSavings")}</span><span>− {formatMoney(savings)}</span></div> : null}
+              <div className="summary-row"><span>{t("cart.deliveryFee")}</span><span>{quote.deliveryFeePaise === 0 ? <b className="free-label">{t("cart.free")}</b> : formatMoney(quote.deliveryFeePaise)}</span></div>
+              <div className="summary-row"><span>{t("cart.platformFee")}</span><span>{formatMoney(quote.platformFeePaise)}</span></div>
+              <div className="summary-row"><span>{t("cart.taxes")}</span><span>{formatMoney(quote.taxPaise)}</span></div>
+              {tipPaise > 0 ? <div className="summary-row"><span>{t("cart.riderTip")}</span><span>{formatMoney(tipPaise)}</span></div> : null}
+              <div className="summary-row total"><span>{t("cart.toPay")}</span><span>{formatMoney(quote.totalPaise + tipPaise)}</span></div>
             </motion.div>
           ) : !quoteError ? (
-            <div className="bill-loading"><span className="loading-spinner" /><p className="small muted">Calculating your landed total…</p></div>
+            <div className="bill-loading"><span className="loading-spinner" /><p className="small muted">{t("cart.calculating")}</p></div>
           ) : null}
           {error ? <p className="small error-text">{error}</p> : null}
           <button className="btn block checkout-button" disabled={placing || !quote || !user || !delivery.ready || (slots !== null && slots.length > 0 && !slotId)} onClick={checkout}>
-            <span>{placing ? "Placing your order…" : "Place order"}</span>
-            {quote && !placing ? <strong>{rupees(quote.totalPaise)} →</strong> : null}
+            <span>{placing ? t("cart.placing") : t("cart.placeOrder")}</span>
+            {quote && !placing ? <strong>{formatMoney(quote.totalPaise)} →</strong> : null}
           </button>
-          {!user ? <Link className="btn secondary block" to="/login">Sign in to checkout</Link> : null}
-          <div className="checkout-assurance"><span><Icon name="lock" size={16} /></span><p><strong>Simple, secure ordering</strong><small>Prices lock when the shop accepts. Stock is reserved atomically.</small></p></div>
+          {!user ? <Link className="btn secondary block" to="/login">{t("cart.signInCheckout")}</Link> : null}
+          <div className="checkout-assurance"><span><Icon name="lock" size={16} /></span><p><strong>{t("cart.assuranceTitle")}</strong><small>{t("cart.assuranceText")}</small></p></div>
         </aside>
       </div>
       <Toast message={toast} />

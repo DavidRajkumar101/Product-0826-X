@@ -5,7 +5,7 @@ import { I18nProvider, LANGUAGES, TRANSLATIONS, useI18n, useLocalizedStatus } fr
 import { STATUS_LABELS } from "../format";
 
 function Probe() {
-  const { language, languages, setLanguage, t, formatMoney } = useI18n();
+  const { language, languages, setLanguage, t, formatMoney, formatRelativeTime } = useI18n();
   const status = useLocalizedStatus();
   return (
     <div>
@@ -13,6 +13,7 @@ function Probe() {
       <span data-testid="home">{t("nav.home")}</span>
       <span data-testid="fallback">{t("missing.key")}</span>
       <span data-testid="money">{formatMoney(2600)}</span>
+      <span data-testid="relative">{formatRelativeTime(Date.now() - 120000)}</span>
       <span data-testid="status">{status("CONFIRMED")}</span>
       <span data-testid="error">{t("error.network")}</span>
       {languages.map((entry) => (
@@ -37,6 +38,7 @@ describe("I18nProvider", () => {
     expect(screen.getByTestId("language")).toHaveTextContent("en-IN");
     expect(screen.getByTestId("home")).toHaveTextContent("Home");
     expect(screen.getByTestId("money")).toHaveTextContent(/^₹\s*26$/);
+    expect(screen.getByTestId("relative")).toHaveTextContent("2m ago");
     expect(screen.getByTestId("fallback")).toHaveTextContent("missing.key");
     expect(screen.getByTestId("status")).toHaveTextContent("Confirmed");
   });
@@ -46,6 +48,7 @@ describe("I18nProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "हिन्दी" }));
     expect(screen.getByTestId("language")).toHaveTextContent("hi-IN");
     expect(screen.getByTestId("home")).toHaveTextContent("होम");
+    expect(screen.getByTestId("relative")).toHaveTextContent("2मि पहले");
     expect(localStorage.getItem("nego.language")).toBe("hi-IN");
     expect(document.documentElement.lang).toBe("hi-IN");
   });
@@ -55,6 +58,7 @@ describe("I18nProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "தமிழ்" }));
     expect(screen.getByTestId("language")).toHaveTextContent("ta-IN");
     expect(screen.getByTestId("home")).toHaveTextContent("முகப்பு");
+    expect(screen.getByTestId("relative")).toHaveTextContent("2 நிமிடங்களுக்கு முன்");
     expect(screen.getByTestId("fallback")).toHaveTextContent("missing.key");
   });
 

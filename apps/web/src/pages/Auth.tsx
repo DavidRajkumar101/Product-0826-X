@@ -37,7 +37,7 @@ export function Login() {
     setError(null);
     try {
       const next = await login(targetPhone ?? phone, targetRole ?? role);
-      setToast(`Signed in as ${next.role.toLowerCase()}`);
+      setToast(t("auth.signedInToast", { role: t(`role.${next.role.toLowerCase()}.label`) }));
       navigate(
         next.role === "MERCHANT" ? "/merchant" : next.role === "RIDER" ? "/rider" : next.role === "ADMIN" ? "/admin" : "/",
       );
@@ -52,23 +52,23 @@ export function Login() {
     <div className="auth-wrap">
       <div className="auth-layout">
         <motion.section className="auth-story" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-          <span className="auth-story-badge"><span className="live-dot" /> Chennai’s neighbourhood market</span>
-          <h1>Local shopping.<br /><em>Beautifully</em> connected.</h1>
-          <p>Discover trusted shops, name your price, follow every delivery and speak directly with your rider—all in one place.</p>
+          <span className="auth-story-badge"><span className="live-dot" /> {t("auth.storyBadge")}</span>
+          <h1>{t("auth.storyTitle")}<br /><em>{t("auth.storyTitleAccent")}</em> {t("auth.storyTitleEnd")}</h1>
+          <p>{t("auth.storyText")}</p>
           <div className="auth-story-points">
-            <div><span><Icon name="globe" size={18} /></span><p><strong>Local first</strong><small>Real shops within a kilometre</small></p></div>
-            <div><span><Icon name="bids" size={18} /></span><p><strong>Your price</strong><small>Customer-driven price discovery</small></p></div>
-            <div><span><Icon name="shield" size={18} /></span><p><strong>Secure by design</strong><small>Protected orders and handoffs</small></p></div>
+            <div><span><Icon name="globe" size={18} /></span><p><strong>{t("auth.storyLocalTitle")}</strong><small>{t("auth.storyLocalText")}</small></p></div>
+            <div><span><Icon name="bids" size={18} /></span><p><strong>{t("auth.storyPriceTitle")}</strong><small>{t("auth.storyPriceText")}</small></p></div>
+            <div><span><Icon name="shield" size={18} /></span><p><strong>{t("auth.storySecureTitle")}</strong><small>{t("auth.storySecureText")}</small></p></div>
           </div>
-          <div className="auth-quote">“The market around the corner, now at your fingertips.”</div>
+          <div className="auth-quote">{t("auth.storyQuote")}</div>
         </motion.section>
 
         <motion.div className="auth-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
           <Brand />
           <div className="auth-card-heading">
-            <span className="section-eyebrow">WELCOME BACK</span>
-            <h1>Sign in to nego</h1>
-            <p className="lead">Choose your surface and sign in securely with your phone.</p>
+            <span className="section-eyebrow">{t("auth.welcome")}</span>
+            <h1>{t("auth.title")}</h1>
+            <p className="lead">{t("auth.lead")}</p>
           </div>
 
           <div className="auth-language">
@@ -76,19 +76,19 @@ export function Login() {
             <LanguageSelector />
           </div>
 
-          {user ? <p className="signed-in-note"><span className="live-dot" /> Signed in as {user.role.toLowerCase()} · {user.phone}</p> : null}
+          {user ? <p className="signed-in-note"><span className="live-dot" /> {t("auth.signedInNote", { role: t(`role.${user.role.toLowerCase()}.label`), phone: user.phone })}</p> : null}
 
           <div className="tabs auth-role-tabs">
             {ROLES.map((entry) => (
               <button key={entry.key} className={role === entry.key ? "active" : ""} onClick={() => setRole(entry.key)}>
-                {entry.label}
+                {t(`role.${entry.key.toLowerCase()}.label`)}
               </button>
             ))}
           </div>
 
           <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void signIn(); }}>
             <div className="field phone-field">
-              <label>Mobile number</label>
+              <label>{t("auth.mobile")}</label>
               <div><span>+91</span><input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="90000 00001" inputMode="tel" autoComplete="tel" /></div>
               {isDevBuild ? (
                 <span className="hint">Demo {role.toLowerCase()} number: {DEMO_ACCOUNTS[role]} · OTP 123456</span>
@@ -96,25 +96,25 @@ export function Login() {
             </div>
             {error ? <p className="small error-text">{error}</p> : null}
             <button className="btn block auth-submit" disabled={busy || phone.replace(/\D/g, "").length < 10}>
-              {busy ? <><span className="loading-spinner light" /> Signing you in…</> : <>Continue securely <span>→</span></>}
+              {busy ? <><span className="loading-spinner light" /> {t("auth.signingIn")}</> : <>{t("auth.continueSecure")} <span>→</span></>}
             </button>
           </form>
 
           {isDevBuild ? (
             <>
-              <div className="auth-divider"><span>ONE-TAP DEMO</span></div>
+              <div className="auth-divider"><span>{t("auth.demoDivider")}</span></div>
               <div className="demo-grid">
                 {ROLES.map((entry) => (
                   <button key={entry.key} className="demo-btn" disabled={busy} onClick={() => signIn(DEMO_ACCOUNTS[entry.key], entry.key)}>
                     <span className="demo-icon"><Icon name={entry.icon} size={20} /></span>
-                    <span className="demo-copy"><strong>{entry.label}</strong><span>{entry.hint}</span></span>
+                    <span className="demo-copy"><strong>{t(`role.${entry.key.toLowerCase()}.label`)}</strong><span>{t(`role.${entry.key.toLowerCase()}.hint`)}</span></span>
                     <span className="demo-arrow">→</span>
                   </button>
                 ))}
               </div>
             </>
           ) : null}
-          <p className="auth-privacy"><Icon name="lock" size={12} className="icon-inline" /> OTP protected · No password needed</p>
+          <p className="auth-privacy"><Icon name="lock" size={12} className="icon-inline" /> {t("auth.otpPrivacy")}</p>
           {getApiOverride() ? (
             <button
               type="button"
@@ -149,9 +149,9 @@ export function Account() {
   if (!user) {
     return (
       <div className="page">
-        <Empty glyph="user" title="Not signed in" hint="Sign in with your mobile number to continue." />
+        <Empty glyph="user" title={t("auth.notSignedIn")} hint={t("auth.notSignedInHint")} />
         <button className="btn" style={{ justifySelf: "center" }} onClick={() => navigate("/login")}>
-          Sign in
+          {t("auth.signIn")}
         </button>
       </div>
     );
@@ -182,14 +182,14 @@ export function Account() {
       <NotificationPreferencesPanel role={user.role} />
 
       <section className="panel stack">
-        <h2 style={{ fontSize: 17 }}>Tips</h2>
-        <p className="small muted">Coachmarks explain key features once. Replay them any time.</p>
+        <h2 style={{ fontSize: 17 }}>{t("account.tips")}</h2>
+        <p className="small muted">{t("account.tipsText")}</p>
         <div>
           <button
             className="btn secondary sm"
             onClick={() => { resetCoachmarks(); setCoachmarksReset(true); }}
           >
-            {coachmarksReset ? "Coachmarks will replay" : "Replay coachmarks"}
+            {coachmarksReset ? t("account.replayDone") : t("account.replay")}
           </button>
         </div>
       </section>
@@ -201,39 +201,36 @@ export function Account() {
       </section>
 
       <section className="panel stack">
-        <h2 style={{ fontSize: 17 }}>Appearance</h2>
-        <p className="small muted">Auto follows your system setting. Pick light or dark to apply it instantly across every surface.</p>
-        <div className="segmented" role="group" aria-label="Appearance">
+        <h2 style={{ fontSize: 17 }}>{t("account.appearance")}</h2>
+        <p className="small muted">{t("account.appearanceText")}</p>
+        <div className="segmented" role="group" aria-label={t("account.appearance")}>
           {(["auto", "light", "dark"] as const).map((option) => (
             <button key={option} className={choice === option ? "active" : ""} onClick={() => setChoice(option)}>
               <Icon name={option === "dark" ? "moon" : "sun"} size={15} />
-              {option === "auto" ? "Auto" : option === "light" ? "Light" : "Dark"}
+              {option === "auto" ? t("account.auto") : option === "light" ? t("account.light") : t("account.dark")}
             </button>
           ))}
         </div>
       </section>
 
       <section className="panel stack">
-        <h2 style={{ fontSize: 17 }}>Switch surface</h2>
-        <p className="small muted">
-          This single web app hosts all three sides of the marketplace. Signing in with another
-          account switches surfaces without deleting your session history.
-        </p>
+        <h2 style={{ fontSize: 17 }}>{t("account.switchSurface")}</h2>
+        <p className="small muted">{t("account.switchText")}</p>
         <div className="row wrap">
           <button className="btn secondary" onClick={() => navigate("/")}>
-            Customer storefront
+            {t("account.customerSurface")}
           </button>
           <button className="btn secondary" onClick={() => navigate("/merchant")}>
-            Merchant counter
+            {t("account.merchantSurface")}
           </button>
           <button className="btn secondary" onClick={() => navigate("/rider")}>
-            Rider runs
+            {t("account.riderSurface")}
           </button>
           <button className="btn secondary" onClick={() => navigate("/admin")}>
-            City ops
+            {t("account.adminSurface")}
           </button>
           <button className="btn secondary" onClick={() => navigate("/help")}>
-            Help & Support
+            {t("account.help")}
           </button>
         </div>
       </section>
@@ -241,7 +238,7 @@ export function Account() {
       <details className="panel stack advanced-connection" open={isDevBuild}>
         <summary>
           <Icon name="globe" size={16} />
-          <span>Advanced · Connection</span>
+          <span>{t("account.advanced")}</span>
           <span className="advanced-connection-caret" aria-hidden>▾</span>
         </summary>
         <p className="small muted">
@@ -266,14 +263,14 @@ export function Account() {
               window.setTimeout(() => window.location.reload(), 400);
             }}
           >
-            Save & reload
+            {t("account.saveReload")}
           </button>
         </div>
-        {saved ? <p className="hint">Saved — reloading to apply.</p> : null}
+        {saved ? <p className="hint">{t("account.savedReload")}</p> : null}
       </details>
 
       <section className="panel stack">
-        <h2 style={{ fontSize: 17 }}>Session</h2>
+        <h2 style={{ fontSize: 17 }}>{t("account.session")}</h2>
         <button
           className="btn danger"
           onClick={() => {
@@ -281,7 +278,7 @@ export function Account() {
             navigate("/login");
           }}
         >
-          Sign out
+          {t("account.signOut")}
         </button>
       </section>
     </div>
