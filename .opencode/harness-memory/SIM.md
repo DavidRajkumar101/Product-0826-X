@@ -132,6 +132,7 @@ Rules:
 | P-11 | Harness memory (this SIM system) | no | active |
 | P-12 | Multi-feature releases need one verification and deployment plan | no | active |
 | P-13 | Astryx setup and generated conventions must be wired before component use | no | active |
+| P-14 | Rust migration must prove compatibility and useful performance before cutover | no | active |
 
 > These are the **model-agnostic** conventions harvested from `docs/`. They
 > encode code/environment constraints, not LLM-parse quirks, so a model change
@@ -476,4 +477,22 @@ Rules:
 - **Rationale:** Generated instructions require stylesheets and a theme before Astryx components can render correctly; existing pages are preserved and extended instead of rewritten.
 - **Predicted:** Doctor reports no missing stylesheet/theme failures and the existing app builds with the generated theme module.
 - **Observed:** `astryx doctor` passes 24 checks with zero failures after setup; only the unrelated `astryx` name-on-PATH warning remains (`npx astryx` works). Production web build passed. The generated setup is committed separately from i18n product changes. Final Wave 10 `astryx doctor --built apps/web` reports 26 passes and zero failures, including built theme/stylesheet checks; the existing raw-element/className purity findings and PATH warning remain non-blocking and unchanged in kind.
+- **Decision:** kept
+
+---
+
+### P-14 — Rust migration must prove compatibility and useful performance before cutover
+
+- **Root cause:** Rewriting NestJS in Rust could consume weeks without improving a database-bound system or could silently change checkout, discovery, and provider contracts. A small measured pilot is required before any transactional migration or traffic change.
+- **Model-specific:** no
+- **Status:** active
+- **Artifact:** `docs/superpowers/specs/2026-12-18-rust-api-pilot-design.md`; `docs/superpowers/plans/2026-12-18-rust-api-pilot.md`; `services/api-rs/`
+
+#### Attempts
+
+##### A01 — 2026-12-18 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added an approved read-only Rust pilot plan: local Axum health/discovery/catalog compatibility, shared PostgreSQL, unit tests, NestJS comparison, and explicit go/no-go evidence. No production deployment or write-path migration is allowed in this stage.
+- **Rationale:** The user authorized Rust implementation after discussing benefits. Starting with real read-only compatibility protects current clients while producing evidence about whether further migration is justified.
+- **Predicted:** Rust and NestJS return equivalent pilot responses; measured evidence determines whether to continue rather than assuming Rust is inherently better.
+- **Observed:** Design and plan saved; Rust implementation has not started.
 - **Decision:** kept
