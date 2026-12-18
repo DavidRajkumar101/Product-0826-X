@@ -5,7 +5,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCart } from "../lib/cart";
-import { productName, rupees } from "../lib/format";
+import { productName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { useAsync, Empty, Skeleton, ProductCardSkeleton } from "../components/ui";
 import { ProductCard } from "../components/ProductCard";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
@@ -39,6 +40,7 @@ interface Listing {
 }
 
 export default function ShopPage() {
+  const { t, formatMoney } = useI18n();
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const cart = useCart();
@@ -62,12 +64,12 @@ export default function ShopPage() {
       if (!seen.has(listing.category_id)) {
         seen.set(listing.category_id, {
           id: listing.category_id,
-          name: listing.category_id ? names.get(listing.category_id) ?? "Aisle" : "Other",
+          name: listing.category_id ? names.get(listing.category_id) ?? t("shopPage.aisleGroup") : t("shopPage.otherGroup"),
         });
       }
     }
     return [...seen.values()];
-  }, [listings.data, shop.data]);
+  }, [listings.data, shop.data, t]);
 
   const visible = (listings.data ?? []).filter((listing) => {
     const inCategory = !activeCategory || listing.category_id === activeCategory;
@@ -83,10 +85,10 @@ export default function ShopPage() {
   return (
     <PullToRefresh onRefresh={refresh}>
     <div className="page shop-page">
-      <button className="back-link" onClick={() => navigate(-1)}><span>←</span> Back to discovery</button>
+      <button className="back-link" onClick={() => navigate(-1)}>{t("shopPage.back")}</button>
 
       {shop.loading ? <Skeleton height={230} /> : null}
-      {shop.error ? <Empty glyph="alert" title="Shop not found" hint={shop.error} /> : null}
+      {shop.error ? <Empty glyph="alert" title={t("shopPage.notFound")} hint={shop.error} /> : null}
       {shop.data ? (
         <section className="shop-hero">
           <div className="shop-hero-pattern" aria-hidden />
@@ -101,7 +103,7 @@ export default function ShopPage() {
             <div className="shop-hero-copy">
               <span className={`badge ${shop.data.isAcceptingOrders ? "open" : "neutral"}`}>
                 {shop.data.isAcceptingOrders ? <span className="live-dot" /> : null}
-                {shop.data.isAcceptingOrders ? "Open & accepting orders" : "Currently closed"}
+                {shop.data.isAcceptingOrders ? t("shopPage.open") : t("shopPage.closed")}
               </span>
               <motion.h1
                 layoutId={`shop-name-${shop.data.id}`}
@@ -114,10 +116,10 @@ export default function ShopPage() {
             <FavoriteToggle shopId={shop.data.id} />
           </div>
           <div className="shop-hero-metrics">
-            <div><span className="metric-icon"><Icon name="star" size={16} /></span><strong>{shop.data.rating.toFixed(1)}</strong><small>{shop.data.ratingCount} ratings</small></div>
-            <div><span className="metric-icon">◷</span><strong>{shop.data.prepTimeMinutes} min</strong><small>preparation</small></div>
-            <div><span className="metric-icon"><Icon name="scooter" size={16} /></span><strong>{rupees(shop.data.deliveryFeePaise)}</strong><small>delivery fee</small></div>
-            {shop.data.minOrderPaise > 0 ? <div><span className="metric-icon"><Icon name="basket" size={16} /></span><strong>{rupees(shop.data.minOrderPaise)}</strong><small>minimum order</small></div> : null}
+            <div><span className="metric-icon"><Icon name="star" size={16} /></span><strong>{shop.data.rating.toFixed(1)}</strong><small>{t("shopPage.ratings", { count: shop.data.ratingCount })}</small></div>
+            <div><span className="metric-icon">◷</span><strong>{shop.data.prepTimeMinutes} min</strong><small>{t("shopPage.preparation")}</small></div>
+            <div><span className="metric-icon"><Icon name="scooter" size={16} /></span><strong>{formatMoney(shop.data.deliveryFeePaise)}</strong><small>{t("shopPage.deliveryFee")}</small></div>
+            {shop.data.minOrderPaise > 0 ? <div><span className="metric-icon"><Icon name="basket" size={16} /></span><strong>{formatMoney(shop.data.minOrderPaise)}</strong><small>{t("shopPage.minimumOrder")}</small></div> : null}
           </div>
           {shop.data.description ? <p className="shop-description">{shop.data.description}</p> : null}
         </section>
@@ -125,20 +127,20 @@ export default function ShopPage() {
 
       <div className="shop-catalog-head">
         <div>
-          <span className="section-eyebrow">THE SHELF</span>
-          <h2>Shop essentials</h2>
+          <span className="section-eyebrow">{t("shopPage.shelfEyebrow")}</span>
+          <h2>{t("shopPage.shelfTitle")}</h2>
         </div>
-        <span className="small muted">{listings.data?.length ?? 0} products</span>
+        <span className="small muted">{t("shopPage.productCount", { count: listings.data?.length ?? 0 })}</span>
       </div>
 
       <div className="search shop-search">
         <span className="search-icon" aria-hidden>⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search in ${shop.data?.name ?? "this shop"}…`} aria-label="Search this shop" />
-        {query ? <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear product search">×</button> : null}
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("shopPage.searchIn", { shop: shop.data?.name ?? "" })} aria-label={t("shopPage.searchAria")} />
+        {query ? <button className="search-clear" onClick={() => setQuery("")} aria-label={t("shopPage.clearSearch")}>×</button> : null}
       </div>
 
       <div className="chips">
-        <button className={`chip ${activeCategory === null ? "active" : ""}`} onClick={() => setActiveCategory(null)}>Everything</button>
+        <button className={`chip ${activeCategory === null ? "active" : ""}`} onClick={() => setActiveCategory(null)}>{t("shopPage.everything")}</button>
         {groups.map((group) => (
           <button key={group.id ?? "other"} className={`chip ${activeCategory === group.id ? "active" : ""}`} onClick={() => setActiveCategory(group.id)}>
             {group.name}
@@ -151,8 +153,8 @@ export default function ShopPage() {
         skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <ProductCardSkeleton key={item} />)}</div>}
         content={
           <>
-      {listings.error ? <Empty glyph="alert" title="Could not load the shelf" hint={listings.error} /> : null}
-      {listings.data && visible.length === 0 ? <Empty glyph="search" title="No matching products" hint="Try another search or browse everything." /> : null}
+      {listings.error ? <Empty glyph="alert" title={t("shopPage.shelfError")} hint={listings.error} /> : null}
+      {listings.data && visible.length === 0 ? <Empty glyph="search" title={t("shopPage.noMatching")} hint={t("shopPage.noMatchingHint")} /> : null}
       {listings.data ? (
         <StaggeredList staggerMs={40} containerProps={{ className: "shop-product-grid" }}>
           {visible.map((listing, index) => {
@@ -180,13 +182,13 @@ export default function ShopPage() {
                     disabled={!listing.is_available || listing.stock_qty === 0 || !shop.data?.isAcceptingOrders}
                     onClick={() => cart.add(id, shop.data?.name ?? "Shop", line)}
                   >
-                    {listing.is_available && listing.stock_qty > 0 ? "Add +" : "Sold out"}
+                    {listing.is_available && listing.stock_qty > 0 ? t("shopPage.add") : t("shopPage.soldOut")}
                   </motion.button>
                 ) : (
                   <motion.div key="stepper" className="qty" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}>
-                    <button onClick={() => cart.setQuantity(listing.id, quantity - 1)} aria-label={`Remove one ${listing.name}`}>−</button>
+                    <button onClick={() => cart.setQuantity(listing.id, quantity - 1)} aria-label={t("shopPage.removeOne", { name: listing.name })}>−</button>
                     <motion.span key={quantity} initial={{ scale: 1.25, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }}>{quantity}</motion.span>
-                    <button disabled={quantity >= listing.stock_qty} onClick={() => cart.add(id, shop.data?.name ?? "Shop", line)} aria-label={`Add one ${listing.name}`}>+</button>
+                    <button disabled={quantity >= listing.stock_qty} onClick={() => cart.add(id, shop.data?.name ?? t("shopPage.fallbackShop"), line)} aria-label={t("shopPage.addOne", { name: listing.name })}>+</button>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -200,7 +202,7 @@ export default function ShopPage() {
                 mrpPaise={listing.mrp_paise}
                 imageUrl={listing.image_url}
                 icon={glyph(listing.name)}
-                eyebrow={listing.stock_qty <= 5 && listing.stock_qty > 0 ? `Only ${listing.stock_qty} left` : undefined}
+                eyebrow={listing.stock_qty <= 5 && listing.stock_qty > 0 ? t("shopPage.onlyLeft", { count: listing.stock_qty }) : undefined}
                 index={index}
                 productId={listing.id}
                 action={action}
@@ -227,11 +229,13 @@ export default function ShopPage() {
             <div className="floating-cart-icon"><Icon name="basket" size={20} /><span>{inThisShop.count}</span></div>
             <div className="floating-cart-copy">
               <motion.strong key={inThisShop.subtotalPaise} initial={{ scale: 1.08 }} animate={{ scale: 1 }}>
-                {rupees(inThisShop.subtotalPaise)}
+                {formatMoney(inThisShop.subtotalPaise)}
               </motion.strong>
-              <p>{inThisShop.count} item{inThisShop.count === 1 ? "" : "s"}{savings > 0 ? ` · saving ${rupees(savings)}` : ` from ${inThisShop.shopName}`}</p>
+              <p>{savings > 0
+                ? t("shopPage.savings", { count: inThisShop.count, amount: formatMoney(savings) })
+                : t("shopPage.fromShop", { count: inThisShop.count, shop: inThisShop.shopName ?? "" })}</p>
             </div>
-            <Link className="btn accent" to="/cart">Review basket <span>→</span></Link>
+            <Link className="btn accent" to="/cart">{t("shopPage.reviewBasket")} <span>→</span></Link>
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -241,6 +245,7 @@ export default function ShopPage() {
 }
 
 function FavoriteToggle({ shopId }: { shopId: string }) {
+  const { t } = useI18n();
   const { token, user } = useAuth();
   const [favorited, setFavorited] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -279,8 +284,8 @@ function FavoriteToggle({ shopId }: { shopId: string }) {
       disabled={busy}
       onClick={toggle}
       aria-pressed={favorited}
-      aria-label={favorited ? "Remove from favorites" : "Add to favorites"}
-      title={favorited ? "Favorited" : "Add to favorites"}
+      aria-label={favorited ? t("shopPage.favoriteRemove") : t("shopPage.favoriteAdd")}
+      title={favorited ? t("shopPage.favorited") : t("shopPage.favoriteAdd")}
     >
       {favorited ? <Icon name="heart" size={18} /> : <Icon name="heartOutline" size={18} />}
     </button>
@@ -298,23 +303,24 @@ interface ShopReview {
 }
 
 function ShopReviews({ shopId }: { shopId: string }) {
+  const { t } = useI18n();
   const reviews = useAsync(() => api<ShopReview[]>(`/shops/${shopId}/reviews?limit=10`), [shopId]);
   if (reviews.loading || !reviews.data || reviews.data.length === 0) return null;
   return (
-    <section className="panel stack" aria-label="Customer reviews">
+    <section className="panel stack" aria-label={t("shopPage.reviewsAria")}>
       <div className="section-head">
         <div>
-          <span className="section-eyebrow">VERIFIED REVIEWS</span>
-          <h2>What customers say</h2>
+          <span className="section-eyebrow">{t("shopPage.reviewsEyebrow")}</span>
+          <h2>{t("shopPage.reviewsTitle")}</h2>
         </div>
-        <span className="small muted">{reviews.data.length} review{reviews.data.length === 1 ? "" : "s"}</span>
+        <span className="small muted">{t("shopPage.reviewCount", { count: reviews.data.length })}</span>
       </div>
       <div className="stack">
         {reviews.data.map((review) => (
           <div key={review.id} className="review-row">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <strong>{review.reviewer}</strong>
-              <span className="badge accent" title={`Review tied to order ${review.orderCode}`}><Icon name="check" size={11} className="icon-inline" /> verified · {review.orderCode}</span>
+              <span className="badge accent" title={t("shopPage.verifiedTitle", { code: review.orderCode })}><Icon name="check" size={11} className="icon-inline" /> {t("shopPage.verified", { code: review.orderCode })}</span>
             </div>
             <span className="rating-pill"><Icon name="star" size={10} className="icon-inline" /> {review.rating}/5</span>
             {review.comment ? <p className="small">{review.comment}</p> : null}

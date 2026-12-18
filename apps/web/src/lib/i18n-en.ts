@@ -1,4 +1,8 @@
-export const EN: Record<string, string> = {
+import { COMMERCE_EN } from "./i18n-commerce";
+import { BIDS_EN } from "./i18n-bids";
+import { HELP_EN } from "./i18n-help";
+
+const BASE_EN: Record<string, string> = {
   "nav.home": "Home",
   "nav.search": "Search",
   "nav.cart": "Cart",
@@ -380,4 +384,6 @@ export const EN: Record<string, string> = {
   "status.COUNTERED": "Counter offer",
   "status.INVALIDATED": "Closed",
 };
+
+export const EN: Record<string, string> = { ...BASE_EN, ...COMMERCE_EN, ...BIDS_EN, ...HELP_EN };
 

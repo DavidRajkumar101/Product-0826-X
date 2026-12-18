@@ -5,7 +5,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ApiError, api, idempotencyKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLocation } from "../lib/location";
-import { countdown, metres, productName, rupees, statusLabel, timeAgo } from "../lib/format";
+import { countdown, metres, productName } from "../lib/format";
+import { useI18n, useLocalizedStatus } from "../lib/i18n";
 import { useSocketEvent } from "../lib/socket";
 import { Empty, Field, Section, Skeleton, StatusBadge, Toast } from "../components/ui";
 import { CheckoutDelivery, initialDeliverySelection, type DeliverySelection } from "../components/CheckoutDelivery";
@@ -57,6 +58,8 @@ interface BidSummary {
 
 export function BidsList() {
   const { token } = useAuth();
+  const { t, formatMoney, formatRelativeTime } = useI18n();
+  const statusLabel = useLocalizedStatus();
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(async () => {
     setRefreshKey((key) => key + 1);
@@ -67,9 +70,9 @@ export function BidsList() {
     <PullToRefresh onRefresh={refresh}>
     <div className="page bids-page">
       <div className="section-head">
-        <h2>Your price requests</h2>
+        <h2>{t("bidsPage.title")}</h2>
         <Link className="btn sm" to="/bids/new">
-          + New request
+          {t("bidsPage.newRequest")}
         </Link>
       </div>
       <SkeletonFade
@@ -77,12 +80,12 @@ export function BidsList() {
         skeleton={<Skeleton height={90} />}
         content={
           <>
-      {error ? <Empty glyph="alert" title="Could not load requests" hint={error} /> : null}
+      {error ? <Empty glyph="alert" title={t("bidsPage.loadError")} hint={error} /> : null}
       {data && data.length === 0 ? (
         <Empty
           glyph="bids"
-          title="No requests yet"
-          hint="Post a basket with your target price and nearby shops will respond."
+          title={t("bidsPage.emptyTitle")}
+          hint={t("bidsPage.emptyHint")}
         />
       ) : null}
       <StaggeredStack staggerMs={40} gap={12}>
@@ -91,13 +94,12 @@ export function BidsList() {
           <div className="list-head">
             <div>
               <h4>
-                {request.items.length} item{request.items.length === 1 ? "" : "s"}
                 {request.offerCount > 0
-                  ? ` · ${request.offerCount} offer${request.offerCount === 1 ? "" : "s"}`
-                  : ""}
+                  ? t("bidsPage.itemsAndOffers", { items: request.items.length, offers: request.offerCount })
+                  : t("bidsPage.itemsOnly", { items: request.items.length })}
               </h4>
               <p>
-                {request.mode} · {timeAgo(request.createdAt)}
+                {t(`order.mode.${request.mode}`)} · {formatRelativeTime(request.createdAt)}
               </p>
             </div>
             <StatusBadge status={request.status} label={statusLabel(request.status)} />
@@ -110,8 +112,8 @@ export function BidsList() {
                 </span>
                 <span className="muted">
                   {item.target_unit_price_paise
-                    ? `target ${rupees(item.target_unit_price_paise)}`
-                    : "quote"}
+                    ? t("bidsPage.target", { amount: formatMoney(item.target_unit_price_paise) })
+                    : t("bidsPage.quote")}
                 </span>
               </li>
             ))}
@@ -163,6 +165,7 @@ function useAsyncBids(token: string | null, refreshKey = 0) {
 
 export function NewBid() {
   const { token } = useAuth();
+  const { t, formatMoney } = useI18n();
   const { location } = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -318,29 +321,29 @@ export function NewBid() {
   return (
     <div className="page bids-page">
       <div className="section-head">
-        <h2>Name your price</h2>
-        <p>Nearby shops reply in about 2 minutes</p>
+        <h2>{t("bidsPage.builderTitle")}</h2>
+        <p>{t("bidsPage.builderSubtitle")}</p>
       </div>
 
       <div className="tabs">
         <button className={mode === "BID" ? "active" : ""} onClick={() => setMode("BID")}>
-          I have a target price
+          {t("bidsPage.bidMode")}
         </button>
         <button className={mode === "QUOTE" ? "active" : ""} onClick={() => setMode("QUOTE")}>
-          Ask for a quote
+          {t("bidsPage.quoteMode")}
         </button>
       </div>
 
       <div className="two-col">
         <div>
           <div className="panel stack">
-            <h2 style={{ fontSize: 17 }}>Build your basket</h2>
+            <h2 style={{ fontSize: 17 }}>{t("bidsPage.buildBasket")}</h2>
             <div className="search" style={{ boxShadow: "none" }}>
               <span aria-hidden className="icon-inline"><Icon name="search" size={14} /></span>
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Add a product…"
+                placeholder={t("bidsPage.addProduct")}
               />
               {searching ? <span className="search-hint">…</span> : null}
             </div>
@@ -356,11 +359,11 @@ export function NewBid() {
                     <div className="product-info">
                       <h4>{productName(product.name, product.brand)}</h4>
                       <p>
-                        {product.pack_size ?? product.unit} · from {rupees(product.best_price_paise)} ·{" "}
-                        {product.shop_count} shop{product.shop_count === 1 ? "" : "s"}
+                        {product.pack_size ?? product.unit} · {t("bidsPage.fromMarket", { amount: formatMoney(product.best_price_paise) })} ·{" "}
+                        {t("bidsPage.shopCount", { count: product.shop_count })}
                       </p>
                     </div>
-                    <span className="badge">Add</span>
+                    <span className="badge">{t("bidsPage.add")}</span>
                   </button>
                 ))}
               </div>
@@ -368,7 +371,7 @@ export function NewBid() {
 
             {lines.length === 0 ? (
               <p className="small muted">
-                Add items above. You can set a target price per item; shops may accept it or counter.
+                {t("bidsPage.emptyBasketHint")}
               </p>
             ) : null}
 
@@ -377,7 +380,7 @@ export function NewBid() {
                 <div className="product-info" style={{ flexBasis: 160 }}>
                   <h4>{line.name}</h4>
                   <p>
-                    {line.pack || "pack"} · market {rupees(line.marketPaise)}
+                    {line.pack || t("bidsPage.packFallback")} · {t("bidsPage.marketPrice", { amount: formatMoney(line.marketPaise) })}
                   </p>
                 </div>
                 <div className="qty">
@@ -411,7 +414,7 @@ export function NewBid() {
                 </div>
                 {mode === "BID" ? (
                   <label className="field" style={{ width: 110 }}>
-                    <span className="hint">Target / unit</span>
+                    <span className="hint">{t("bidsPage.targetUnit")}</span>
                     <input
                       inputMode="decimal"
                       value={line.targetRupees}
@@ -428,7 +431,7 @@ export function NewBid() {
                 ) : null}
                 <button
                   className="icon-btn"
-                  title="Remove"
+                  title={t("bidsPage.remove")}
                   onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
                 >
                   <Icon name="x" size={16} />
@@ -436,7 +439,7 @@ export function NewBid() {
               </div>
             ))}
 
-            <Field label="Delivery address" hint="Offers and checkout will use this saved map pin.">
+            <Field label={t("bidsPage.deliveryAddress")} hint={t("bidsPage.addressHint")}>
               {addresses && addresses.length > 0 ? (
                 <select value={addressId} onChange={(event) => setAddressId(event.target.value)}>
                   {addresses.map((address) => (
@@ -446,21 +449,21 @@ export function NewBid() {
                   ))}
                 </select>
               ) : addresses?.length === 0 ? (
-                <Link className="btn secondary" to="/account">Add a delivery address</Link>
+                <Link className="btn secondary" to="/account">{t("bidsPage.addAddress")}</Link>
               ) : (
-                <span className="hint">Loading saved addresses…</span>
+                <span className="hint">{t("bidsPage.loadingAddresses")}</span>
               )}
             </Field>
 
             <Field
-              label="Note for shops (optional)"
-              hint="Ripeness, brand substitution, delivery instructions."
+              label={t("bidsPage.notesLabel")}
+              hint={t("bidsPage.notesHint")}
             >
               <textarea
                 rows={3}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
-                placeholder="Any specific instructions?"
+                placeholder={t("bidsPage.notesPlaceholder")}
               />
             </Field>
             {error ? (
@@ -474,19 +477,19 @@ export function NewBid() {
               onClick={submit}
             >
               {submitting
-                ? "Sending…"
+                ? t("bidsPage.sending")
                 : mode === "BID"
-                  ? "Send bid to nearby shops"
-                  : "Request quotes"}
+                  ? t("bidsPage.sendBid")
+                  : t("bidsPage.sendQuote")}
             </button>
           </div>
         </div>
 
         <aside className="panel stack">
-          <h2>Basket</h2>
+          <h2>{t("bidsPage.basket")}</h2>
           <p className="small muted">
-            {lines.length} item{lines.length === 1 ? "" : "s"}
-            {mode === "BID" && targetTotalPaise > 0 ? ` · target ${rupees(targetTotalPaise)}` : ""}
+            {t("bidsPage.itemsOnly", { items: lines.length })}
+            {mode === "BID" && targetTotalPaise > 0 ? ` · ${t("bidsPage.targetTotal", { amount: formatMoney(targetTotalPaise) })}` : ""}
           </p>
           <div className="divider" />
           <ul className="line-items">
@@ -497,16 +500,13 @@ export function NewBid() {
                 </span>
                 <span>
                   {mode === "BID" && line.targetRupees
-                    ? rupees(Math.round(Number(line.targetRupees) * 100) * line.quantity)
-                    : "quote"}
+                    ? formatMoney(Math.round(Number(line.targetRupees) * 100) * line.quantity)
+                    : t("bidsPage.quote")}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="hint">
-            Delivery fee, platform fee and taxes are added by each shop, so compare the landed total
-            rather than the item price alone.
-          </p>
+          <p className="hint">{t("bidsPage.landedHint")}</p>
         </aside>
       </div>
     </div>
@@ -556,6 +556,8 @@ const LIVE_STATUSES = ["SUBMITTED", "SHOPS_NOTIFIED", "OFFERS_RECEIVED", "SELECT
 export function BidDetail() {
   const { id = "" } = useParams();
   const { token, user } = useAuth();
+  const { t, formatMoney, formatRelativeTime } = useI18n();
+  const statusLabel = useLocalizedStatus();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [delivery, setDelivery] = useState<DeliverySelection>(initialDeliverySelection);
@@ -634,7 +636,7 @@ export function BidDetail() {
 
   async function select(offer: Offer) {
     if (!token || !delivery.ready) {
-      setActionError(delivery.error ?? "Choose a delivery address and recipient first.");
+      setActionError(delivery.error ?? t("bidsPage.selectAddressFirst"));
       return;
     }
     setSelecting(offer.id);
@@ -659,7 +661,7 @@ export function BidDetail() {
         idempotencyKey: checkoutAttempt.current.key,
         body,
       });
-      setToast("Offer locked in");
+      setToast(t("bidsPage.offerLocked"));
       navigate(`/orders/${order.id}`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "offer_already_ordered" && typeof cause.details?.orderId === "string") {
@@ -677,21 +679,20 @@ export function BidDetail() {
   return (
     <div className="page bids-page">
       <button className="btn ghost sm" style={{ width: "fit-content" }} onClick={() => navigate("/bids")}>
-        ← All requests
+        {t("bidsPage.allRequests")}
       </button>
 
-      {error ? <Empty glyph="alert" title="Something went wrong" hint={error} /> : null}
-      {actionError ? <Empty glyph="alert" title="Offer could not be selected" hint={actionError} /> : null}
+      {error ? <Empty glyph="alert" title={t("bidsPage.error")} hint={error} /> : null}
+      {actionError ? <Empty glyph="alert" title={t("bidsPage.selectError")} hint={actionError} /> : null}
       {!detail && !error ? <Skeleton height={120} /> : null}
 
       {detail ? (
         <section className="panel stack">
           <div className="row wrap">
             <div style={{ flex: 1, minWidth: 200 }}>
-              <h2>{detail.mode === "BID" ? "Your bid" : "Quote request"}</h2>
+              <h2>{detail.mode === "BID" ? t("bidsPage.yourBid") : t("bidsPage.quoteRequest")}</h2>
               <p className="small muted">
-                {detail.createdAt ? timeAgo(detail.createdAt) : ""} · {detail.items.length} item
-                {detail.items.length === 1 ? "" : "s"}
+                {detail.createdAt ? formatRelativeTime(detail.createdAt) : ""} · {t("bidsPage.itemsOnly", { items: detail.items.length })}
               </p>
             </div>
             <StatusBadge status={detail.status} label={statusLabel(detail.status)} />
@@ -707,8 +708,8 @@ export function BidDetail() {
                 </span>
                 <span className="muted">
                   {item.target_unit_price_paise
-                    ? `target ${rupees(item.target_unit_price_paise)}`
-                    : "awaiting quote"}
+                    ? t("bidsPage.target", { amount: formatMoney(item.target_unit_price_paise) })
+                    : t("bidsPage.awaitingQuote")}
                 </span>
               </li>
             ))}
@@ -719,22 +720,22 @@ export function BidDetail() {
 
       {offers?.some((offer) => offer.selection.selectable) && token && user ? (
         <section className="panel stack">
-          <div><span className="section-eyebrow">DELIVERY</span><h2>Where should this order go?</h2></div>
+          <div><span className="section-eyebrow">{t("bidsPage.deliveryEyebrow")}</span><h2>{t("bidsPage.deliveryTitle")}</h2></div>
           <CheckoutDelivery token={token} selfPhone={user.phone} onChange={setDelivery} />
         </section>
       ) : null}
 
       <Section
-        title="Offers"
+        title={t("bidsPage.offersTitle")}
         action={
           <span className="small muted">
-            {offers?.length ?? 0} shop{offers?.length === 1 ? "" : "s"}
+            {t("bidsPage.shopCount", { count: offers?.length ?? 0 })}
           </span>
         }
       >
         {!offers ? <Skeleton height={160} /> : null}
         {offers && offers.length === 0 ? (
-          <Empty glyph="clock" title="Waiting for shops" hint="Offers usually arrive within two minutes." />
+          <Empty glyph="clock" title={t("bidsPage.waitingShops")} hint={t("bidsPage.waitingHint")} />
         ) : null}
         <StaggeredList staggerMs={40}>
           {offers?.map((offer, index) => {
@@ -769,17 +770,17 @@ export function BidDetail() {
                           animate={{ scale: 1 }}
                           transition={{ delay: 0.2, type: "spring", stiffness: 340, damping: 26 }}
                         >
-                          <Icon name="checkCircle" size={10} className="icon-inline" /> Best match
+                          <Icon name="checkCircle" size={10} className="icon-inline" /> {t("bidsPage.bestMatch")}
                         </motion.span>
                       )}
                       {isLive && offer.selection.selectable && (
                         <Pulse size={8} color="var(--ok)" />
                       )}
                       {offer.status === "COUNTERED" ? (
-                        <span className="badge accent">Counter</span>
+                        <span className="badge accent">{t("bidsPage.counter")}</span>
                       ) : null}
                       {offer.status === "ACCEPTED_AT_TARGET" ? (
-                        <span className="badge">At your price</span>
+                        <span className="badge">{t("bidsPage.atPrice")}</span>
                       ) : null}
                     </div>
                     <p className="offer-sub">
@@ -793,45 +794,47 @@ export function BidDetail() {
                       initial={false}
                       whileHover={{ scale: 1.02 }}
                     >
-                      {rupees(offer.breakdown.totalPaise)}
+                      {formatMoney(offer.breakdown.totalPaise)}
                     </motion.div>
-                    <div className="offer-sub">landed total</div>
+                    <div className="offer-sub">{t("bidsPage.landedTotal")}</div>
                   </div>
                 </div>
 
                 <div className="factor-grid">
                   <div className="factor">
-                    <span>price</span>
+                    <span>{t("bidsPage.factorPrice")}</span>
                     <strong>{Math.round(offer.factors.price * 100)}</strong>
                   </div>
                   <div className="factor">
-                    <span>distance</span>
+                    <span>{t("bidsPage.factorDistance")}</span>
                     <strong>{Math.round(offer.factors.distance * 100)}</strong>
                   </div>
                   <div className="factor">
-                    <span>rating</span>
+                    <span>{t("bidsPage.factorRating")}</span>
                     <strong>{Math.round(offer.factors.rating * 100)}</strong>
                   </div>
                   <div className="factor">
-                    <span>speed</span>
+                    <span>{t("bidsPage.factorSpeed")}</span>
                     <strong>{Math.round(offer.factors.eta * 100)}</strong>
                   </div>
                 </div>
 
                 <div className="summary-row">
                   <span>
-                    Items {rupees(offer.breakdown.itemsTotalPaise)} · delivery{" "}
-                    {rupees(offer.breakdown.deliveryFeePaise)} · fees{" "}
-                    {rupees(offer.breakdown.platformFeePaise)} · tax{" "}
-                    {rupees(offer.breakdown.taxPaise)}
+                    {t("bidsPage.feeBreakdown", {
+                      items: formatMoney(offer.breakdown.itemsTotalPaise),
+                      delivery: formatMoney(offer.breakdown.deliveryFeePaise),
+                      fees: formatMoney(offer.breakdown.platformFeePaise),
+                      tax: formatMoney(offer.breakdown.taxPaise),
+                    })}
                   </span>
                 </div>
 
                 <div className="row">
                   <span className="hint">
                     {offer.selection.expired
-                      ? "Expired"
-                      : `Valid ${formatCountdown(countdown(offer.expiresAt))}`}
+                      ? t("bidsPage.expired")
+                      : t("bidsPage.valid", { time: formatCountdown(countdown(offer.expiresAt)) })}
                   </span>
                   <div className="spacer" />
                   <button
@@ -840,7 +843,7 @@ export function BidDetail() {
                     disabled={!offer.selection.selectable || selecting !== null || seconds === 0 || !delivery.ready}
                     onClick={handleSelect}
                   >
-                    {selecting === offer.id ? "Locking…" : "Choose & order"}
+                    {selecting === offer.id ? t("bidsPage.locking") : t("bidsPage.chooseOrder")}
                   </button>
                   
                   {offer.selection.selectable && !offer.selection.expired && seconds > 0 && delivery.ready && (
@@ -849,7 +852,7 @@ export function BidDetail() {
                       style={{ marginLeft: 8 }}
                       onClick={() => setShowCounter(true)}
                     >
-                      Counter
+                      {t("bidsPage.counter")}
                     </button>
                   )}
                 </div>
@@ -862,24 +865,24 @@ export function BidDetail() {
                       fabRef={counterRef}
                     >
                       <div className="panel stack">
-                        <h3>Counter offer for {offer.shop.name}</h3>
-                        <p className="small muted">Name your total landed price. The shop will see your counter and can accept or counter again.</p>
-                        <Field label="Your counter price (₹)">
+                        <h3>{t("bidsPage.counterTitle", { shop: offer.shop.name })}</h3>
+                        <p className="small muted">{t("bidsPage.counterText")}</p>
+                        <Field label={t("bidsPage.counterPriceLabel")}>
                           <input
                             type="number"
                             step="0.5"
                             min={offer.breakdown.itemsTotalPaise / 100}
-                            placeholder={rupees(offer.breakdown.totalPaise)}
+                            placeholder={formatMoney(offer.breakdown.totalPaise)}
                             onChange={(e) => console.log("counter:", e.target.value)}
                           />
                         </Field>
-                        <Field label="Note (optional)">
-                          <textarea rows={2} placeholder={'e.g., "Can you do this price if I add one more item?"'} />
+                        <Field label={t("bidsPage.counterNoteLabel")}>
+                          <textarea rows={2} placeholder={t("bidsPage.counterNotePlaceholder")} />
                         </Field>
                         <div className="row">
-                          <button className="btn secondary" onClick={() => setShowCounter(false)}>Cancel</button>
+                          <button className="btn secondary" onClick={() => setShowCounter(false)}>{t("bidsPage.cancel")}</button>
                           <button className="btn" disabled>
-                            Send counter offer
+                            {t("bidsPage.sendCounter")}
                           </button>
                         </div>
                       </div>

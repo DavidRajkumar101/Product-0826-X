@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { productName, rupees } from "../lib/format";
+import { productName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { Empty, ProductCardSkeleton } from "../components/ui";
 import { PullToRefresh, SkeletonFade, StaggeredList } from "../components/motion";
 
@@ -51,6 +52,7 @@ function readRecents(): string[] {
 }
 
 export default function Search() {
+  const { t, formatMoney } = useI18n();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<{ products: SuggestionProduct[]; shops: SuggestionShop[] } | null>(null);
@@ -142,11 +144,11 @@ export default function Search() {
           onKeyDown={(event) => {
             if (event.key === "Enter") runSearch(query);
           }}
-          placeholder="Search products or shops…"
-          aria-label="Search products or shops"
+          placeholder={t("searchPage.placeholder")}
+          aria-label={t("searchPage.placeholder")}
           autoFocus
         />
-        {query ? <button className="search-clear" onClick={() => { setQuery(""); setSubmitted(null); setResults(null); }} aria-label="Clear search">×</button> : null}
+        {query ? <button className="search-clear" onClick={() => { setQuery(""); setSubmitted(null); setResults(null); }} aria-label={t("searchPage.clear")}>×</button> : null}
       </div>
 
       {showSuggest && suggestions && (suggestions.products.length > 0 || suggestions.shops.length > 0) ? (
@@ -154,15 +156,15 @@ export default function Search() {
           {suggestions.shops.map((shop) => (
             <button key={`shop-${shop.id}`} className="suggest-row" onClick={() => navigate(`/shops/${shop.id}`)}>
               <span aria-hidden className="icon-inline"><Icon name="store" size={18} /></span>
-              <span className="suggest-main"><strong>{shop.name}</strong><small>{shop.area ?? "nearby"} · <Icon name="star" size={10} className="icon-inline" /> {Number(shop.rating).toFixed(1)}</small></span>
-              <span className="badge neutral">Shop</span>
+              <span className="suggest-main"><strong>{shop.name}</strong><small>{shop.area ?? t("searchPage.nearby")} · <Icon name="star" size={10} className="icon-inline" /> {Number(shop.rating).toFixed(1)}</small></span>
+              <span className="badge neutral">{t("searchPage.shop")}</span>
             </button>
           ))}
           {suggestions.products.map((product) => (
             <button key={`product-${product.id}`} className="suggest-row" onClick={() => runSearch(product.name)}>
               <span aria-hidden className="icon-inline"><Icon name="orders" size={18} /></span>
               <span className="suggest-main"><strong>{productName(product.name, product.brand)}</strong><small>{product.pack_size ?? product.unit}</small></span>
-              <span className="badge neutral">Product</span>
+              <span className="badge neutral">{t("searchPage.product")}</span>
             </button>
           ))}
         </div>
@@ -172,7 +174,7 @@ export default function Search() {
         <>
           {recents.length > 0 ? (
             <section className="section">
-              <div className="section-head"><div><span className="section-eyebrow">RECENT</span><h2>Recent searches</h2></div></div>
+              <div className="section-head"><div><span className="section-eyebrow">{t("searchPage.recentEyebrow")}</span><h2>{t("searchPage.recentTitle")}</h2></div></div>
               <div className="chips">
                 {recents.map((term) => (
                   <button key={term} className="chip" onClick={() => { setQuery(term); runSearch(term); }}><Icon name="clock" size={12} className="icon-inline" /> {term}</button>
@@ -182,7 +184,7 @@ export default function Search() {
           ) : null}
           {trending && trending.length > 0 ? (
             <section className="section">
-              <div className="section-head"><div><span className="section-eyebrow">TRENDING NOW</span><h2>Popular near you</h2></div></div>
+              <div className="section-head"><div><span className="section-eyebrow">{t("searchPage.trendingEyebrow")}</span><h2>{t("searchPage.trendingTitle")}</h2></div></div>
               <div className="chips">
                 {trending.slice(0, 8).map((product) => (
                   <button key={product.id} className="chip" onClick={() => { const term = productName(product.name, product.brand); setQuery(term); runSearch(term); }}>
@@ -192,28 +194,28 @@ export default function Search() {
               </div>
             </section>
           ) : null}
-          <Empty glyph="search" title="Search the whole market" hint="Type a product or shop name — suggestions appear as you type." />
+          <Empty glyph="search" title={t("searchPage.emptyTitle")} hint={t("searchPage.emptyHint")} />
         </>
       ) : null}
 
       {submitted ? (
         <>
           <div className="chips">
-            <select className="chip select" value={categoryId ?? ""} onChange={(event) => setCategoryId(event.target.value || null)} aria-label="Filter by category">
-              <option value="">All categories</option>
+            <select className="chip select" value={categoryId ?? ""} onChange={(event) => setCategoryId(event.target.value || null)} aria-label={t("searchPage.allCategories")}>
+              <option value="">{t("searchPage.allCategories")}</option>
               {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
             </select>
-            <input className="chip input" type="number" min="0" placeholder="Min ₹" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} aria-label="Minimum price in rupees" />
-            <input className="chip input" type="number" min="0" placeholder="Max ₹" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} aria-label="Maximum price in rupees" />
+            <input className="chip input" type="number" min="0" placeholder={t("searchPage.minPrice")} value={minPrice} onChange={(event) => setMinPrice(event.target.value)} aria-label={t("searchPage.minPriceAria")} />
+            <input className="chip input" type="number" min="0" placeholder={t("searchPage.maxPrice")} value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} aria-label={t("searchPage.maxPriceAria")} />
           </div>
-          <p className="small muted">{results ? `${results.length} result${results.length === 1 ? "" : "s"} for “${submitted}”` : `Searching “${submitted}”…`}</p>
+          <p className="small muted">{results ? t("searchPage.results", { count: results.length, query: submitted ?? "" }) : t("searchPage.searching", { query: submitted ?? "" })}</p>
           <SkeletonFade
             isLoaded={!loading}
             skeleton={<div className="shop-product-grid">{[0, 1, 2, 3].map((item) => <ProductCardSkeleton key={item} />)}</div>}
             content={
               <>
-          {error ? <Empty glyph="alert" title="Search failed" hint={error} /> : null}
-          {results && results.length === 0 ? <Empty glyph="search" title="No matches" hint="Try a different spelling or clear the price filters." /> : null}
+          {error ? <Empty glyph="alert" title={t("searchPage.failed")} hint={error} /> : null}
+          {results && results.length === 0 ? <Empty glyph="search" title={t("searchPage.noMatches")} hint={t("searchPage.noMatchesHint")} /> : null}
           {results ? (
             <StaggeredList staggerMs={40} containerProps={{ className: "shop-product-grid" }}>
               {results.map((product) => (
@@ -222,8 +224,8 @@ export default function Search() {
                     <h3>{productName(product.name, product.brand)}</h3>
                     <div className="shop-meta">
                       <span>{product.pack_size ?? product.unit}</span>
-                      {product.shop_count > 0 ? <span>{product.shop_count} shop{product.shop_count === 1 ? "" : "s"}</span> : null}
-                      {product.best_price_paise != null ? <span className="rating-pill">from {rupees(product.best_price_paise)}</span> : null}
+                      {product.shop_count > 0 ? <span>{product.shop_count === 1 ? t("searchPage.oneShop") : t("searchPage.manyShops", { count: product.shop_count })}</span> : null}
+                      {product.best_price_paise != null ? <span className="rating-pill">{t("searchPage.from", { amount: formatMoney(product.best_price_paise) })}</span> : null}
                     </div>
                   </div>
                 </div>
@@ -235,7 +237,7 @@ export default function Search() {
           />
         </>
       ) : null}
-      <p className="small muted"><Link to="/">← Back to home</Link></p>
+      <p className="small muted"><Link to="/">{t("searchPage.backHome")}</Link></p>
     </div>
     </PullToRefresh>
   );

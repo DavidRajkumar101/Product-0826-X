@@ -1,4 +1,8 @@
-export const TA: Record<string, string> = {
+import { COMMERCE_TA } from "./i18n-commerce";
+import { BIDS_TA } from "./i18n-bids";
+import { HELP_TA } from "./i18n-help";
+
+const BASE_TA: Record<string, string> = {
   "nav.home": "முகப்பு",
   "nav.search": "தேடல்",
   "nav.cart": "கூடை",
@@ -380,4 +384,6 @@ export const TA: Record<string, string> = {
   "status.COUNTERED": "எதிர் சலுகை",
   "status.INVALIDATED": "மூடப்பட்டது",
 };
+
+export const TA: Record<string, string> = { ...BASE_TA, ...COMMERCE_TA, ...BIDS_TA, ...HELP_TA };
 
