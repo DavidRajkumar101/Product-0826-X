@@ -27,7 +27,9 @@ pub struct ShopRow {
     pub prep_time_minutes: i32,
     pub delivery_fee_paise: i32,
     pub min_order_paise: i32,
+    #[sqlx(default)]
     pub distance_m: Option<f64>,
+    #[sqlx(default)]
     pub listing_count: Option<i32>,
 }
 

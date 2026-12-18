@@ -5,6 +5,7 @@ pub struct Config {
     pub database_url: String,
     pub port: u16,
     pub shop_discovery_radius_m: i32,
+    pub jwt_secret: String,
 }
 
 impl Config {
@@ -16,10 +17,13 @@ impl Config {
         let shop_discovery_radius_m = std::env::var("SHOP_DISCOVERY_RADIUS_M")
             .ok()
             .map_or(Ok(1000), |value| value.parse())?;
+        let jwt_secret =
+            std::env::var("JWT_SECRET").unwrap_or_else(|_| "dev-only-change-me".into());
         Ok(Self {
             database_url,
             port,
             shop_discovery_radius_m,
+            jwt_secret,
         })
     }
 }

@@ -1,4 +1,4 @@
-use api_rs::{AppState, catalog, config::Config, discovery, health};
+use api_rs::{AppState, catalog, config::Config, discovery, health, orders};
 use axum::{
     Router,
     http::{HeaderValue, header::CACHE_CONTROL},
@@ -28,6 +28,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/api/v1/catalog/categories", get(catalog::categories))
         .route("/api/v1/catalog/products", get(catalog::products))
+        .route(
+            "/api/v1/orders/checkout",
+            axum::routing::post(orders::checkout),
+        )
         .with_state(state)
         .layer(CorsLayer::permissive())
         .layer(SetResponseHeaderLayer::overriding(

@@ -27,7 +27,7 @@
 
 - **`packages/domain`** — pure TypeScript business rules: integer-paise money, haversine geo, landed-cost math, offer ranking, state machines, bidding rules.
 - **`services/api`** — NestJS + `pg` + plain SQL migrations (`migrations/001_init.sql`, `schema_migrations` runner). No Prisma, no ORM.
-- **`services/api-rs`** — experimental Axum/SQLx read-only pilot on loopback port 3001, with 13/13 NestJS compatibility checks and local latency evidence in `docs/RUST_API_PILOT.md`. No production traffic or write-path behavior has changed; any transactional evaluation remains a separate sandboxed stage.
+- **`services/api-rs`** — experimental Axum/SQLx read-only and fixed-COD checkout pilot on loopback port 3001. Public reads have 13/13 compatibility checks; COD checkout also matches NestJS and passes 12 sandbox transaction cases including rollback/concurrency. Evidence: `docs/RUST_API_PILOT.md` and `docs/RUST_CHECKOUT_PILOT.md`. No production traffic or current-database behavior changed; further work is staging-only.
 - **`apps/web`** — Vite + React mobile-first PWA for customer, merchant, rider, admin, with Socket.IO realtime.
 - **`apps/web/android`** — Capacitor Android shell (`com.nego.market`).
 - **`infrastructure/docker`** — reproducible Postgres compose file with `cube`, `earthdistance`, `pgcrypto` extensions.

@@ -501,5 +501,5 @@ Rules:
 - **Modification:** Added a fixed-COD transactional pilot plan with real JWT auth, advisory-lock idempotency, stock/order writes, recipient/coupon/tip/slot/schedule/wallet support, and a recreated sandbox. No production traffic, current-database writes, offers, UPI/CARD, or realtime side effects are allowed.
 - **Rationale:** The user authorized the next stage. A single high-value transaction is the correct way to test Rust correctness and performance without risking marketplace state.
 - **Predicted:** Successful orders match NestJS invariants; replay/conflict/failure/concurrency cases never create duplicate stock deltas or partial writes.
-- **Observed:** Design and plan saved; checkout implementation has not started.
-- **Decision:** kept
+- **Observed:** Authenticated fixed-COD checkout is implemented with recipient/coupon/tip/slot/schedule/wallet support. `cargo fmt --check`, clippy, and 12/12 unit tests pass. Final optimized binary passes all 13 prior read comparisons, a direct NestJS COD response comparison, and all 12 sandbox checks including rollback and concurrent replay. Release is 3,251,200 B. Only a staging load/failure evaluation is proposed; production cutover remains blocked.
+- **Decision:** kept (transactional correctness proven in a disposable sandbox)
