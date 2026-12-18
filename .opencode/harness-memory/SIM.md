@@ -453,6 +453,13 @@ Rules:
 - **Observed:** Independent review found missing CARD/COD_DUE/ACKNOWLEDGED mappings and conditional order hooks; live detail testing also exposed React-Fragment SVG serialization and map-label collisions. The expanded matrix found bid grid/form overflow and install-dismiss overlap. All were fixed. Final results: domain 31/31, API 29/29, web 83/83, full `VERIFY OK`, 288 local + 288 public customer-view combinations with zero findings, Lighthouse contrast/target-size 1 in both themes, Astryx zero failures, Cloudflare `1bb69838-c4b2-45ec-8299-374ea88added`, and GitHub `v1.0.0-wave10-i18n` with matching local/remote APK digest. Native-language review and physical-handset GPS remain explicitly open.
 - **Decision:** kept (the broader collision gate caught real narrow-screen defects before release and verified the final public build)
 
+##### A14 — 2026-12-19 · nvidia/moonshotai/kimi-k3.1-pro
+- **Modification:** Added a stable API-tunnel hotfix branch from Wave 10 `b63d338` to recover the mobile portal after the quick tunnel changed hostname, redeployed web with the new API URL, and published `v1.0.1-api-tunnel`.
+- **Rationale:** The failure was API connectivity, not the UI. A hotfix avoids shipping unfinished Wave 11 or Rust-pilot code while restoring the exact deployed API host.
+- **Predicted:** Public mobile login and customer flows work again, and Android no longer carries the stale hostname.
+- **Observed:** New API health passes locally and publicly. The 320 px public mobile flow passes login, Hindi/Tamil, orders, cart and WebSocket connections with no page errors. Cloudflare `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` is live, and the hotfix APK has matching local/remote SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D`.
+- **Decision:** kept (stable hotfix restores connectivity without expanding release scope)
+
 ---
 
 ### P-13 — Astryx setup and generated conventions must be wired before component use

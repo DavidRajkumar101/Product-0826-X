@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-17
-**Status:** **Waves 1–10 fully shipped** — Wave 10 English-first Hindi/Tamil customer UI is deployed to `https://nego-web.nego-market.workers.dev` (version `1bb69838-c4b2-45ec-8299-374ea88added`) and released as APK `v1.0.0-wave10-i18n` on branch `release/wave-10-i18n`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
+**Last updated:** 2026-12-19
+**Status:** **Waves 1–10 fully shipped + API tunnel hotfix** — the stable Wave 10 frontend is redeployed to `https://nego-web.nego-market.workers.dev` (version `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa`) and released as APK `v1.0.1-api-tunnel` on branch `hotfix/api-tunnel-2026-12-18`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
 
 ---
 
@@ -10,8 +10,8 @@
 | Surface | URL | Notes |
 |---|---|---|
 | Public storefront (Cloudflare Workers Static Assets) | **https://nego-web.nego-market.workers.dev** | Deployed and verified in browser: shops load and customer OTP login works |
-| Public API (Cloudflare quick tunnel) | **https://rolling-literacy-advancement-untitled.trycloudflare.com** | Restored 2026-12-15; proxies through IIS to local Node API on `localhost:3000`; temporary quick-tunnel URL |
-| API health | https://rolling-literacy-advancement-untitled.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
+| Public API (Cloudflare quick tunnel) | **https://appreciate-ver-log-dentists.trycloudflare.com** | Restored 2026-12-19; proxies through IIS to local Node API on `localhost:3000`; temporary quick-tunnel URL |
+| API health | https://appreciate-ver-log-dentists.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
 | IIS local hosting | `http://localhost:8080` | Static SPA served by IIS with SPA fallback |
 | Local Vite dev server | `http://localhost:5173` | Dev server with `/api` and `/socket.io` proxy to `:3000` |
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
@@ -138,9 +138,9 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (8,381,903 bytes; SHA-256 `C2FC27DE9DF0A25E29769664C2CF6EDD3E298C27607D3F724B1CBD9BCA69F170`). Latest build embeds the restored public API and Wave 10 bundle `index-DaG5FNrP.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
-- Release APK (GitHub): **`v1.0.0-wave10-i18n`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.0-wave10-i18n (asset `nego-android.apk`, 8,381,903 B, uploaded state and matching local/remote SHA-256 digest verified via API). Previous: `v1.0.0-wave9-editorial-storefront` (7,408,459 B).
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is Wave 10; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (8,382,968 bytes; SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D`). Latest build embeds the restored public API and Wave 10 bundle `index-BU4ff5Ur.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Release APK (GitHub): **`v1.0.1-api-tunnel`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.1-api-tunnel (asset `nego-android.apk`, 8,382,968 B, uploaded state and matching local/remote SHA-256 digest verified via API). Previous: `v1.0.0-wave10-i18n` (8,381,903 B).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is the API tunnel hotfix; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -164,7 +164,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    C:\tools\cloudflared\cloudflared.exe tunnel --url http://localhost:3000 --no-autoupdate
    ```
 
-   Current public tunnel URL: `https://rolling-literacy-advancement-untitled.trycloudflare.com`.
+   Current public tunnel URL: `https://appreciate-ver-log-dentists.trycloudflare.com`.
 3. Built frontend with that API origin:
 
    ```powershell
@@ -191,7 +191,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
    Latest Release 3 precise-chat-location deployment: Cloudflare Version ID `f84af395-8964-4a8a-b36a-158157c42415` (serves bundle `index-CnpFcRGi.js`; verified the live `index.html` references that asset).
    Latest Wave 8 rich-storefront/mobile/launch-GPS deployment: Cloudflare Version ID `7fe05599-2ae4-403c-9f6a-cc5d860d8e48` (serves bundle `index-B3li48CM.js`; verified the live `index.html` references that asset).
-   Latest Wave 10 multilingual deployment: Cloudflare Version ID `1bb69838-c4b2-45ec-8299-374ea88added` (serves bundle `index-DaG5FNrP.js`; verified the live `index.html` references that asset). Previous Wave 9: `4474bffc-0b68-49b4-852c-f11bda7e45d0`.
+   Latest API tunnel hotfix deployment: Cloudflare Version ID `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` (serves bundle `index-BU4ff5Ur.js`; verified the live `index.html` references that asset). Previous Wave 10: `1bb69838-c4b2-45ec-8299-374ea88added`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 

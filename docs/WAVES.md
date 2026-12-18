@@ -72,6 +72,14 @@ status: **SHIPPED**
 - **Tested:** domain 31/31, API 29/29, web 83/83 (including a red→green Fragment-icon regression), full `npm run verify` **VERIFY OK**, typechecks/production build, independent review and Astryx built-app audit with zero failures. A real Tamil COD checkout returned 201 with no wallet field/request, rendered its detail with localized `COD_DUE`, no raw keys and no browser errors. All 12 customer views (Login, Home, Search, Shop, populated Cart, bid list/new/detail, order list/detail, Account and Help conversation) passed **288 local + 288 public** combinations of three languages, four widths and two themes with zero unintended text collisions, clipping, raw keys, page errors, horizontal overflow or wallet requests. Final Lighthouse reports accessibility 0.98 in both themes with `color-contrast=1` and `target-size=1`.
 - **Shipped:** Cloudflare Workers version `1bb69838-c4b2-45ec-8299-374ea88added` serving `index-DaG5FNrP.js` with the healthy quick tunnel; Android `assembleDebug` **BUILD SUCCESSFUL**, v1+v2 signature verified and location/share permissions preserved. GitHub release `v1.0.0-wave10-i18n` is latest; `nego-android.apk` is 8,381,903 B with local and remote SHA-256 `C2FC27DE9DF0A25E29769664C2CF6EDD3E298C27607D3F724B1CBD9BCA69F170` verified through the API. Native-language copy review and physical-handset GPS/settings validation remain follow-ups.
 
+## Hotfix — API quick-tunnel recovery (2026-12-19)
+
+**Branch:** `hotfix/api-tunnel-2026-12-18` (from stable Wave 10 `b63d338`) · **APK release:** `v1.0.1-api-tunnel`
+
+- **Issue:** the quick tunnel stopped and issued a new hostname. The storefront loaded, but mobile API calls failed because the old hostname was embedded.
+- **Fix:** restarted the existing API/tunnel tasks, verified API health through IIS and the new public hostname, then rebuilt and deployed the stable Wave 10 frontend with `VITE_API_BASE=https://appreciate-ver-log-dentists.trycloudflare.com`. Cloudflare version `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` serves `index-BU4ff5Ur.js`.
+- **Verified:** a 320 px public mobile flow passes login, Hindi/Tamil selection, orders, cart, and WebSocket connections with zero page errors or wallet calls. Android `assembleDebug` **BUILD SUCCESSFUL**, v1+v2 signature verified, and the new hostname is packaged. GitHub release `v1.0.1-api-tunnel` is latest; `nego-android.apk` is 8,382,968 B with local and remote SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D` verified through the API.
+
 ## Wave 4 — platform hardening
 **Branch:** `release/wave-4-hardening` · **APK release:** `v0.8.0-wave4-hardening`
 
