@@ -494,5 +494,5 @@ Rules:
 - **Modification:** Added an approved read-only Rust pilot plan: local Axum health/discovery/catalog compatibility, shared PostgreSQL, unit tests, NestJS comparison, and explicit go/no-go evidence. No production deployment or write-path migration is allowed in this stage.
 - **Rationale:** The user authorized Rust implementation after discussing benefits. Starting with real read-only compatibility protects current clients while producing evidence about whether further migration is justified.
 - **Predicted:** Rust and NestJS return equivalent pilot responses; measured evidence determines whether to continue rather than assuming Rust is inherently better.
-- **Observed:** Design and plan saved; Rust implementation has not started.
-- **Decision:** kept
+- **Observed:** Rust 1.100.1 installed; Axum health/discovery/catalog reads implemented and run on port 3001 with no production changes. `cargo fmt --check`, `cargo clippy -D warnings`, and 7/7 unit tests pass. Final release passes all 13 NestJS comparisons, including error envelopes and invalid input. Laptop medians are 4.81 ms vs 7.51 ms discovery and 6.96 ms vs 8.85 ms catalog; binary is 2,349,056 B. Evidence supports only a sandboxed transactional evaluation with load tests and rollback, not full cutover.
+- **Decision:** kept (read-only pilot validates compatibility and gives a measured next-stage gate)

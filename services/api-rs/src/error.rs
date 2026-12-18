@@ -37,7 +37,7 @@ impl ApiError {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             code: "internal_error".into(),
-            message: "Internal server error".into(),
+            message: "Unexpected server error".into(),
         }
     }
 }

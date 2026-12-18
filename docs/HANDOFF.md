@@ -1,6 +1,6 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 **Status:** **Waves 1–10 fully shipped** — Wave 10 English-first Hindi/Tamil customer UI is deployed to `https://nego-web.nego-market.workers.dev` (version `1bb69838-c4b2-45ec-8299-374ea88added`) and released as APK `v1.0.0-wave10-i18n` on branch `release/wave-10-i18n`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
 
 ---
@@ -27,6 +27,7 @@
 
 - **`packages/domain`** — pure TypeScript business rules: integer-paise money, haversine geo, landed-cost math, offer ranking, state machines, bidding rules.
 - **`services/api`** — NestJS + `pg` + plain SQL migrations (`migrations/001_init.sql`, `schema_migrations` runner). No Prisma, no ORM.
+- **`services/api-rs`** — experimental Axum/SQLx read-only pilot on loopback port 3001, with 13/13 NestJS compatibility checks and local latency evidence in `docs/RUST_API_PILOT.md`. No production traffic or write-path behavior has changed; any transactional evaluation remains a separate sandboxed stage.
 - **`apps/web`** — Vite + React mobile-first PWA for customer, merchant, rider, admin, with Socket.IO realtime.
 - **`apps/web/android`** — Capacitor Android shell (`com.nego.market`).
 - **`infrastructure/docker`** — reproducible Postgres compose file with `cube`, `earthdistance`, `pgcrypto` extensions.

@@ -51,7 +51,7 @@ pub async fn nearby(
             .as_deref()
             .map(str::parse)
             .transpose()
-            .map_err(|_| ApiError::bad_request("invalid_limit", "limit must be a number"))?,
+            .map_err(ApiError::internal)?,
         20,
         50,
     );

@@ -1,6 +1,6 @@
 # Rust API Read-Only Pilot Implementation Plan
 
-> **For agentic workers:** implement task-by-task natively in this session. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** implement task-by-task natively in this session. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Prove a small Axum read API against real nego data and current NestJS responses without touching production traffic.
 
@@ -31,28 +31,28 @@
 - Create: `services/api-rs/Cargo.toml`, `src/main.rs`, `src/config.rs`, `src/error.rs`, `src/health.rs`, `.env.example`, `.gitignore`
 - Test: `services/api-rs/src/health.rs`
 
-- [ ] **Step 1:** Install the stable Rust toolchain with the minimal profile and verify `rustc`/`cargo`.
-- [ ] **Step 2:** Add failing unit tests for coordinate/radius/limit validation and health JSON shape.
-- [ ] **Step 3:** Implement environment config, `SELECT 1` health, no-store responses, error shape, and an Axum listener on port 3001.
-- [ ] **Step 4:** Run `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, and a live health check; commit `feat(api-rs): add Rust health service`.
+- [x] **Step 1:** Install the stable Rust toolchain with the minimal profile and verify `rustc`/`cargo`.
+- [x] **Step 2:** Add failing unit tests for coordinate/radius/limit validation and health JSON shape.
+- [x] **Step 3:** Implement environment config, `SELECT 1` health, no-store responses, error shape, and an Axum listener on port 3001.
+- [x] **Step 4:** Run `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, and a live health check; commit `feat(api-rs): add Rust health service`.
 
 ### Task 2: Discovery and serviceability compatibility
 
 **Files:**
 - Create: `services/api-rs/src/discovery.rs`, `services/api-rs/src/shop.rs`
 
-- [ ] **Step 1:** Add failing validation and shop-presentation tests for radius, distance rounding, photo URL, and open/order fields.
-- [ ] **Step 2:** Implement `/discovery/shops` and `/discovery/serviceability` with the existing earthdistance SQL and response shapes.
-- [ ] **Step 3:** Run unit tests and live far/near/invalid-input comparisons against NestJS; commit `feat(api-rs): add discovery reads`.
+- [x] **Step 1:** Add failing validation and shop-presentation tests for radius, distance rounding, photo URL, and open/order fields.
+- [x] **Step 2:** Implement `/discovery/shops` and `/discovery/serviceability` with the existing earthdistance SQL and response shapes.
+- [x] **Step 3:** Run unit tests and live far/near/invalid-input comparisons against NestJS; commit `feat(api-rs): add discovery reads`.
 
 ### Task 3: Catalog reads
 
 **Files:**
 - Create: `services/api-rs/src/catalog.rs`
 
-- [ ] **Step 1:** Add failing category-tree and product limit/offset/filter tests.
-- [ ] **Step 2:** Implement `/catalog/categories` and `/catalog/products` with recursive categories, best-price/shop-count subqueries, and text count fields.
-- [ ] **Step 3:** Run unit tests and live filtered/unfiltered comparisons; commit `feat(api-rs): add catalog reads`.
+- [x] **Step 1:** Add failing category-tree and product limit/offset/filter tests.
+- [x] **Step 2:** Implement `/catalog/categories` and `/catalog/products` with recursive categories, best-price/shop-count subqueries, and text count fields.
+- [x] **Step 3:** Run unit tests and live filtered/unfiltered comparisons; commit `feat(api-rs): add catalog reads`.
 
 ### Task 4: Compatibility evidence and go/no-go report
 
@@ -60,6 +60,6 @@
 - Create: `services/api-rs/scripts/compare.mjs`, `services/api-rs/README.md`, `docs/RUST_API_PILOT.md`
 - Modify: `.opencode/harness-memory/SIM.md`, this plan
 
-- [ ] **Step 1:** Implement the comparison script for health normalization, discovery, serviceability, categories, products, and invalid-input parity.
-- [ ] **Step 2:** Run all Rust/Node checks and a repeated-request latency comparison; record binary size and observed limits of the microbenchmark.
-- [ ] **Step 3:** Document exact evidence and the next-stage go/no-go criteria; commit `test(api-rs): prove NestJS compatibility` and push the branch.
+- [x] **Step 1:** Implement the comparison script for health normalization, discovery, serviceability, categories, products, and invalid-input parity.
+- [x] **Step 2:** Run all Rust/Node checks and a repeated-request latency comparison; record binary size and observed limits of the microbenchmark.
+- [x] **Step 3:** Document exact evidence and the next-stage go/no-go criteria; commit `test(api-rs): prove NestJS compatibility` and push the branch.

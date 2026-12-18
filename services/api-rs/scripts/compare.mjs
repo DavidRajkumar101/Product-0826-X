@@ -32,6 +32,7 @@ await compare('nearby shops', '/discovery/shops?lat=13.0418&lng=80.2341&radiusM=
 await compare('far shops', '/discovery/shops?lat=13.10&lng=80.30&radiusM=1000');
 await compare('invalid coordinates', '/discovery/shops?lat=91&lng=80.2341&radiusM=1000');
 await compare('non-numeric radius', '/discovery/shops?lat=13.0418&lng=80.2341&radiusM=abc');
+await compare('non-numeric limit', '/discovery/shops?lat=13.0418&lng=80.2341&radiusM=1000&limit=abc');
 await compare('serviceability near', '/discovery/serviceability?lat=13.0418&lng=80.2341&radiusM=1000');
 await compare('serviceability far', '/discovery/serviceability?lat=13.10&lng=80.30&radiusM=1000');
 await compare('categories', '/catalog/categories');
