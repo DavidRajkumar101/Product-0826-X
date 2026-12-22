@@ -1,10 +1,25 @@
 # Stable API domain (Wave 4)
 
-Today the API is reachable through an ephemeral Cloudflare quick tunnel
-(`https://<random>.trycloudflare.com`) because no stable hostname is attached
-yet. The web and Android builds already take the base URL from config, so the
-cutover is operational only — no client release is strictly required if the old
-tunnel stays up during the switch.
+The laptop-hosted API is still fronted by an ephemeral Cloudflare quick tunnel
+(`https://<random>.trycloudflare.com`) because no custom hostname is attached
+yet. As an interim stable gateway, the existing `nego-web` Worker at
+`https://nego-web.nego-market.workers.dev` now proxies `/api/v1/*` and
+`/socket.io/*` to the current tunnel origin stored in KV namespace
+`nego-api-origin` (binding `NEGO_API_ORIGIN`). Web and Android builds embed
+that stable Worker origin.
+
+`infrastructure/windows/start-tunnel.ps1` runs cloudflared forever, detects a
+new quick-tunnel hostname after a restart, and POSTs it to the Worker's
+auth-protected `/__nego/origin` route using the local
+`C:\Users\aks\.nego\origin-sync-token.txt` secret (stored as Worker secret
+`ORIGIN_SYNC_TOKEN`; never commit it). Thus a quick-tunnel hostname rotation no
+longer needs a web/APK rebuild. This is a reliability stopgap, not a substitute
+for a production-hosted API or named tunnel on a custom domain:
+
+- `api.<your-domain>` → Cloudflare named tunnel → `localhost:3000` (or a hosted API)
+- `media.<your-domain>` → R2 bucket public access for media once `MEDIA_DRIVER=r2`.
+
+The cutover below remains the production path.
 
 ## Target topology
 

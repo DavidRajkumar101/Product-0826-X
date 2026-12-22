@@ -21,8 +21,17 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 Log "Running elevated."
 
-$action = '"C:\tools\cloudflared\cloudflared.exe" tunnel --url http://localhost:8080 --no-autoupdate --logfile C:\Users\aks\.nego\tunnel.log'
+$wrapper = Join-Path $PSScriptRoot "start-tunnel.ps1"
+$action = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$wrapper`""
 & schtasks.exe /create /tn "nego-tunnel" /tr $action /sc onstart /ru SYSTEM /rl HIGHEST /f 2>&1 | ForEach-Object { Log "schtasks: $_" }
+# Do not let the default 72-hour task limit kill the tunnel. The wrapper also
+# keeps cloudflared alive and publishes new quick-tunnel hostnames to the
+# stable Worker gateway.
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
+    -StartWhenAvailable -MultipleInstances IgnoreNew
+Set-ScheduledTask -TaskName "nego-tunnel" -Settings $settings | Out-Null
+Log "Set nego-tunnel execution limit to unlimited with automatic restart"
 
 if (-not (Get-Process cloudflared -ErrorAction SilentlyContinue)) {
     Log "Starting nego-tunnel now..."

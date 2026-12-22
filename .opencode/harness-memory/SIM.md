@@ -76,6 +76,7 @@ which had to be revised.
 | 2026-12-15 | openrouter/nvidia/nemotron-3.5-super-vl:free | openrouter/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-15 | openrouter/moonshotai/kimi-k3.1-pro | nvidia/moonshotai/kimi-k3.1-pro | pending |
 | 2026-12-16 | nvidia/mistralai/mistral-large-4-1t-a52b | nvidia/moonshotai/kimi-k3.1-pro | pending |
+| 2026-12-22 | nvidia/moonshotai/kimi-k3.1-pro | opencode-go/deepseek-v4.1-flash-fast | kept P-01–P-13; all model-agnostic, no harness rules removed; reliability attempt A15 added |
 
 ---
 
@@ -459,6 +460,13 @@ Rules:
 - **Predicted:** Public mobile login and customer flows work again, and Android no longer carries the stale hostname.
 - **Observed:** New API health passes locally and publicly. The 320 px public mobile flow passes login, Hindi/Tamil, orders, cart and WebSocket connections with no page errors. Cloudflare `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` is live, and the hotfix APK has matching local/remote SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D`.
 - **Decision:** kept (stable hotfix restores connectivity without expanding release scope)
+
+##### A15 — 2026-12-22 · opencode-go/deepseek-v4.1-flash-fast
+- **Modification:** Fixed the recurring portal outage at its operational root: both Windows scheduled tasks had the default 72-hour execution limit; set them to unlimited with automatic restart, replaced the raw tunnel task with `start-tunnel.ps1` (restarts cloudflared and syncs new hostnames to Cloudflare KV), and added a stable Worker gateway for `/api/*` and `/socket.io/*` so web/Android no longer embed the rotating quick-tunnel URL. Updated `docs/STABLE_API_DOMAIN.md`, `HANDOFF.md` and `WAVES.md`, then rebuilt the APK against the stable origin.
+- **Rationale:** Prior hotfix A14 restored the URL once but left the same failure mode in place: finite task lifetime and embedded ephemeral hostnames guarantee another outage. A stable Worker origin plus automatic origin sync removes client rebuilds from tunnel recovery.
+- **Predicted:** Both backend services survive beyond 72 hours, quick-tunnel rotation is transparent to clients, public API/WebSocket/mobile flows remain compatible, and only one new APK release is needed to adopt the stable origin.
+- **Observed:** Applied unlimited task settings and wrapper; forced tunnel restarts produced new hostnames and the wrapper synced them automatically (`unions-gentleman-thesis-liberty.trycloudflare.com`), with Worker health 200 and no client rebuild. Unauthorized sync returns 401; WebSocket connection and the 320 px public multilingual mobile flow pass (login, orders, cart, 6 socket requests, zero page errors/overflow). Android `assembleDebug` succeeds, embedded bundle contains only the Worker origin, v1+v2 signature passes, and release `v1.0.2-stable-api-gateway` has matching local/remote digest `E5B1B80A6346E21CAF224FCAC7501584E9F8856D6F51D1758689C56584AE149A`.
+- **Decision:** kept (removes recurring failure mode without changing API contracts or production scope)
 
 ---
 

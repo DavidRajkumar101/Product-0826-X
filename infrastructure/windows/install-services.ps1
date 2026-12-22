@@ -55,6 +55,13 @@ Log "Starting nego-postgres service"
 Log "Creating nego-api scheduled task"
 $action = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$API_WRAPPER`""
 & schtasks.exe /create /tn "nego-api" /tr $action /sc onstart /ru SYSTEM /rl HIGHEST /f 2>&1 | ForEach-Object { Log "schtasks: $_" }
+# Task Scheduler defaults to a 72-hour execution limit. The wrapper already
+# loops forever, so keep the task alive until Windows shuts down.
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
+    -StartWhenAvailable -MultipleInstances IgnoreNew
+Set-ScheduledTask -TaskName "nego-api" -Settings $settings | Out-Null
+Log "Set nego-api execution limit to unlimited with automatic restart"
 
 Log "Starting nego-api task now"
 & schtasks.exe /run /tn "nego-api" 2>&1 | ForEach-Object { Log "schtasks: $_" }

@@ -1,7 +1,7 @@
 # nego — Project Handoff
 
-**Last updated:** 2026-12-19
-**Status:** **Waves 1–10 fully shipped + API tunnel hotfix** — the stable Wave 10 frontend is redeployed to `https://nego-web.nego-market.workers.dev` (version `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa`) and released as APK `v1.0.1-api-tunnel` on branch `hotfix/api-tunnel-2026-12-18`. Backend runs locally behind IIS through a restored Cloudflare quick tunnel. Live Razorpay, Twilio, R2 creds + stable `api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
+**Last updated:** 2026-12-22
+**Status:** **Waves 1–10 fully shipped + stable API gateway** — Wave 10 frontend is deployed to `https://nego-web.nego-market.workers.dev` (version `e08c1f92-ae30-41c2-b5e3-7a0aa0932514`) and released as APK `v1.0.2-stable-api-gateway` on branch `hotfix/api-tunnel-2026-12-18`. The same Worker now exposes a stable `/api/v1` and `/socket.io` gateway to the laptop-hosted NestJS backend, so quick-tunnel hostname changes no longer require a web or APK rebuild. Live Razorpay, Twilio, R2 creds + custom named tunnel/`api.<domain>` (runbook `docs/STABLE_API_DOMAIN.md`), KYC production gates, native-language copy review, physical handset GPS verification, and revoked leaked `nvapi-` key remain open blockers/follow-ups in `docs/OPEN_ITEMS.md`.
 
 ---
 
@@ -10,14 +10,15 @@
 | Surface | URL | Notes |
 |---|---|---|
 | Public storefront (Cloudflare Workers Static Assets) | **https://nego-web.nego-market.workers.dev** | Deployed and verified in browser: shops load and customer OTP login works |
-| Public API (Cloudflare quick tunnel) | **https://appreciate-ver-log-dentists.trycloudflare.com** | Restored 2026-12-19; proxies through IIS to local Node API on `localhost:3000`; temporary quick-tunnel URL |
-| API health | https://appreciate-ver-log-dentists.trycloudflare.com/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` |
+| Public API (stable Cloudflare Worker gateway) | **https://nego-web.nego-market.workers.dev** | Worker routes `/api/v1/*` and `/socket.io/*` to the current quick-tunnel origin stored in KV; web and Android call this stable origin |
+| Backend quick tunnel (managed) | **https://unions-gentleman-thesis-liberty.trycloudflare.com** | Current origin synced automatically by `start-tunnel.ps1` through IIS to local Node API on `localhost:3000`; hostname may rotate without a client rebuild |
+| API health | https://nego-web.nego-market.workers.dev/api/v1/health | Returns `ok`, `service: nego-api`, `database: up` through the stable Worker gateway |
 | IIS local hosting | `http://localhost:8080` | Static SPA served by IIS with SPA fallback |
 | Local Vite dev server | `http://localhost:5173` | Dev server with `/api` and `/socket.io` proxy to `:3000` |
 | Local API | `http://localhost:3000/api/v1` | NestJS modular monolith |
 | Local database | `localhost:5433` | PostgreSQL 17.12, database `nego` |
 
-**Important:** the `trycloudflare.com` URL is a quick tunnel, not a stable production hostname. If that tunnel stops or is restarted, its URL may change. Rebuild/redeploy with the new `VITE_API_BASE`, or use **You → Connection** to set a runtime API override without rebuilding (the override now takes precedence in production and native builds).
+**Important:** the `trycloudflare.com` URL is a quick tunnel, not a stable production hostname. The deployed web and Android apps now call the stable Worker gateway at `https://nego-web.nego-market.workers.dev`; `start-tunnel.ps1` detects a new quick-tunnel hostname and updates the Worker KV origin automatically. A custom named tunnel/`api.<domain>` remains the production-grade follow-up. **You → Connection** still allows a runtime API override without rebuilding (it takes precedence in production and native builds).
 
 ---
 
@@ -138,9 +139,9 @@ Capacitor 6 Android project:
 - App ID: `com.nego.market`
 - App label: `nego`
 - `targetSdk 34`, `minSdk 22`, cleartext + INTERNET enabled for local HTTP API access; coarse/fine location permissions and Capacitor Geolocation 6.1.1 included.
-- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (8,382,968 bytes; SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D`). Latest build embeds the restored public API and Wave 10 bundle `index-BU4ff5Ur.js`; merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
-- Release APK (GitHub): **`v1.0.1-api-tunnel`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.1-api-tunnel (asset `nego-android.apk`, 8,382,968 B, uploaded state and matching local/remote SHA-256 digest verified via API). Previous: `v1.0.0-wave10-i18n` (8,381,903 B).
-- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is the API tunnel hotfix; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
+- Debug APK: **`apps/web/android/app/build/outputs/apk/debug/app-debug.apk`** (8,382,968 bytes; SHA-256 `E5B1B80A6346E21CAF224FCAC7501584E9F8856D6F51D1758689C56584AE149A`). Latest build embeds the stable Worker API origin and Wave 10 bundle `index-BX5lfymG.js` (no embedded `trycloudflare.com` hostname); merged manifest keeps location permissions and the `ACTION_SEND` / `text/plain` share receiver; `apksigner verify` passes v1+v2 schemes.
+- Release APK (GitHub): **`v1.0.2-stable-api-gateway`** — https://github.com/DavidRajkumar101/Product-0826-X/releases/tag/v1.0.2-stable-api-gateway (asset `nego-android.apk`, 8,382,968 B, uploaded state and matching local/remote SHA-256 digest verified via API). Previous: `v1.0.1-api-tunnel` (8,382,968 B, stale quick-tunnel hostname), `v1.0.0-wave10-i18n` (8,381,903 B).
+- Public download: **https://github.com/DavidRajkumar101/Product-0826-X/releases/latest/download/nego-android.apk** (latest release is the stable API gateway build; APK binary is not committed to Git). No physical handset was attached, so on-device GPS permission/settings and native 15 s timeout behavior remain a follow-up check.
 
 Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You → Connection** override wins, then the build-time public API, then emulator loopback (`http://10.0.2.2:3000`) for development. Production/public builds need no LAN setup.
 
@@ -148,7 +149,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
 
 - PostgreSQL runs as Windows service **`nego-postgres`** under LocalSystem, auto-start, port `5433`, data directory `C:\Users\aks\.nego\pgdata`.
 - API runs as boot-time scheduled task **`nego-api`** using `infrastructure/windows/start-api.ps1`; it waits for Postgres, sets `DATABASE_URL` and `OTP_DEV_MODE`, runs `node dist/main.js`, and restarts the process on exit.
-- Public IIS exposure runs as boot-time scheduled task **`nego-tunnel`** (`infrastructure/windows/install-tunnel-service.ps1`), which starts `cloudflared tunnel --url http://localhost:8080 --no-autoupdate` on boot and logs to `C:\Users\aks\.nego\tunnel.log`. This keeps the laptop-hosted backend publicly reachable after restarts (quick-tunnel URL may still change).
+- Public IIS exposure runs as boot-time scheduled task **`nego-tunnel`** (`infrastructure/windows/install-tunnel-service.ps1`), which now launches **`infrastructure/windows/start-tunnel.ps1`**. The wrapper keeps `cloudflared tunnel --url http://localhost:8080 --no-autoupdate` alive, restarts it on exit, detects each new quick-tunnel hostname, and POSTs it to the Worker origin-sync endpoint using the local `C:\Users\aks\.nego\origin-sync-token.txt` secret (never committed). Both `nego-api` and `nego-tunnel` have unlimited execution time and automatic restart (999 attempts, 1-minute interval) instead of Task Scheduler's default 72-hour limit.
 - `infrastructure/windows/install-services.ps1` registers both; `restart-api.ps1` restarts the task.
 - IIS site **`nego`** on `:8080` serves `apps/web/dist`; `infrastructure/iis/deploy-iis.ps1` creates the app pool/site and grants `IUSR` + `IIS_IUSRS` read access to the repo.
 - `apps/web/public/web.config` provides SPA fallback and `.webmanifest` MIME type; copied into `dist` at build time.
@@ -164,7 +165,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    C:\tools\cloudflared\cloudflared.exe tunnel --url http://localhost:3000 --no-autoupdate
    ```
 
-   Current public tunnel URL: `https://appreciate-ver-log-dentists.trycloudflare.com`.
+   Current backend quick-tunnel URL (managed automatically): `https://unions-gentleman-thesis-liberty.trycloudflare.com`. Clients use the stable Worker gateway `https://nego-web.nego-market.workers.dev` instead of this hostname.
 3. Built frontend with that API origin:
 
    ```powershell
@@ -191,7 +192,7 @@ Runtime API resolution lives in `apps/web/src/lib/config.ts`: an explicit **You 
    Latest Release 2 verified-onboarding deployment: Cloudflare Version ID `5dff04dc-b3dc-4cce-ac8d-038563d39c59`.
    Latest Release 3 precise-chat-location deployment: Cloudflare Version ID `f84af395-8964-4a8a-b36a-158157c42415` (serves bundle `index-CnpFcRGi.js`; verified the live `index.html` references that asset).
    Latest Wave 8 rich-storefront/mobile/launch-GPS deployment: Cloudflare Version ID `7fe05599-2ae4-403c-9f6a-cc5d860d8e48` (serves bundle `index-B3li48CM.js`; verified the live `index.html` references that asset).
-   Latest API tunnel hotfix deployment: Cloudflare Version ID `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` (serves bundle `index-BU4ff5Ur.js`; verified the live `index.html` references that asset). Previous Wave 10: `1bb69838-c4b2-45ec-8299-374ea88added`.
+   Latest stable API gateway deployment: Cloudflare Version ID `e08c1f92-ae30-41c2-b5e3-7a0aa0932514` (Worker + assets; serves bundle `index-BX5lfymG.js` and proxies `/api/*` + `/socket.io/*` via KV namespace `nego-api-origin` / binding `NEGO_API_ORIGIN`, id `45bba4bd875f46bfb0efc87f25bae6f6`). Previous hotfix: `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa`; Wave 10: `1bb69838-c4b2-45ec-8299-374ea88added`.
 7. Verified public frontend (HTTP 200), API health, discovery shops, and customer OTP login in the browser.
 8. Ran a full public end-to-end test through the quick tunnel: discovery → catalog → COD checkout → merchant accept/pack/ready → rider accept/arrive/pickup/start → delivery OTP → `COMPLETED`, with a balanced ledger (`PUBLIC E2E OK`).
 
@@ -276,7 +277,7 @@ Release 3 source commit `2fb176e6dda61d01dd2c1abee57f9bca2642387c` == `origin/ma
 
 ## 12. Known limitations / next work
 
-1. **Temporary backend URL:** replace the quick tunnel with a stable production API deployment or named tunnel + domain. A URL change requires rebuilding `apps/web` with a new `VITE_API_BASE` and rerunning `wrangler deploy`.
+1. **Backend hosting:** clients now use the stable Worker gateway, and tunnel URL changes are synced automatically without rebuilding web/Android. For production, replace the laptop-hosted quick tunnel with a stable named tunnel/custom domain or hosted API (`docs/STABLE_API_DOMAIN.md`).
 2. **Docker Desktop and WSL now work, but Cloudflare Containers requires Workers Paid:** after the laptop restart, `docker version` reports both client and server, and the API image builds successfully. Deployment then fails at activation with `401 Unauthorized: You do not have access to Cloudflare Containers. Deploying containers requires the Workers Paid plan`. Upgrade the plan to finish `wrangler deploy --config wrangler.api.jsonc`, or use the current quick tunnel / an alternative backend host. Wrangler may need `WRANGLER_DOCKER_BIN=C:\Program Files\Docker\Docker\resources\bin\docker.exe`.
 3. **Razorpay credentials:** set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, then point the Razorpay webhook to `/api/v1/payments/razorpay/webhook`. Demo payments remain available only for local development/test.
 4. **Twilio sender and key permissions:** the supplied API key was rejected with HTTP 401 / code 8001 (`actor doesn't have any assertions`). Provide a Standard API key with Messaging permission and a Messaging Service SID with an SMS-capable sender. No live SMS claim is made until that succeeds.

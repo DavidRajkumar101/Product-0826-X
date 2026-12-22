@@ -80,6 +80,14 @@ status: **SHIPPED**
 - **Fix:** restarted the existing API/tunnel tasks, verified API health through IIS and the new public hostname, then rebuilt and deployed the stable Wave 10 frontend with `VITE_API_BASE=https://appreciate-ver-log-dentists.trycloudflare.com`. Cloudflare version `f3e3f6a0-f84f-431a-8dc0-83505ee76bfa` serves `index-BU4ff5Ur.js`.
 - **Verified:** a 320 px public mobile flow passes login, Hindi/Tamil selection, orders, cart, and WebSocket connections with zero page errors or wallet calls. Android `assembleDebug` **BUILD SUCCESSFUL**, v1+v2 signature verified, and the new hostname is packaged. GitHub release `v1.0.1-api-tunnel` is latest; `nego-android.apk` is 8,382,968 B with local and remote SHA-256 `5FA7581321B59B9ABF3F301DEE55C0D969F0C9AAE8AE4DC6B4B002857A1DF78D` verified through the API.
 
+## Hotfix — stable API gateway and task lifetime (2026-12-22)
+
+**Branch:** `hotfix/api-tunnel-2026-12-18` · **APK release:** `v1.0.2-stable-api-gateway`
+
+- **Root cause:** both `nego-api` and `nego-tunnel` had Task Scheduler's default 72-hour execution limit, so both stopped three days after starting. A quick-tunnel restart also changed its hostname, leaving deployed web and Android builds pointing at a dead URL.
+- **Fix:** set both tasks to unlimited execution with automatic restart; replaced the raw tunnel task with `start-tunnel.ps1`, which restarts cloudflared and syncs each new hostname to a stable Cloudflare Worker gateway (`worker/index.js`, KV binding `NEGO_API_ORIGIN`, auth-protected `/__nego/origin` sync route). Web and Android now call `https://nego-web.nego-market.workers.dev`, which proxies `/api/v1/*` and `/socket.io/*` to the current tunnel.
+- **Verified:** public API health works through the Worker; a forced tunnel restart changed the quick-tunnel hostname and the wrapper synced it automatically (`unions-gentleman-thesis-liberty.trycloudflare.com`) with health returning 200 and no client rebuild. Unauthorized origin-sync requests return 401. The 320 px public mobile flow passes login, Hindi/Tamil, orders, cart, 6 realtime socket requests, zero page errors and no horizontal overflow. Android `assembleDebug` **BUILD SUCCESSFUL**, bundle `index-BX5lfymG.js` contains the Worker origin and no `trycloudflare.com` hostname, v1+v2 signature verified. GitHub release `v1.0.2-stable-api-gateway` is latest; `nego-android.apk` is 8,382,968 B with local and remote SHA-256 `E5B1B80A6346E21CAF224FCAC7501584E9F8856D6F51D1758689C56584AE149A` verified through the API. Named tunnel/custom domain remains the production hosting follow-up.
+
 ## Wave 4 — platform hardening
 **Branch:** `release/wave-4-hardening` · **APK release:** `v0.8.0-wave4-hardening`
 

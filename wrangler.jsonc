@@ -1,8 +1,17 @@
 {
   "name": "nego-web",
+  "main": "worker/index.js",
   "compatibility_date": "2025-04-01",
   "assets": {
     "directory": "./apps/web/dist",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/socket.io/*", "/__nego/*"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "NEGO_API_ORIGIN",
+      "id": "45bba4bd875f46bfb0efc87f25bae6f6"
+    }
+  ]
 }
